@@ -10,15 +10,27 @@ on:
     - cron: "0 8 * * *" # 10:00 IST (winter, UTC+2)
   workflow_dispatch:
     inputs:
-      force:
-        description: "Run regardless of the local hour check"
-        type: boolean
-        default: true
+      providers:
+        description: "Space-separated provider slugs, or blank for all"
+        type: string
+        required: false
+      maxUrls:
+        description: "Cap URLs per provider (blank for no cap)"
+        type: string
+        required: false
+
+concurrency:
+  # Never let two collections overlap: they would double the Firecrawl spend and
+  # race on the same product rows.
+  group: daily-scrape
+  cancel-in-progress: false
 
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A full ten-provider run is long. Running the pipeline here rather than
+    # through the web app avoids serverless function time limits entirely.
+    timeout-minutes: 90
 
     steps:
       - name: Check Jerusalem local hour
@@ -35,39 +47,42 @@ jobs:
             echo "Not 10:00 local time — skipping this firing."
           fi
 
-      - name: Trigger the daily pipeline
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.proceed == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.proceed == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.gate.outputs.proceed == 'true'
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Run the collection pipeline
         if: steps.gate.outputs.proceed == 'true'
         env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          LOG_LEVEL: info
         run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "::error::APP_URL and CRON_SECRET repository secrets must be set."
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$FIRECRAWL_API_KEY" ]; then
+            echo "::error::Set the SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and FIRECRAWL_API_KEY repository secrets."
             exit 1
           fi
 
-          response=$(mktemp)
-          # A full run is long; allow up to 50 minutes before giving up.
-          status=$(curl -sS -o "$response" -w "%{http_code}" \
-            --max-time 3000 \
-            -X POST "$APP_URL/api/cron/daily" \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            -H "Content-Type: application/json")
-
-          echo "HTTP $status"
-          cat "$response"
-          echo
-
-          if [ "$status" -ge 400 ]; then
-            echo "::error::Daily scrape failed with HTTP $status"
-            exit 1
+          args=""
+          if [ -n "${{ inputs.providers }}" ]; then
+            args="${{ inputs.providers }}"
+          fi
+          if [ -n "${{ inputs.maxUrls }}" ]; then
+            args="$args --max ${{ inputs.maxUrls }}"
           fi
 
-          # A run that completed but collected nothing is a failure worth seeing.
-          if grep -q '"status":"FAILED"' "$response"; then
-            echo "::error::Pipeline reported FAILED — check the scraper health screen."
-            exit 1
-          fi
-          if grep -q '"status":"PARTIAL"' "$response"; then
-            echo "::warning::Pipeline reported PARTIAL — some providers did not collect successfully."
-          fi
+          # The CLI exits non-zero when the run collected nothing at all, so a
+          # broken scraper surfaces as a failed workflow rather than silence.
+          npm run scrape -- $args

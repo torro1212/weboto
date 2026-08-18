@@ -6,12 +6,16 @@ const minLevel: Level = (process.env.LOG_LEVEL as Level) ?? "info";
 
 function emit(level: Level, scope: string, message: string, meta?: Record<string, unknown>) {
   if (LEVEL_ORDER[level] < LEVEL_ORDER[minLevel]) return;
+  // Meta is spread first: callers routinely pass { message: error.message }, and
+  // letting that overwrite the descriptive message loses the only clue about
+  // where the failure came from.
   const line = {
+    ...(meta ?? {}),
     ts: new Date().toISOString(),
     level,
     scope,
     message,
-    ...(meta ?? {}),
+    ...(meta && "message" in meta ? { detail: meta.message } : {}),
   };
   const serialized = JSON.stringify(line);
   if (level === "error") console.error(serialized);

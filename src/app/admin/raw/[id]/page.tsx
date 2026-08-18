@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 
 import { Card, NotConfigured, PageHeader, SectionTitle } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/format";
+import { AdminUnlock } from "@/components/admin/admin-unlock";
 import { getRawScrape } from "@/lib/admin-queries";
+import { isAuthenticated } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +28,20 @@ export default async function RawScrapePage({
       <>
         <PageHeader title="סריקה גולמית" />
         <NotConfigured />
+      </>
+    );
+  }
+
+  // Raw captures are full copies of provider pages, so this stays behind the
+  // admin token even though the dashboard itself is public.
+  if (!(await isAuthenticated())) {
+    return (
+      <>
+        <PageHeader title="סריקה גולמית" description="אזור מוגבל" />
+        <AdminUnlock
+          title="נדרש אסימון ניהול"
+          description="תצוגת הסריקות הגולמיות מיועדת לתחזוקה בלבד."
+        />
       </>
     );
   }

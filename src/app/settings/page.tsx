@@ -2,6 +2,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 
 import { Badge, Card, PageHeader, SectionTitle } from "@/components/ui/primitives";
 import { allProviderConfigs } from "@/scrapers/registry";
+import { isAuthenticated } from "@/lib/auth";
 import { productTypeLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,11 @@ export const dynamic = "force-dynamic";
  * Only presence flags are rendered — never a secret's value. Reading
  * process.env here is safe because this is a server component.
  */
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  // Which variables are configured is operational detail. The schedule and the
+  // provider list are useful to everyone, so only this section is gated.
+  const admin = await isAuthenticated();
+
   const configuration = [
     { key: "SUPABASE_URL", set: Boolean(process.env.SUPABASE_URL), required: true },
     {
@@ -48,6 +53,7 @@ export default function SettingsPage() {
         </Card>
       </section>
 
+      {admin ? (
       <section className="mb-8">
         <SectionTitle>משתני סביבה</SectionTitle>
         <Card>
@@ -80,6 +86,21 @@ export default function SettingsPage() {
         <p className="mt-2 text-[11px] text-[var(--color-ink-subtle)]">
           ערכי המפתחות אינם נחשפים בממשק. מפתח השירות של Supabase נשאר בצד השרת בלבד.
         </p>
+      </section>
+      ) : null}
+
+      <section className="mb-8">
+        <SectionTitle>גישה</SectionTitle>
+        <Card className="px-4 py-3.5 text-xs">
+          <p>
+            הדשבורד פתוח לצפייה לכל מי שיש לו את הכתובת — אין צורך בהתחברות כדי לראות חבילות,
+            מחירים, שינויים והשוואות.
+          </p>
+          <p className="mt-2 text-[var(--color-ink-muted)]">
+            הפעלת סריקה ומסך האבחון מוגנים באסימון ניהול יחיד. מי שמקבל את האסימון יכול להריץ
+            סריקות; כל השאר יכולים רק לצפות.
+          </p>
+        </Card>
       </section>
 
       <section>

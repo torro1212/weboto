@@ -45,7 +45,28 @@ automatically the first time it produces real products in a healthy run.
 
 ---
 
-## Getting started
+## Deploying to a shareable URL
+
+[**DEPLOY.md**](./DEPLOY.md) is a step-by-step runbook (in Hebrew) that takes you from nothing to a
+public URL on Vercel in about half an hour: Supabase project and migrations, secrets, deploy, the
+GitHub Actions schedule, and a first verification scrape.
+
+Access model once deployed:
+
+| Area | Who gets in |
+| --- | --- |
+| Every dashboard screen — overview, events, packages, changes, history, competitors, health | Anyone with the link, no sign-in |
+| The run button on `/run` | Holders of `ADMIN_TOKEN` |
+| `/admin` diagnostics and raw captures | Holders of `ADMIN_TOKEN` |
+
+There is one admin credential, not a user system. It is entered once per browser and kept in an
+httpOnly cookie for 12 hours, storing a hash of the token rather than the token itself. If viewing
+should be restricted too, put Vercel's Deployment Protection in front of the whole app.
+
+Scheduled collection runs in GitHub Actions rather than through the web app, so a full ten-provider
+run is not bounded by serverless function limits.
+
+## Getting started (local)
 
 ### 1. Install
 
@@ -215,12 +236,16 @@ waiting when someone opens the dashboard. The `/run` screen shows a live countdo
 and Israel shifts between UTC+2 and UTC+3, so both candidate hours are registered and the wrong one
 is dropped by a local-hour check:
 
-- **GitHub Actions** (`.github/workflows/daily-scrape.yml`) — fires at 07:00 and 08:00 UTC and gates
-  on `TZ=Asia/Jerusalem date +%H`. Set the `APP_URL` and `CRON_SECRET` repository secrets.
-- **Vercel Cron** (`vercel.json`) — same two schedules; `/api/cron/daily` drops firings outside the
-  scheduled local hour when it sees the `x-vercel-cron` header.
+- **GitHub Actions** (`.github/workflows/daily-scrape.yml`) — the recommended path. Fires at 07:00
+  and 08:00 UTC, gates on `TZ=Asia/Jerusalem date +%H`, and runs the pipeline directly via the CLI,
+  so a long run is not bounded by any serverless timeout. Needs the `SUPABASE_URL`,
+  `SUPABASE_SERVICE_ROLE_KEY` and `FIRECRAWL_API_KEY` repository secrets. `workflow_dispatch` also
+  accepts a provider list and a URL cap for ad-hoc runs.
+- **Vercel Cron** (`vercel.json`) — an alternative for deployments on a plan with a long enough
+  function limit. Same two schedules; `/api/cron/daily` drops firings outside the scheduled local
+  hour when it sees the `x-vercel-cron` header.
 
-Manual invocation (CI, curl, the CLI) skips the hour gate but still requires `CRON_SECRET`:
+Invoking the HTTP endpoint directly skips the hour gate but still requires `CRON_SECRET`:
 
 ```bash
 curl -X POST https://your-app/api/cron/daily -H "Authorization: Bearer $CRON_SECRET"

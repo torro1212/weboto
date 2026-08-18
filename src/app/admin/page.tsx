@@ -1,6 +1,8 @@
 import Link from "next/link";
 
+import { AdminUnlock } from "@/components/admin/admin-unlock";
 import { RunProviderPanel } from "@/components/admin/run-provider";
+import { isAuthenticated } from "@/lib/auth";
 import { Badge, Card, EmptyState, NotConfigured, PageHeader, SectionTitle } from "@/components/ui/primitives";
 import { formatDateTime, NOT_AVAILABLE } from "@/lib/format";
 import { getProviderDiagnostics } from "@/lib/admin-queries";
@@ -35,6 +37,20 @@ export default async function AdminPage({
       <>
         <PageHeader title="אבחון וניהול" />
         <NotConfigured />
+      </>
+    );
+  }
+
+  // The dashboard is public; this screen is not. It exposes raw captured pages
+  // and can trigger paid collection, so it sits behind the admin token.
+  if (!(await isAuthenticated())) {
+    return (
+      <>
+        <PageHeader title="אבחון וניהול" description="אזור מוגבל" />
+        <AdminUnlock
+          title="נדרש אסימון ניהול"
+          description="מסך זה מציג נתוני סריקה גולמיים ומאפשר הפעלת סריקות. שאר הדשבורד פתוח לצפייה ללא כניסה."
+        />
       </>
     );
   }
