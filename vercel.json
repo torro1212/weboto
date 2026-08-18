@@ -12,10 +12,10 @@
   ],
   "functions": {
     "src/app/api/cron/daily/route.ts": {
-      "maxDuration": 800
+      "maxDuration": 300
     },
     "src/app/api/admin/run/route.ts": {
-      "maxDuration": 800
+      "maxDuration": 300
     }
   }
 }

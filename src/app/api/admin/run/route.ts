@@ -6,7 +6,7 @@ import { runPipeline } from "@/pipeline/run";
 import { isProviderName } from "@/scrapers/registry";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 const log = createLogger("admin");
 

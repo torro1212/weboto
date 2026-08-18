@@ -7,7 +7,7 @@ import { jerusalemHour, SCHEDULED_HOUR } from "@/lib/schedule";
 import { safeEqual } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 const log = createLogger("cron");
 

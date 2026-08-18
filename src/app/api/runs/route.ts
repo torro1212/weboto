@@ -8,7 +8,7 @@ import { isProviderName, PROVIDER_ORDER } from "@/scrapers/registry";
 import type { ProviderName } from "@/domain/types";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 const log = createLogger("runs-api");
 
