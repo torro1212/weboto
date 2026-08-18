@@ -79,6 +79,13 @@ export interface ProviderConfig {
   preferredExtraction: "FIRECRAWL_JSON" | "FIRECRAWL_MARKDOWN" | "CUSTOM_PARSER";
   fallback: "PLAYWRIGHT" | "NONE";
 
+  /**
+   * Milliseconds to let a product page finish rendering before it is read.
+   * Needed by sites that fetch the package itself client side, where scraping
+   * immediately captures a shell with no price in it.
+   */
+  productWaitForMs?: number;
+
   /** Anomaly detection floor. A run below this is flagged, not treated as removals. */
   expectedMinProducts?: number;
   concurrency: number;

@@ -385,8 +385,13 @@ export class FirecrawlGateway {
     return hasMarkdown || hasJson;
   }
 
-  /** Scrape a listing page for links only — much cheaper than a product scrape. */
-  async scrapeListing(url: string): Promise<Document | undefined> {
+  /**
+   * Scrape a listing page for links only — much cheaper than a product scrape.
+   *
+   * `waitFor` is for listings that render their results client side: without it
+   * the scrape returns the page shell and the provider looks empty.
+   */
+  async scrapeListing(url: string, options: { waitFor?: number } = {}): Promise<Document | undefined> {
     this.countRequest();
     try {
       const doc = await withRetry(
@@ -394,8 +399,9 @@ export class FirecrawlGateway {
           this.client.scrape(url, {
             formats: ["markdown", "links"],
             onlyMainContent: false,
-            timeout: 60_000,
+            timeout: options.waitFor ? 120_000 : 60_000,
             blockAds: true,
+            ...(options.waitFor ? { waitFor: options.waitFor } : {}),
           }),
         retryPolicy("listing scrape", url),
       );

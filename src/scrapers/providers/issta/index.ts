@@ -2,10 +2,32 @@ import "server-only";
 
 import type { NormalizedProduct } from "@/domain/types";
 import { BaseFirecrawlAdapter } from "@/scrapers/base/adapter";
-import { numericIdFromUrl } from "@/scrapers/base/url";
 import type { DiscoveredUrl, DiscoveryContext, ProviderConfig, RawScrapeResult } from "@/scrapers/types";
-import { collectLinks } from "@/scrapers/base/url";
-import { mapWithConcurrency } from "@/lib/async";
+
+/**
+ * ISSTA links every result through a redirector:
+ *   /loader.aspx?url=/sport/details?sid=3&vid=15&pid=7771&...
+ * The inner target is what we want, and it is embedded unencoded, so it is
+ * lifted out by pattern rather than by query parsing.
+ */
+function unwrapLoader(url: string): string {
+  const inner = /[?&]url=(\/sport\/details\?[^\s"']+)/i.exec(url);
+  if (!inner?.[1]) return url;
+  return new URL(inner[1], "https://www.issta.co.il").toString();
+}
+
+/**
+ * A package is identified by its `pid`. The rest of the query string — the
+ * departure airport, the date, and a per-session `seid` — varies between
+ * searches for what is the same product, so it cannot take part in identity.
+ */
+function isstaProductId(url: string): string | undefined {
+  try {
+    return new URL(unwrapLoader(url)).searchParams.get("pid") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * ISSTA Sport — the benchmark provider.
@@ -21,11 +43,11 @@ export const isstaConfig: ProviderConfig = {
   baseUrl: "https://www.issta.co.il",
   isBenchmark: true,
 
-  discoverySeeds: [
-    "https://www.issta.co.il/sport",
-    "https://www.issta.co.il/sportcategory",
-    "https://www.issta.co.il/sportpackages",
-  ],
+  // /sport/results with no filters applied lists the whole catalogue, which is
+  // the only page on the site that leads to individual packages. The category
+  // pages under /sportcategory are editorial: they carry a search form and
+  // marketing copy, and link to no products at all.
+  discoverySeeds: ["https://www.issta.co.il/sport/results"],
   includePatterns: ["/sport", "/sportcategory", "/sportpackages", "/package"],
   excludePatterns: [
     "/blog",
@@ -41,17 +63,18 @@ export const isstaConfig: ProviderConfig = {
   ],
   discoveryMode: "HYBRID",
 
-  productUrlPatterns: [
-    /\/sportpackages?\/[^/]+/i,
-    /\/sport\/[^/]+\/\d+/i,
-    /\/package\/\d+/i,
-    /\/sport[^/]*\/.*\bpkg\b/i,
-  ],
-  listingUrlPatterns: [/\/sportcategory/i, /\/sport\/?$/i, /\/sport\/[a-z-]+\/?$/i],
-  productIdFromUrl: numericIdFromUrl,
+  // A package is always /sport/details?…&pid=…, reached either directly or via
+  // the loader redirect. Patterns anchored on path segments alone are not
+  // enough here, and a loose /sport/<x>/<digits> rule additionally matches
+  // image paths like /resources/.../Sport/marathon/190X190/….webp.
+  productUrlPatterns: [/\/sport\/details\?/i, /[?&]url=\/sport\/details\?/i],
+  listingUrlPatterns: [/\/sport\/results/i, /\/sportcategory/i],
+  productIdFromUrl: isstaProductId,
 
   preferredExtraction: "FIRECRAWL_JSON",
   fallback: "PLAYWRIGHT",
+  // Detail pages fetch the package after load, same as the results grid.
+  productWaitForMs: 9000,
 
   expectedMinProducts: 20,
   concurrency: 6,
@@ -70,41 +93,39 @@ export class IsstaAdapter extends BaseFirecrawlAdapter {
   }
 
   /**
-   * ISSTA paginates its sports category listings. Map/Crawl reach page one
-   * reliably; the remaining pages are walked explicitly so we do not stop after
-   * the first page of a category.
+   * The results grid is rendered client side after the search runs, so neither
+   * Map nor Crawl sees a single package: both read the server-rendered shell.
+   * Discovery therefore rests entirely on scraping the results page with a wait
+   * for the grid to populate, and reading the package links out of it.
    */
-  protected override async extraDiscovery(ctx: DiscoveryContext): Promise<DiscoveredUrl[]> {
-    const found: DiscoveredUrl[] = [];
+  protected override async extraDiscovery(_ctx: DiscoveryContext): Promise<DiscoveredUrl[]> {
+    const found = new Map<string, DiscoveredUrl>();
     const now = new Date().toISOString();
-    const maxPages = ctx.maxUrls != null ? 3 : 12;
 
-    await mapWithConcurrency(this.config.discoverySeeds, 2, async (seed) => {
-      for (let page = 2; page <= maxPages; page++) {
-        const url = `${seed}?page=${page}`;
-        const doc = await this.firecrawl.scrapeListing(url);
-        if (!doc?.markdown) break;
+    for (const seed of this.config.discoverySeeds) {
+      const doc = await this.firecrawl.scrapeListing(seed, { waitFor: 9000 });
+      if (!doc) continue;
 
-        const links = collectLinks(doc.links, doc.markdown, this.config.baseUrl).filter((link) =>
-          this.config.productUrlPatterns.some((pattern) => pattern.test(link)),
-        );
-        // An empty page means we walked past the end of the listing.
-        if (links.length === 0) break;
-
-        for (const link of links) {
-          found.push({
-            provider: this.provider,
-            url: link,
-            canonicalUrl: link,
-            urlType: "PACKAGE",
-            discoverySource: "PAGINATION",
-            discoveredAt: now,
-          });
-        }
+      for (const link of doc.links ?? []) {
+        if (!/\/sport\/details\?/i.test(link)) continue;
+        const url = unwrapLoader(link);
+        const pid = isstaProductId(url);
+        // Without a pid there is no stable identity to track this product by
+        // across runs, so it is not worth the scrape.
+        if (!pid || found.has(pid)) continue;
+        found.set(pid, {
+          provider: this.provider,
+          url,
+          canonicalUrl: url,
+          urlType: "PACKAGE",
+          discoverySource: "CATEGORY_PAGE",
+          discoveredAt: now,
+        });
       }
-    });
+    }
 
-    return found;
+    this.log.info("issta results discovery", { packages: found.size });
+    return Array.from(found.values());
   }
 
   /**

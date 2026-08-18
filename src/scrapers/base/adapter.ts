@@ -178,6 +178,9 @@ export abstract class BaseFirecrawlAdapter implements ProviderAdapter {
     const documents = await this.firecrawl.batchScrapeProducts(targets, {
       concurrency: Math.max(1, Math.min(4, Math.ceil(this.config.concurrency / 4))),
       includeHtml: this.config.preferredExtraction === "CUSTOM_PARSER",
+      ...(this.config.productWaitForMs
+        ? { scrapeOptions: { waitFor: this.config.productWaitForMs } }
+        : {}),
     });
 
     const results: RawScrapeResult[] = [];
