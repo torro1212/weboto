@@ -4,6 +4,7 @@ import type { Document } from "@mendable/firecrawl-js";
 
 import type { NormalizedProduct, ProviderName } from "@/domain/types";
 import { validateProducts } from "@/domain/validation";
+import { serverEnv } from "@/lib/env";
 import { createLogger, errorToPlain, type Logger } from "@/lib/logger";
 import { mapWithConcurrency } from "@/lib/async";
 import { EXTRACTION_VERSION } from "@/scrapers/extraction-schema";
@@ -118,7 +119,7 @@ export abstract class BaseFirecrawlAdapter implements ProviderAdapter {
       (entry) => entry.urlType === "CATEGORY" || entry.urlType === "LISTING",
     );
     const listingBudget = listings.slice(0, 40);
-    await mapWithConcurrency(listingBudget, Math.min(3, this.config.concurrency), async (listing) => {
+    await mapWithConcurrency(listingBudget, this.listingConcurrency(), async (listing) => {
       const doc = await this.firecrawl.scrapeListing(listing.canonicalUrl);
       if (!doc) return;
       for (const link of collectLinks(doc.links, doc.markdown, this.config.baseUrl)) {
@@ -148,6 +149,16 @@ export abstract class BaseFirecrawlAdapter implements ProviderAdapter {
   /** Providers override to add discovery the generic Map/Crawl path misses. */
   protected async extraDiscovery(_ctx: DiscoveryContext): Promise<DiscoveredUrl[]> {
     return [];
+  }
+
+  /**
+   * How many pages this provider may fetch at once. A provider's own
+   * `concurrency` is an upper bound on politeness towards that site, but the
+   * Firecrawl account's allowance binds first: going above it earns rate-limit
+   * errors, not throughput.
+   */
+  protected listingConcurrency(): number {
+    return Math.max(1, Math.min(this.config.concurrency, serverEnv.firecrawlMaxConcurrency));
   }
 
   protected classifyUrl(url: string): DiscoveredUrl["urlType"] {
@@ -187,7 +198,7 @@ export abstract class BaseFirecrawlAdapter implements ProviderAdapter {
       this.log.info("retrying pages missed by batch", { count: missing.length });
       const retried = await mapWithConcurrency(
         missing,
-        Math.min(3, this.config.concurrency),
+        this.listingConcurrency(),
         async (entry) => {
           const attempt = await this.firecrawl.scrapeWithLadder(
             entry.canonicalUrl,

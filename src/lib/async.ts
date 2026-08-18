@@ -52,6 +52,13 @@ export interface RetryOptions {
   signal?: AbortSignal;
   /** Return false to stop retrying (e.g. a 404 or an auth failure). */
   shouldRetry?: (error: unknown, attempt: number) => boolean;
+  /**
+   * Overrides the computed backoff for errors that state their own cooldown.
+   * Return undefined to keep the exponential schedule. A delay returned here is
+   * used as-is, including past `maxDelayMs`: when a server says how long to
+   * wait, waiting less just burns the remaining attempts.
+   */
+  delayForError?: (error: unknown, attempt: number) => number | undefined;
   onRetry?: (error: unknown, attempt: number, delayMs: number) => void;
 }
 
@@ -72,8 +79,9 @@ export async function withRetry<T>(
       lastError = error;
       if (attempt === attempts) break;
       if (options.shouldRetry && !options.shouldRetry(error, attempt)) break;
+      const stated = options.delayForError?.(error, attempt);
       const exponential = Math.min(maxDelay, baseDelay * 2 ** (attempt - 1));
-      const delay = Math.round(exponential * (0.5 + Math.random() * 0.5));
+      const delay = stated ?? Math.round(exponential * (0.5 + Math.random() * 0.5));
       options.onRetry?.(error, attempt, delay);
       await sleep(delay, options.signal);
     }

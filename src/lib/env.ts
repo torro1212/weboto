@@ -35,6 +35,15 @@ export const serverEnv = {
   get firecrawlApiUrl() {
     return optional("FIRECRAWL_API_URL");
   },
+  /**
+   * Parallel requests allowed against Firecrawl. Must not exceed the account's
+   * own concurrency allowance (2 on the free plan) or the surplus simply comes
+   * back as rate-limit errors.
+   */
+  get firecrawlMaxConcurrency() {
+    const raw = Number(optional("FIRECRAWL_MAX_CONCURRENCY"));
+    return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 2;
+  },
   get cronSecret() {
     return optional("CRON_SECRET");
   },

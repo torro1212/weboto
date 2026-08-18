@@ -18,6 +18,14 @@ import {
 
 const log = createLogger("firecrawl");
 
+/**
+ * Ceiling on parallel work handed to Firecrawl. Exceeding the account's own
+ * concurrency allowance does not go faster — the surplus requests come back as
+ * rate-limit errors — so this is set from the plan rather than from ambition.
+ * Free accounts allow 2.
+ */
+const FIRECRAWL_MAX_CONCURRENCY = serverEnv.firecrawlMaxConcurrency;
+
 export interface FirecrawlUsage {
   requests: number;
   creditsUsed: number;
@@ -39,6 +47,36 @@ function isTerminal(error: unknown): boolean {
   return /\b(401|403|404|402|invalid api key|unauthorized|payment required|insufficient credits)\b/i.test(
     message,
   );
+}
+
+/**
+ * Firecrawl states its own cooldown in the rate-limit message ("please retry
+ * after 57s"). That window is far longer than the default exponential backoff,
+ * so without honouring it every attempt is spent inside a single window and the
+ * request fails having never actually been retried.
+ */
+function rateLimitDelayMs(error: unknown): number | undefined {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!/rate limit/i.test(message)) return undefined;
+  const stated = /retry after (\d+)\s*s/i.exec(message);
+  // A rate-limit error without a stated window still deserves a long pause.
+  const seconds = stated ? Number(stated[1]) : 30;
+  // A second of slack: retrying on the exact boundary tends to race the reset.
+  return (seconds + 1) * 1000;
+}
+
+/** Retry policy shared by every Firecrawl call that can be rate limited. */
+function retryPolicy(operation: string, url: string) {
+  return {
+    // Rate-limit windows are served one per attempt, so allow enough attempts
+    // to outlast a couple of them.
+    attempts: 4,
+    baseDelayMs: 2000,
+    shouldRetry: (error: unknown) => !isTerminal(error),
+    delayForError: rateLimitDelayMs,
+    onRetry: (error: unknown, attempt: number, delay: number) =>
+      log.warn(`${operation} retry`, { url, attempt, delay, ...errorToPlain(error) }),
+  };
 }
 
 /**
@@ -98,13 +136,7 @@ export class FirecrawlGateway {
             includeSubdomains: options.includeSubdomains ?? false,
             ...(options.search ? { search: options.search } : {}),
           }),
-        {
-          attempts: 3,
-          baseDelayMs: 2000,
-          shouldRetry: (error) => !isTerminal(error),
-          onRetry: (error, attempt, delay) =>
-            log.warn("map retry", { url, attempt, delay, ...errorToPlain(error) }),
-        },
+        retryPolicy("map", url),
       );
       const links = (data.links ?? []).map((link) => link.url).filter(Boolean);
       log.info("map complete", { url, links: links.length });
@@ -134,25 +166,29 @@ export class FirecrawlGateway {
   ): Promise<{ urls: string[]; documents: Document[] }> {
     this.countRequest();
     try {
-      const job: CrawlJob = await this.client.crawl(url, {
-        limit: options.limit ?? 300,
-        maxDiscoveryDepth: options.maxDiscoveryDepth ?? 3,
-        sitemap: "include",
-        ignoreQueryParameters: true,
-        deduplicateSimilarURLs: true,
-        crawlEntireDomain: false,
-        allowExternalLinks: false,
-        // Be a polite crawler: a daily run has no need to be fast.
-        delay: 1,
-        maxConcurrency: 3,
-        ...(options.includePaths?.length ? { includePaths: options.includePaths } : {}),
-        ...(options.excludePaths?.length ? { excludePaths: options.excludePaths } : {}),
-        scrapeOptions: options.withContent
-          ? { formats: ["markdown", "links"], onlyMainContent: true }
-          : { formats: ["links"], onlyMainContent: true },
-        pollInterval: 3,
-        timeout: options.timeoutSeconds ?? 600,
-      });
+      const job: CrawlJob = await withRetry(
+        () =>
+          this.client.crawl(url, {
+            limit: options.limit ?? 300,
+            maxDiscoveryDepth: options.maxDiscoveryDepth ?? 3,
+            sitemap: "include",
+            ignoreQueryParameters: true,
+            deduplicateSimilarURLs: true,
+            crawlEntireDomain: false,
+            allowExternalLinks: false,
+            // Be a polite crawler: a daily run has no need to be fast.
+            delay: 1,
+            maxConcurrency: FIRECRAWL_MAX_CONCURRENCY,
+            ...(options.includePaths?.length ? { includePaths: options.includePaths } : {}),
+            ...(options.excludePaths?.length ? { excludePaths: options.excludePaths } : {}),
+            scrapeOptions: options.withContent
+              ? { formats: ["markdown", "links"], onlyMainContent: true }
+              : { formats: ["links"], onlyMainContent: true },
+            pollInterval: 3,
+            timeout: options.timeoutSeconds ?? 600,
+          }),
+        retryPolicy("crawl", url),
+      );
 
       this.countPages(job.completed ?? 0, job.creditsUsed);
 
@@ -201,16 +237,22 @@ export class FirecrawlGateway {
 
     const batches = chunk(urls, options.batchSize ?? 50);
 
-    await mapWithConcurrency(batches, options.concurrency ?? 2, async (batch) => {
+    const batchConcurrency = Math.min(options.concurrency ?? 2, FIRECRAWL_MAX_CONCURRENCY);
+
+    await mapWithConcurrency(batches, batchConcurrency, async (batch) => {
       this.countRequest();
       try {
-        const job: BatchScrapeJob = await this.client.batchScrape(batch as string[], {
-          options: this.productScrapeOptions(options.includeHtml, options.scrapeOptions),
-          maxConcurrency: 3,
-          ignoreInvalidURLs: true,
-          pollInterval: 3,
-          timeout: options.timeoutSeconds ?? 900,
-        });
+        const job: BatchScrapeJob = await withRetry(
+          () =>
+            this.client.batchScrape(batch as string[], {
+              options: this.productScrapeOptions(options.includeHtml, options.scrapeOptions),
+              maxConcurrency: FIRECRAWL_MAX_CONCURRENCY,
+              ignoreInvalidURLs: true,
+              pollInterval: 3,
+              timeout: options.timeoutSeconds ?? 900,
+            }),
+          retryPolicy("batch scrape", batch[0] ?? ""),
+        );
 
         this.countPages(job.completed ?? 0, job.creditsUsed);
 
@@ -227,7 +269,7 @@ export class FirecrawlGateway {
         });
         // Fall back to scraping this batch one URL at a time so a single bad
         // page cannot take the whole batch down with it.
-        const individual = await mapWithConcurrency(batch, 2, (url) =>
+        const individual = await mapWithConcurrency(batch, FIRECRAWL_MAX_CONCURRENCY, (url) =>
           this.scrapeWithLadder(url, options.includeHtml),
         );
         for (const result of individual) {
@@ -310,7 +352,13 @@ export class FirecrawlGateway {
     for (const attempt of attempts) {
       this.countRequest();
       try {
-        const doc = await this.client.scrape(url, attempt.options);
+        // Only rate limits are retried within a rung: a rejected request costs
+        // no credits, while a page that genuinely failed to render is the next
+        // rung's job, not something to pay for again at this one.
+        const doc = await withRetry(() => this.client.scrape(url, attempt.options), {
+          ...retryPolicy(`scrape ${attempt.strategy}`, url),
+          shouldRetry: (error: unknown) => !isTerminal(error) && rateLimitDelayMs(error) != null,
+        });
         this.countPages(1);
         if (this.documentIsUsable(doc)) {
           return { url, document: doc, strategy: attempt.strategy };
@@ -341,12 +389,16 @@ export class FirecrawlGateway {
   async scrapeListing(url: string): Promise<Document | undefined> {
     this.countRequest();
     try {
-      const doc = await this.client.scrape(url, {
-        formats: ["markdown", "links"],
-        onlyMainContent: false,
-        timeout: 60_000,
-        blockAds: true,
-      });
+      const doc = await withRetry(
+        () =>
+          this.client.scrape(url, {
+            formats: ["markdown", "links"],
+            onlyMainContent: false,
+            timeout: 60_000,
+            blockAds: true,
+          }),
+        retryPolicy("listing scrape", url),
+      );
       this.countPages(1);
       return doc;
     } catch (error) {
