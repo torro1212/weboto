@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "scrape": "tsx src/cli/scrape.ts",
-    "scrape:discover": "tsx src/cli/discover.ts",
+    "scrape": "tsx --conditions=react-server src/cli/scrape.ts",
+    "scrape:discover": "tsx --conditions=react-server src/cli/discover.ts",
     "db:push": "supabase db push"
   },
   "dependencies": {
