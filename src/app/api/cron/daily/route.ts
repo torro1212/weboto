@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { isPipelineConfigured, serverEnv } from "@/lib/env";
 import { createLogger, errorToPlain } from "@/lib/logger";
 import { runPipeline } from "@/pipeline/run";
+import { jerusalemHour, SCHEDULED_HOUR } from "@/lib/schedule";
+import { safeEqual } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 800;
@@ -47,21 +49,11 @@ export async function GET(request: Request) {
   return POST(request);
 }
 
-/** The daily run is scheduled for 10:00 Asia/Jerusalem, year round. */
-const SCHEDULED_HOUR = 10;
-
 function gateOnLocalHour(request: Request): NextResponse | null {
   const isPlatformCron = request.headers.has("x-vercel-cron");
   if (!isPlatformCron) return null;
 
-  const localHour = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Jerusalem",
-      hour: "2-digit",
-      hour12: false,
-    }).format(new Date()),
-  );
-
+  const localHour = jerusalemHour();
   if (localHour === SCHEDULED_HOUR) return null;
 
   log.info("skipping cron firing outside the scheduled local hour", { localHour });
@@ -79,18 +71,9 @@ function authorize(request: Request): NextResponse | null {
 
   const header = request.headers.get("authorization") ?? "";
   const provided = header.startsWith("Bearer ") ? header.slice(7) : header;
-  if (!timingSafeEqual(provided, secret)) {
+  // Constant-time, so the secret cannot be probed byte by byte.
+  if (!safeEqual(provided, secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   return null;
-}
-
-/** Constant-time comparison so the secret cannot be probed byte by byte. */
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i++) {
-    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return mismatch === 0;
 }

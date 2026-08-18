@@ -9,13 +9,13 @@ import {
   PageHeader,
   SectionTitle,
 } from "@/components/ui/primitives";
-import { formatDateTime } from "@/lib/format";
-import { getOverview } from "@/lib/queries";
+import { formatDate, formatDateTime, formatPrice } from "@/lib/format";
+import { getDailySummary, getOverview, type DailySummary } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
-  const data = await getOverview();
+  const [data, summary] = await Promise.all([getOverview(), getDailySummary()]);
   if (!data.configured) {
     return (
       <>
@@ -72,6 +72,13 @@ export default async function OverviewPage() {
         )}
       </section>
 
+      {summary.configured && hasData ? (
+        <section className="mt-8">
+          <SectionTitle>דוח יומי — {formatDate(summary.date)}</SectionTitle>
+          <DailyReport summary={summary} kpis={kpis} />
+        </section>
+      ) : null}
+
       {lastRun ? (
         <section className="mt-8">
           <SectionTitle>הריצה האחרונה</SectionTitle>
@@ -104,6 +111,117 @@ export default async function OverviewPage() {
         </section>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The morning report. Deliberately a short, fixed shape: an ISSTA employee
+ * should be able to read the state of the market from it in under a minute.
+ */
+function DailyReport({
+  summary,
+  kpis,
+}: {
+  summary: DailySummary;
+  kpis: { activeProducts: number; newToday: number; priceDown: number; priceUp: number; removed: number };
+}) {
+  return (
+    <Card className="grid gap-x-8 gap-y-5 px-5 py-4 lg:grid-cols-3">
+      <div>
+        <p className="mb-2 text-xs font-semibold text-[var(--color-ink-muted)]">תמונת מצב</p>
+        <ul className="flex flex-col gap-1 text-xs">
+          <SummaryLine value={kpis.activeProducts} label="חבילות פעילות" />
+          <SummaryLine value={kpis.newToday} label="חבילות חדשות" tone="new" />
+          <SummaryLine value={kpis.priceDown} label="ירידות מחיר" tone="down" />
+          <SummaryLine value={kpis.priceUp} label="עליות מחיר" tone="up" />
+          <SummaryLine value={kpis.removed} label="חבילות שנעלמו" tone="warn" />
+        </ul>
+      </div>
+
+      <div>
+        <p className="mb-2 text-xs font-semibold text-[var(--color-ink-muted)]">השינוי הגדול ביותר</p>
+        {summary.biggestMove ? (
+          <div className="text-xs">
+            <p className="font-semibold">{summary.biggestMove.eventName}</p>
+            <p className="text-[var(--color-ink-muted)]">{summary.biggestMove.providerName}</p>
+            <p
+              className={`numeric mt-1 text-base font-bold ${
+                summary.biggestMove.delta < 0 ? "text-[var(--color-down)]" : "text-[var(--color-up)]"
+              }`}
+            >
+              {summary.biggestMove.delta < 0 ? "−" : "+"}
+              {formatPrice(Math.abs(summary.biggestMove.delta), summary.biggestMove.currency)}
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--color-ink-subtle)]">לא נרשמו שינויי מחיר משמעותיים</p>
+        )}
+      </div>
+
+      <div>
+        <p className="mb-2 text-xs font-semibold text-[var(--color-ink-muted)]">פער איסתא הגדול ביותר</p>
+        {summary.biggestIsstaGap ? (
+          <div className="text-xs">
+            <p className="font-semibold">{summary.biggestIsstaGap.eventName}</p>
+            <p className="numeric mt-1 text-[var(--color-ink-muted)]">
+              איסתא: {formatPrice(summary.biggestIsstaGap.isstaPrice, summary.biggestIsstaGap.currency)}
+              {" · "}
+              המתחרה הזול:{" "}
+              {formatPrice(summary.biggestIsstaGap.competitorPrice, summary.biggestIsstaGap.currency)}
+            </p>
+            <p className="numeric mt-1 text-base font-bold text-[var(--color-up)]">
+              +{formatPrice(summary.biggestIsstaGap.delta, summary.biggestIsstaGap.currency)}
+            </p>
+            <p className="numeric text-[10px] text-[var(--color-ink-subtle)]">
+              התאמה {Math.round(summary.biggestIsstaGap.confidence)}%
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--color-ink-subtle)]">
+            לא נמצא פער מובהק מול מתחרה בת-השוואה
+          </p>
+        )}
+      </div>
+
+      {summary.scrapingProblems.length > 0 ? (
+        <div className="lg:col-span-3">
+          <p className="mb-2 text-xs font-semibold text-[var(--color-warn)]">בעיות סריקה</p>
+          <ul className="flex flex-col gap-1 text-xs text-[var(--color-warn)]">
+            {summary.scrapingProblems.map((problem, index) => (
+              <li key={`${problem.providerName}-${index}`}>
+                <strong>{problem.providerName}:</strong> {problem.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function SummaryLine({
+  value,
+  label,
+  tone,
+}: {
+  value: number;
+  label: string;
+  tone?: "down" | "up" | "new" | "warn";
+}) {
+  const toneClass = tone
+    ? {
+        down: "text-[var(--color-down)]",
+        up: "text-[var(--color-up)]",
+        new: "text-[var(--color-new)]",
+        warn: "text-[var(--color-warn)]",
+      }[tone]
+    : "text-[var(--color-ink)]";
+
+  return (
+    <li className="flex items-baseline gap-2">
+      <span className={`numeric w-10 text-left text-sm font-bold ${toneClass}`}>{value}</span>
+      <span className="text-[var(--color-ink-muted)]">{label}</span>
+    </li>
   );
 }
 

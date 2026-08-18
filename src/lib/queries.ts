@@ -463,6 +463,112 @@ function formatMoney(amount: number, currency: string | null): string {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Daily summary                                                               */
+/* -------------------------------------------------------------------------- */
+
+export interface DailySummary {
+  date: string;
+  biggestMove: {
+    providerName: string;
+    eventName: string;
+    delta: number;
+    currency: string | null;
+  } | null;
+  biggestIsstaGap: {
+    eventName: string;
+    isstaPrice: number | null;
+    competitorPrice: number | null;
+    delta: number;
+    currency: string | null;
+    confidence: number;
+  } | null;
+  scrapingProblems: Array<{ providerName: string; reason: string }>;
+}
+
+/**
+ * The morning report, per spec section 83.
+ *
+ * By the time someone opens the dashboard after the 10:00 run, this is what
+ * should already be waiting: the day's largest competitor move, the widest
+ * credible ISSTA gap, and anything wrong with collection.
+ */
+export const getDailySummary = cache(async (): Promise<Result<DailySummary>> => {
+  if (!isConfigured()) return unconfigured();
+  const db = getSupabaseAdmin();
+  const today = jerusalemToday();
+
+  const [movesRes, gapRes, problemsRes] = await Promise.all([
+    db
+      .from("product_changes")
+      .select(
+        "price_delta, currency, products!inner(title, providers!inner(display_name, display_name_he), events(display_name))",
+      )
+      .eq("change_date", today)
+      .in("change_type", ["PRICE_DOWN", "PRICE_UP"])
+      .limit(200),
+    db
+      .from("product_comparisons")
+      .select(
+        "price_delta, currency, confidence, events!inner(display_name), benchmark:products!product_comparisons_benchmark_product_id_fkey(current_price), competitor:products!product_comparisons_competitor_product_id_fkey(current_price)",
+      )
+      .gte("confidence", 70)
+      .order("price_delta", { ascending: false })
+      .limit(1),
+    db
+      .from("scrape_run_provider_results")
+      .select("anomaly_reason, providers!inner(display_name, display_name_he)")
+      .eq("anomaly_detected", true)
+      .order("started_at", { ascending: false })
+      .limit(5),
+  ]);
+
+  const moves = ((movesRes.data ?? []) as Array<Record<string, unknown>>)
+    .map((row) => {
+      const product = first<Record<string, unknown>>(row.products);
+      const provider = first<{ display_name: string; display_name_he: string | null }>(
+        product?.providers,
+      );
+      const event = first<{ display_name: string }>(product?.events);
+      return {
+        providerName: provider?.display_name_he ?? provider?.display_name ?? "",
+        eventName: event?.display_name ?? (product?.title as string) ?? "",
+        delta: (row.price_delta as number | null) ?? 0,
+        currency: (row.currency as string | null) ?? null,
+      };
+    })
+    .filter((move) => move.delta !== 0)
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+  const gapRow = (gapRes.data ?? [])[0] as Record<string, unknown> | undefined;
+  const gapDelta = (gapRow?.price_delta as number | null) ?? null;
+
+  return {
+    configured: true,
+    date: today,
+    biggestMove: moves[0] ?? null,
+    biggestIsstaGap:
+      gapRow && gapDelta != null && gapDelta > 0
+        ? {
+            eventName: first<{ display_name: string }>(gapRow.events)?.display_name ?? "",
+            isstaPrice: first<{ current_price: number | null }>(gapRow.benchmark)?.current_price ?? null,
+            competitorPrice:
+              first<{ current_price: number | null }>(gapRow.competitor)?.current_price ?? null,
+            delta: gapDelta,
+            currency: (gapRow.currency as string | null) ?? null,
+            confidence: (gapRow.confidence as number) ?? 0,
+          }
+        : null,
+    scrapingProblems: ((problemsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const provider = first<{ display_name: string; display_name_he: string | null }>(row.providers);
+      return {
+        providerName: provider?.display_name_he ?? provider?.display_name ?? "",
+        reason: (row.anomaly_reason as string) ?? "ירידה חריגה בכמות המוצרים",
+      };
+    }),
+  };
+});
+
+/* -------------------------------------------------------------------------- */
 /* Events                                                                      */
 /* -------------------------------------------------------------------------- */
 

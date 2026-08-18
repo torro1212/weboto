@@ -38,6 +38,59 @@ export interface RunOptions {
   skipComparisons?: boolean;
   /** How many providers may run at once. Deliberately small. */
   concurrency?: number;
+  /**
+   * Adopt a run row created by the caller instead of creating one. The run
+   * console uses this so it can show a run id the instant the button is
+   * pressed, while collection continues in the background.
+   */
+  existingRunId?: string;
+}
+
+/**
+ * Creates the run row up front so a caller can return its id immediately and
+ * hand the actual collection to a background task.
+ */
+export async function createRun(options: {
+  trigger?: RunOptions["trigger"];
+  providers?: ProviderName[];
+}): Promise<string> {
+  const db = getSupabaseAdmin();
+  const targets = options.providers ?? PROVIDER_ORDER;
+
+  const { data, error } = await db
+    .from("scrape_runs")
+    .insert({
+      status: "RUNNING",
+      trigger: options.trigger ?? "MANUAL",
+      total_sources: targets.length,
+    })
+    .select("id")
+    .single();
+
+  if (error) throw new Error(`Failed to create scrape run: ${error.message}`);
+  return data.id as string;
+}
+
+/** A run already in flight, so two overlapping runs cannot be started. */
+export async function findRunningRun(): Promise<{ id: string; startedAt: string } | null> {
+  const db = getSupabaseAdmin();
+  const { data } = await db
+    .from("scrape_runs")
+    .select("id, started_at")
+    .eq("status", "RUNNING")
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!data) return null;
+
+  // A run that never reported completion is treated as abandoned after an hour,
+  // otherwise a crashed process would block manual runs forever.
+  const startedAt = data.started_at as string;
+  const ageMs = Date.now() - Date.parse(startedAt);
+  if (ageMs > 60 * 60 * 1000) return null;
+
+  return { id: data.id as string, startedAt };
 }
 
 export interface RunSummary {
@@ -68,22 +121,33 @@ export async function runPipeline(options: RunOptions = {}): Promise<RunSummary>
   const db = getSupabaseAdmin();
   const targets = options.providers ?? PROVIDER_ORDER;
 
-  const { data: runRow, error: runError } = await db
-    .from("scrape_runs")
-    .insert({
-      status: "RUNNING",
-      trigger: options.trigger ?? "CRON",
-      total_sources: targets.length,
-    })
-    .select("id")
-    .single();
-
-  if (runError) throw new Error(`Failed to create scrape run: ${runError.message}`);
-  const runId = runRow.id as string;
+  const runId =
+    options.existingRunId ??
+    (await createRun({
+      ...(options.trigger ? { trigger: options.trigger } : {}),
+      providers: targets,
+    }));
   log.info("run started", { runId, providers: targets });
 
-  const providers = await loadProviders(db);
-  const dictionary = await loadDictionary(db);
+  // Setup failures must still close the run row, otherwise it stays RUNNING and
+  // blocks the next manual run.
+  let providers: Awaited<ReturnType<typeof loadProviders>>;
+  let dictionary: Awaited<ReturnType<typeof loadDictionary>>;
+  try {
+    providers = await loadProviders(db);
+    dictionary = await loadDictionary(db);
+  } catch (error) {
+    await db
+      .from("scrape_runs")
+      .update({
+        completed_at: new Date().toISOString(),
+        status: "FAILED",
+        errors_json: [{ stage: "setup", ...errorToPlain(error) }],
+      })
+      .eq("id", runId);
+    throw error;
+  }
+
   const eventCache = new Map<string, string>();
 
   const summaries: RunSummary["providers"] = [];

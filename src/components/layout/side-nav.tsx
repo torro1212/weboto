@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LineChart,
   Package,
+  PlayCircle,
   Settings,
   TrendingUpDown,
   Users,
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { href: "/history", label: "היסטוריית מחירים", icon: LineChart },
   { href: "/competitors", label: "מתחרים", icon: Users },
   { href: "/health", label: "בריאות הסריקה", icon: Activity },
+  { href: "/run", label: "הרצת סריקה", icon: PlayCircle },
   { href: "/settings", label: "הגדרות", icon: Settings },
 ] as const;
 

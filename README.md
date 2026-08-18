@@ -187,9 +187,31 @@ reported on the health screen.
 
 ---
 
+## Running a collection
+
+There are two ways a run happens, and they are the same pipeline:
+
+**On demand — the `/run` screen.** Press **הרץ סריקה עכשיו** and collection starts immediately. The
+run row is created and its id returned straight away, with collection continuing in the background,
+so the button never waits on a request that takes minutes. The screen then polls every three seconds
+and shows each provider moving from ממתין → פועל → done, with its product count, scraped/discovered
+ratio, duration and any anomaly. When the run finishes, the rest of the dashboard refreshes itself.
+
+A manual run **never replaces or cancels the 10:00 run** — it only brings the data forward. Two runs
+cannot overlap: starting one while another is in flight returns the running one's progress instead
+of doubling the Firecrawl spend. A run whose process died is considered abandoned after an hour so a
+crash cannot block manual runs permanently.
+
+Unlocking is a one-time step per browser: enter `ADMIN_TOKEN` once and an httpOnly cookie (holding a
+hash of the token, never the token itself) keeps the button live for 12 hours. Reading run status
+needs no authorization; only starting one does.
+
+`/admin` keeps a separate, size-capped single-provider runner for diagnosing one site.
+
 ## Scheduling
 
-The daily run is due at **10:00 Asia/Jerusalem, year round**. Both schedulers only understand UTC,
+The daily run is due at **10:00 Asia/Jerusalem, year round**, so the morning report is already
+waiting when someone opens the dashboard. The `/run` screen shows a live countdown to the next one. Both schedulers only understand UTC,
 and Israel shifts between UTC+2 and UTC+3, so both candidate hours are registered and the wrong one
 is dropped by a local-hour check:
 
@@ -234,8 +256,9 @@ Adding an eleventh site means adding one directory under `src/scrapers/providers
 | `/history` | היסטוריית מחירים — 7/30/90/all, all providers on one axis |
 | `/competitors` | מתחרים — per-provider activity and market position |
 | `/health` | בריאות הסריקה — per-provider collection health and anomalies |
+| `/run` | הרצת סריקה — run on demand, live progress, countdown to the 10:00 run |
 | `/settings` | הגדרות — configuration state, schedule, tracked providers |
-| `/admin` | Diagnostics — run now, discovered URLs, failures, raw vs parsed |
+| `/admin` | Diagnostics — per-provider run, discovered URLs, failures, raw vs parsed |
 
 The whole dashboard is `<html lang="he" dir="rtl">`, dates are `DD/MM/YYYY`, and price movement is
 signalled by arrow, word and number as well as colour, so meaning never rests on colour alone.
