@@ -1,0 +1,73 @@
+name: Daily scrape
+
+# GitHub Actions cron only understands UTC, while the requirement is 10:00
+# Asia/Jerusalem all year round. Israel is UTC+2 in winter and UTC+3 in summer,
+# so both candidate hours are scheduled and the job checks the actual local hour
+# before doing anything. Exactly one of the two firings proceeds on any day.
+on:
+  schedule:
+    - cron: "0 7 * * *" # 10:00 IDT (summer, UTC+3)
+    - cron: "0 8 * * *" # 10:00 IST (winter, UTC+2)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run regardless of the local hour check"
+        type: boolean
+        default: true
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check Jerusalem local hour
+        id: gate
+        run: |
+          hour=$(TZ=Asia/Jerusalem date +%H)
+          echo "Local hour in Asia/Jerusalem: $hour"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$hour" = "10" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "Not 10:00 local time — skipping this firing."
+          fi
+
+      - name: Trigger the daily pipeline
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::APP_URL and CRON_SECRET repository secrets must be set."
+            exit 1
+          fi
+
+          response=$(mktemp)
+          # A full run is long; allow up to 50 minutes before giving up.
+          status=$(curl -sS -o "$response" -w "%{http_code}" \
+            --max-time 3000 \
+            -X POST "$APP_URL/api/cron/daily" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json")
+
+          echo "HTTP $status"
+          cat "$response"
+          echo
+
+          if [ "$status" -ge 400 ]; then
+            echo "::error::Daily scrape failed with HTTP $status"
+            exit 1
+          fi
+
+          # A run that completed but collected nothing is a failure worth seeing.
+          if grep -q '"status":"FAILED"' "$response"; then
+            echo "::error::Pipeline reported FAILED — check the scraper health screen."
+            exit 1
+          fi
+          if grep -q '"status":"PARTIAL"' "$response"; then
+            echo "::warning::Pipeline reported PARTIAL — some providers did not collect successfully."
+          fi

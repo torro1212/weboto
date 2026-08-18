@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* -----------------------------------------------------------------------------
+   Design tokens
+   A restrained, neutral surface so the price-movement colours carry all of the
+   signal. Semantic tones are paired with icons and words everywhere they appear,
+   never colour alone.
+----------------------------------------------------------------------------- */
+
+@theme {
+  --font-sans: "Assistant", "Rubik", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    "Helvetica Neue", Arial, "Noto Sans Hebrew", sans-serif;
+
+  --color-canvas: oklch(98.4% 0.002 250);
+  --color-surface: oklch(100% 0 0);
+  --color-surface-muted: oklch(96.6% 0.004 250);
+  --color-border: oklch(91% 0.006 250);
+  --color-border-strong: oklch(84% 0.008 250);
+
+  --color-ink: oklch(24% 0.015 260);
+  --color-ink-muted: oklch(50% 0.012 260);
+  --color-ink-subtle: oklch(63% 0.01 260);
+
+  --color-brand: oklch(52% 0.15 258);
+  --color-brand-soft: oklch(95% 0.03 258);
+
+  /* Price fell — good news for the market watcher. */
+  --color-down: oklch(52% 0.13 155);
+  --color-down-soft: oklch(95.5% 0.04 155);
+  /* Price rose. */
+  --color-up: oklch(55% 0.19 25);
+  --color-up-soft: oklch(96% 0.03 25);
+  /* Newly appeared. */
+  --color-new: oklch(54% 0.15 250);
+  --color-new-soft: oklch(96% 0.03 250);
+  /* Uncertain comparison / data conflict. */
+  --color-warn: oklch(62% 0.14 75);
+  --color-warn-soft: oklch(96% 0.05 85);
+
+  --radius-card: 0.875rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  @theme {
+    --color-canvas: oklch(17.5% 0.012 260);
+    --color-surface: oklch(21.5% 0.014 260);
+    --color-surface-muted: oklch(25% 0.014 260);
+    --color-border: oklch(30% 0.014 260);
+    --color-border-strong: oklch(38% 0.016 260);
+
+    --color-ink: oklch(96% 0.004 260);
+    --color-ink-muted: oklch(74% 0.01 260);
+    --color-ink-subtle: oklch(60% 0.012 260);
+
+    --color-brand: oklch(72% 0.13 258);
+    --color-brand-soft: oklch(30% 0.05 258);
+
+    --color-down: oklch(74% 0.15 155);
+    --color-down-soft: oklch(28% 0.05 155);
+    --color-up: oklch(72% 0.16 25);
+    --color-up-soft: oklch(29% 0.06 25);
+    --color-new: oklch(74% 0.13 250);
+    --color-new-soft: oklch(28% 0.05 250);
+    --color-warn: oklch(80% 0.13 80);
+    --color-warn-soft: oklch(30% 0.05 80);
+  }
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numeric columns stay legible in an RTL document by rendering LTR. */
+.numeric {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
+/* Wide tables scroll inside their own container; the page never scrolls sideways. */
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
