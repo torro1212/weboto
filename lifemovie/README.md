@@ -38,7 +38,8 @@
 cd lifemovie && python3 -m http.server 8765        # http://localhost:8765
 cd tools && npm i && node qa-e2e.js                # בדיקת E2E (Playwright)
 node tools/seed-cloud.js > seed-ops.json           # פעולות זריעה לענן
-node tools/film.js                                 # רינדור סרט הדוגמה (דורש ffmpeg)
+python tools/narrate.py <models>                    # קריינות עברית (Phonikud, אופליין, רישיון לא־מסחרי)
+node tools/film.js                                 # רינדור סרט הדוגמה עם קריינות (דורש ffmpeg)
 ```
 תוצאת QA אחרונה: 71/71 עברו.
 
@@ -55,4 +56,5 @@ node tools/film.js                                 # רינדור סרט הדו�
 ## מגבלות
 - בדמו המשותף לקוח צריך הרשאת Contributor ולהיות מחובר.
 - העלאת קובץ עד 20MB לנכס.
+- קריינות סרט הדוגמה: קול Phonikud החינמי (רישיון לא־מסחרי). בייצור צריך להחליף אותו בקריין אמיתי או בשירות TTS ברישיון מסחרי.
 - מחיקת חומרים מתבצעת ידנית מהארכיון, לפי ימי השמירה שבהגדרות. אין משימה מתוזמנת.
