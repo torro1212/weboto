@@ -35,7 +35,7 @@ window.LM = window.LM || {};
           <p class="eyebrow" style="color:var(--gold2)">סרטי חיים בהתאמה אישית</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
           <p class="lead">תמונות ישנות, סיפורים משפחתיים ותחנות חיים הופכים לסרט קולנועי אחד: שחזור סצנות מהעבר, תמונות שמתעוררות לחיים, קריינות, הומור ומוזיקה. אתם מספרים, אנחנו מפיקים.</p>
-          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} סרט לדוגמה · 39 שניות</button></div>
+          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} סרט לדוגמה · 49 שניות</button></div>
           <div class="facts"><span>${ic('check', 's')} הכול מהטלפון</span><span>${ic('check', 's')} שמירה אוטומטית, ממשיכים מתי שנוח</span><span>${ic('check', 's')} מעקב הפקה בזמן אמת</span></div>
         </div>
         <div class="prints">
