@@ -1,0 +1,100 @@
+/* LifeMovie — workflow & automation rules. Each function returns a patch for the order document,
+ * so the same rules can later run server-side (webhook / queue worker) unchanged. */
+window.LM = window.LM || {};
+(() => {
+  const U = LM.U, C = LM.C;
+  const ev = (type, text, by) => { const id = U.id('e'); return { [id]: { id, at: U.now(), type, text, by } }; };
+  const cfgOn = (cfg, k, def = true) => (cfg && cfg.automation && cfg.automation[k] != null ? !!cfg.automation[k] : def);
+
+  const flow = {};
+
+  flow.deadline = (o, cfg) => {
+    const pk = LM.pkg(o.pkg, cfg) || { days: 14 };
+    const days = Math.round(pk.days * ((o.extras || []).includes('express') ? 0.6 : 1));
+    const byWork = U.addDays(U.todayStr(), Math.ceil(days * 7 / 5));
+    const ev = o.event && o.event.date ? U.addDays(o.event.date, -3) : null;
+    return ev && ev < byWork ? ev : byWork; // deliver 3 days before the event when that is sooner
+  };
+
+  // auto requests from the missing-materials detector
+  flow.autoRequests = (o) => {
+    const c = LM.completeness(o); const out = {};
+    const add = (kind, text, station) => { const id = U.id('r'); out[id] = { id, at: U.now(), kind, text, station: station || null, status: 'open', auto: true }; };
+    const hero = o.hero || {};
+    c.items.forEach((i) => {
+      if (i.ok) return;
+      if (i.id === 'photos') add('photos', `נשמח לעוד תמונות: יש לנו ${c.photos}, ומומלץ לפחות ${c.minPhotos}. גם תמונות דהויות או מקופלות מתאימות.`);
+      if (i.id === 'story') add('story', U.g(hero, 'ספרו לנו עוד קצת על החיים {שלו|שלה}: כמה משפטים על כל תקופה מספיקים. אפשר גם להעלות מסמך.'));
+      if (i.id === 'cats') add('photos', 'שייכו את התמונות לתחנות החיים, כדי שנדע איפה כל תמונה נכנסת בסרט.');
+      if (i.id === 'style') add('other', 'בחרו את האווירה של הסרט (זה לוקח חצי דקה).');
+    });
+    c.gaps.slice(0, 3).forEach((g) => add(g.kind, g.text + (g.kind === 'photos' ? '. יש אולי תמונה אחת או שתיים?' : '. אפילו שני משפטים יעזרו.'), g.station));
+    return out;
+  };
+
+  flow.pay = (o, cfg, res) => {
+    const price = LM.pricing(o, cfg);
+    const patch = {
+      status: 'new', paidAt: U.now(), deadline: flow.deadline(o, cfg),
+      pricing: price,
+      payment: { status: 'paid', amount: price.total, ref: res.ref, receipt: res.receipt, method: res.method, at: res.at, simulated: true },
+      timeline: { ...ev('paid', `תשלום (דמו) התקבל: ${U.money(price.total)}`, 'system'), ...ev('created', 'ההזמנה נפתחה בסטודיו', 'system') },
+      outbox: cfgOn(cfg, 'notify') ? LM.notify.messages('paid', o, cfg) : {},
+    };
+    if (cfgOn(cfg, 'autoRequests')) {
+      const reqs = flow.autoRequests(o);
+      if (Object.keys(reqs).length) {
+        patch.requests = reqs; patch.status = 'materials';
+        Object.assign(patch.timeline, ev('auto-request', `זוהו ${Object.keys(reqs).length} השלמות חסרות ונשלחה בקשה אוטומטית`, 'system'));
+        if (cfgOn(cfg, 'notify')) Object.assign(patch.outbox, LM.notify.messages('materials', o, cfg));
+      }
+    }
+    return patch;
+  };
+
+  flow.setStatus = (o, status, cfg, by = 'studio', note) => {
+    const patch = { status, timeline: ev('status', `סטטוס עודכן: ${C.status[status].label}${note ? ' · ' + note : ''}`, by) };
+    if (status === 'delivered') patch.deliveredAt = U.now();
+    if (status === 'archived') patch.archivedAt = U.now();
+    if (cfgOn(cfg, 'notify') && C.templates[status] && by === 'studio') patch.outbox = LM.notify.messages(status, o, cfg);
+    return patch;
+  };
+
+  flow.request = (o, cfg, text, kind, station) => {
+    const id = U.id('r');
+    const patch = { requests: { [id]: { id, at: U.now(), kind, text, station: station || null, status: 'open' } }, timeline: ev('request', 'נשלחה בקשת השלמה: ' + text.slice(0, 60), 'studio') };
+    if (!['review', 'revision', 'delivered', 'archived'].includes(o.status)) patch.status = 'materials';
+    if (cfgOn(cfg, 'notify')) patch.outbox = LM.notify.messages('materials', o, cfg);
+    return patch;
+  };
+
+  flow.reminder = (o, cfg) => ({ outbox: LM.notify.messages(o.status === 'draft' ? 'reminder' : 'reminder', o, cfg), timeline: ev('reminder', 'נשלחה תזכורת (דמו)', 'studio'), lastReminderAt: U.now() });
+
+  flow.answerRequest = (o, rid, reply) => ({ requests: { [rid]: { status: 'done', doneAt: U.now(), reply: reply || '' } }, timeline: ev('answer', 'הלקוח השלים בקשה' + (reply ? ': ' + reply.slice(0, 60) : ''), 'client'), clientUpdatedAt: U.now() });
+
+  flow.clientDone = (o) => {
+    const open = U.vals(o.requests).filter((r) => r.status === 'open');
+    const patch = { materialsSubmittedAt: U.now(), timeline: ev('submitted', 'הלקוח סימן שסיים להעלות חומרים', 'client'), clientUpdatedAt: U.now() };
+    if (open.length) { patch.requests = {}; open.forEach((r) => (patch.requests[r.id] = { status: 'done', doneAt: U.now() })); }
+    if (o.status === 'materials') patch.status = 'new';
+    return patch;
+  };
+
+  flow.deliver = (o, cfg, file, note) => {
+    const id = U.id('v');
+    const n = U.vals(o.delivery && o.delivery.versions).length + 1;
+    const patch = { status: 'review', delivery: { current: id, versions: { [id]: { id, n, at: U.now(), url: file.url, assetId: file.assetId || null, name: file.name || `גרסה ${n}`, note: note || '', sessionOnly: !!file.sessionOnly } } }, timeline: ev('version', `הועלתה גרסה ${n} לצפייה`, 'studio') };
+    if (cfgOn(cfg, 'notify')) patch.outbox = LM.notify.messages('review', o, cfg);
+    return patch;
+  };
+
+  flow.approve = (o) => ({ status: 'delivered', deliveredAt: U.now(), delivery: { approvedAt: U.now() }, timeline: ev('approved', 'הלקוח אישר את הסרט', 'client'), outbox: LM.notify.messages('delivered', o) });
+
+  flow.revise = (o, text, time) => {
+    const id = U.id('x');
+    return { status: 'revision', revisions: { [id]: { id, at: U.now(), text, time: time || '', status: 'open', version: o.delivery && o.delivery.current } }, timeline: ev('revision', 'הלקוח ביקש תיקון: ' + text.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
+  };
+
+  flow.ev = ev;
+  LM.flow = flow;
+})();
