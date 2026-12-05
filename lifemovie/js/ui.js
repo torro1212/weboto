@@ -72,5 +72,6 @@ window.LM = window.LM || {};
   ui.img = (url, alt = '', cls = '') => { const u = LM.U.safeUrl(url); return u ? `<img src="${LM.U.esc(u)}" alt="${LM.U.esc(alt)}" class="${cls}" loading="lazy">` : ''; };
 
   LM.ui = ui;
+  ui.centerTab = (el) => { if (!el) return; const p = el.parentElement; const r = el.getBoundingClientRect(), pr = p.getBoundingClientRect(); p.scrollLeft += (r.left + r.width / 2) - (pr.left + pr.width / 2); };
   LM.state = { cfg: {}, mine: [], all: [], mineLoaded: false, allLoaded: false };
 })();

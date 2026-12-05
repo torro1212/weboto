@@ -22,6 +22,7 @@ window.LM = window.LM || {};
   U.fmtShort = (s) => { const d = U.parseDay(s); return d ? d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' }) : '—'; };
   U.fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); };
   U.money = (n) => '₪' + Math.round(n || 0).toLocaleString('he-IL');
+  U.ltr = (s) => `<bdi dir="ltr">${U.esc(s)}</bdi>`;
   U.esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   U.clone = (o) => JSON.parse(JSON.stringify(o ?? null));
   U.isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);

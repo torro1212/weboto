@@ -204,11 +204,12 @@ window.LM = window.LM || {};
       <div class="wz-body" id="wzBody">${body(st.id)}</div>
       <div class="wz-bar"><div class="in-bar">
         ${pos > 0 ? `<button class="btn ghost" data-prev>${ic('right', 's')} הקודם</button>` : ''}
-        ${st.id === 'summary' ? '' : `<button class="btn next" data-next>${W.edit && pos === steps.length - 1 ? 'שמירה וחזרה למעקב' : nextLabel(st.id)} ${ic('left', 's')}</button>`}
+        ${st.id === 'summary' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) || !o.hero.name || !o.contact.phone ? 'disabled' : ''}>תשלום (דמו) · ${U.money(LM.pricing(o, S.cfg).total)}</button>` : `<button class="btn next" data-next>${W.edit && pos === steps.length - 1 ? 'שמירה וחזרה למעקב' : nextLabel(st.id)} ${ic('left', 's')}</button>`}
       </div></div>
     </div>`;
     paintSave(); bindWizard(st.id);
     window.scrollTo({ top: 0 });
+    ui.centerTab(document.querySelector('.wz-steps .on'));
   }
   const nextLabel = (id) => ({ story: 'המשך לתמונות', photos: 'המשך לסגנון', contact: 'לסיכום ההזמנה' }[id] || 'המשך');
   function stepDone(i) {
@@ -414,6 +415,7 @@ window.LM = window.LM || {};
     top.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(+b.dataset.go)));
     top.querySelector('[data-prev]')?.addEventListener('click', () => { const steps = W.edit ? [3, 4, 5] : STEPS.map((_, i) => i); go(steps[steps.indexOf(W.step) - 1]); });
     top.querySelector('[data-next]')?.addEventListener('click', next);
+    top.querySelector('[data-paybar]')?.addEventListener('click', (e) => pay(e.currentTarget));
   }
   const redraw = () => { const y = window.scrollY; renderWizard(); window.scrollTo({ top: y }); };
   function validate(id) {
@@ -496,7 +498,7 @@ window.LM = window.LM || {};
       await LM.data.patch(LM.data.uid, o.id, patch);
       W.o = null; location.hash = '#track-' + o.id;
       ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
-        <h3 style="font-size:26px">ההזמנה התקבלה!</h3><p class="muted" style="margin:10px 0 18px">תשלום הדמו אושר (אסמכתא ${esc(res.ref)}). ${patch.status === 'materials' ? 'ריכזנו בדף המעקב את מה שעוד חסר, כדי שתוכלו להשלים בקצב שלכם.' : 'הסטודיו כבר קיבל את כל החומרים.'}</p>
+        <h3 style="font-size:26px">ההזמנה התקבלה!</h3><p class="muted" style="margin:10px 0 18px">תשלום הדמו אושר (אסמכתא ${U.ltr(res.ref)}). ${patch.status === 'materials' ? 'ריכזנו בדף המעקב את מה שעוד חסר, כדי שתוכלו להשלים בקצב שלכם.' : 'הסטודיו כבר קיבל את כל החומרים.'}</p>
         <p class="small muted" style="margin-bottom:18px">${ic('chat', 's')} נשלחה הודעת אישור מדומה (לא נשלחה הודעה אמיתית).</p>
         <button class="btn gold block" data-close>מעולה</button></div>`);
     } catch (e) { console.error(e); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום המדומה נכשל, נסו שוב', 'err'); }
@@ -510,7 +512,7 @@ window.LM = window.LM || {};
       ${!S.mineLoaded ? '<div class="loading" style="min-height:30vh"><div class="spin dark"></div></div>' : !list.length ? `<div class="card empty"><div class="ic">${ic('film', 'l')}</div><h3>עוד אין כאן סרטים</h3><p style="margin:6px 0 16px">כשתתחילו הזמנה היא תישמר כאן, ותוכלו להמשיך מכל מכשיר.</p><a class="btn gold" href="#start">מתחילים את הסרט</a></div>` :
       `<div class="mine">${list.map((o) => { const ph = U.vals(o.photos)[0]; const draft = o.status === 'draft'; return `<a class="card" href="${draft ? '#draft-' + esc(o.id) : '#track-' + esc(o.id)}">
         ${ph ? ui.img(ph.url, '', 'thumb') : `<span class="thumb" style="display:grid;place-items:center;color:var(--goldT)">${ic('film', 'l')}</span>`}
-        <span class="grow"><b style="display:block;font-size:17px">${esc(o.hero && o.hero.name || 'סרט חדש')}</b><span class="small muted">${esc((C.events.find((e) => e.id === (o.event && o.event.type)) || {}).label || 'אירוע')}${o.event && o.event.date ? ' · ' + U.fmtShort(o.event.date) : ''} · ${esc(o.code)}</span></span>
+        <span class="grow"><b style="display:block;font-size:17px">${esc(o.hero && o.hero.name || 'סרט חדש')}</b><span class="small muted">${esc((C.events.find((e) => e.id === (o.event && o.event.type)) || {}).label || 'אירוע')}${o.event && o.event.date ? ' · ' + U.fmtShort(o.event.date) : ''} · ${U.ltr(o.code)}</span></span>
         <span style="text-align:left">${draft ? `<span class="badge mute">טיוטה · שלב ${(o.step || 0) + 1}/8</span><br><span class="small" style="color:var(--goldT);font-weight:600">המשך מילוי ←</span>` : `<span class="badge ${C.status[o.status].tone}">${esc(C.status[o.status].client)}</span>`}${U.vals(o.requests).some((r) => r.status === 'open') ? '<br><span class="badge warn" style="margin-top:4px">יש בקשה מהסטודיו</span>' : ''}</span></a>`; }).join('')}</div>`}
       ${LM.data.mode === 'cloud' ? `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בחשבון שלך ומסונכרנות בין מכשירים.</p>` : `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} בדמו המקומי ההזמנות שמורות בדפדפן הזה.</p>`}
     </main>` + footer();
@@ -539,7 +541,7 @@ window.LM = window.LM || {};
     <div class="trk-head"><div class="wrap">
       <a href="#my" class="small" style="color:#c9cddd;text-decoration:none">${ic('right', 's')} ההזמנות שלי</a>
       <h1 style="margin-top:10px">הסרט של ${esc(o.hero && (o.hero.nickname || o.hero.name))}</h1>
-      <div class="meta"><span>${esc(ev ? (o.event.type === 'other' ? o.event.custom : ev.label) : '')}</span>${o.event && o.event.date ? `<span>${ic('cal', 's')} ${U.fmtDay(o.event.date)}${days != null && days >= 0 ? ` · עוד ${days} ימים` : ''}</span>` : ''}<span>הזמנה ${esc(o.code)}</span></div>
+      <div class="meta"><span>${esc(ev ? (o.event.type === 'other' ? o.event.custom : ev.label) : '')}</span>${o.event && o.event.date ? `<span>${ic('cal', 's')} ${U.fmtDay(o.event.date)}${days != null && days >= 0 ? ` · עוד ${days} ימים` : ''}</span>` : ''}<span>הזמנה ${U.ltr(o.code)}</span></div>
     </div></div>
     <main class="wrap trk-main">
       <div class="stack" style="margin:0">
@@ -582,7 +584,7 @@ window.LM = window.LM || {};
           ${msgs.length ? msgs.slice(0, 6).map((m) => `<div class="msg"><span class="ch ${m.channel}">${ic(m.channel === 'email' ? 'mail' : 'chat', 's')}</span><div><p class="small">${esc(m.text)}</p><span class="tiny muted">${m.channel === 'email' ? 'אימייל' : 'וואטסאפ'} · ${U.fmtTime(m.at)}</span></div></div>`).join('') : '<p class="small muted">אין הודעות עדיין.</p>'}
         </section>
         <section class="card"><h3 style="margin-bottom:10px">ההזמנה</h3>
-          <dl class="kv"><dt>חבילה</dt><dd>${esc(pk.name || '')}</dd><dt>סכום</dt><dd>${U.money(o.payment && o.payment.amount)}</dd><dt>תשלום</dt><dd>${o.payment ? `<span class="badge ok">שולם (דמו)</span>` : '—'}</dd><dt>קבלה</dt><dd>${o.payment ? esc(o.payment.receipt) + ' <span class="tiny muted">(דמו)</span>' : '—'}</dd></dl>
+          <dl class="kv"><dt>חבילה</dt><dd>${esc(pk.name || '')}</dd><dt>סכום</dt><dd>${U.money(o.payment && o.payment.amount)}</dd><dt>תשלום</dt><dd>${o.payment ? `<span class="badge ok">שולם (דמו)</span>` : '—'}</dd><dt>קבלה</dt><dd>${o.payment ? U.ltr(o.payment.receipt) + ' <span class="tiny muted">(דמו)</span>' : '—'}</dd></dl>
         </section>
         <section class="card"><h3 style="margin-bottom:10px">פרטיות</h3><p class="small muted">התמונות והסיפור נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית ${S.cfg.retentionDays || 60} יום אחרי המסירה.</p>
           ${o.deleteRequestedAt ? '<p class="small" style="margin-top:8px;color:var(--ok)">בקשת המחיקה התקבלה ותטופל.</p>' : '<button class="link small" style="margin-top:8px" data-delreq>בקשה למחיקת החומרים עכשיו</button>'}</section>

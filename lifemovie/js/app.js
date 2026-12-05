@@ -53,7 +53,7 @@
     // give the first snapshots a moment so the first paint is complete
     await new Promise((r) => setTimeout(r, LM.data.mode === 'cloud' ? 600 : 30));
     started = true; clearTimeout(slowTimer);
-    window.addEventListener('hashchange', () => route());
+    window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
     route();
   }
   boot();

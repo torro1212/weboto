@@ -105,7 +105,7 @@ window.LM = window.LM || {};
       <div class="chips" style="margin-bottom:14px">${FILTERS.map(([k, l, fn]) => `<button class="chip ${ST.filter === k ? 'on' : ''}" data-f="${k}">${l} <span class="cnt">${S.all.filter(fn).length}</span></button>`).join('')}</div>
       <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>אירוע</th><th>חבילה</th><th>סטטוס</th><th>מוכנות</th><th class="num">יעד מסירה</th></tr></thead><tbody>
         ${list.map((o) => { const c = LM.completeness(o); const pk = LM.pkg(o.pkg, S.cfg); return `<tr class="rowlink" data-open="${esc(o.id)}" tabindex="0">
-          <td><b>${esc(heroOf(o))}</b><div class="tiny muted">${esc(o.code)} · ${esc(o.contact && o.contact.name || '')}</div></td>
+          <td><b>${esc(heroOf(o))}</b><div class="tiny muted">${U.ltr(o.code)} · ${esc(o.contact && o.contact.name || '')}</div></td>
           <td class="c-hide">${esc(evLabel(o))}<div class="tiny muted">${o.event && o.event.date ? U.fmtShort(o.event.date) : 'ללא תאריך'}</div></td>
           <td class="c-hide">${esc(pk ? pk.name : '—')}</td>
           <td>${ui.status(o.status)}${openReqs(o).length ? ` <span class="badge warn">${openReqs(o).length} בקשות</span>` : ''}${openRev(o).length ? ' <span class="badge bad">תיקון</span>' : ''}</td>
@@ -124,7 +124,7 @@ window.LM = window.LM || {};
     const ret = +(S.cfg.retentionDays || 60);
     shell('studio-archive', `<div class="row between" style="margin-bottom:14px"><h1>ארכיון</h1><span class="muted small">מדיניות שמירה: ${ret} יום אחרי מסירה</span></div>
       <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>נמסר</th><th>סכום</th><th>חומרים</th><th></th></tr></thead><tbody>
-      ${list.map((o) => { const age = o.deliveredAt ? Math.round((Date.now() - new Date(o.deliveredAt)) / 86400000) : 0; const del = !!o.materialsDeletedAt; return `<tr><td><a href="#studio-order-${esc(o.id)}" style="font-weight:700">${esc(heroOf(o))}</a><div class="tiny muted">${esc(o.code)} · ${esc(evLabel(o))}</div></td>
+      ${list.map((o) => { const age = o.deliveredAt ? Math.round((Date.now() - new Date(o.deliveredAt)) / 86400000) : 0; const del = !!o.materialsDeletedAt; return `<tr><td><a href="#studio-order-${esc(o.id)}" style="font-weight:700">${esc(heroOf(o))}</a><div class="tiny muted">${U.ltr(o.code)} · ${esc(evLabel(o))}</div></td>
         <td>${o.deliveredAt ? U.fmtShort(o.deliveredAt.slice(0, 10)) : '—'} ${ui.status(o.status)}</td><td class="num">${U.money(o.payment && o.payment.amount)}</td>
         <td>${del ? '<span class="badge mute">נמחקו</span>' : age >= ret ? '<span class="badge bad">לפי המדיניות יש למחוק</span>' : `<span class="badge ok">יימחקו בעוד ${ret - age} ימים</span>`}</td>
         <td class="num">${o.status === 'delivered' ? `<button class="btn sm ghost" data-arch="${esc(o.id)}">${ic('archive', 's')} לארכיון</button>` : ''} ${!del ? `<button class="btn sm danger" data-purge="${esc(o.id)}">${ic('trash', 's')} מחיקת חומרים</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : `<div class="empty"><div class="ic">${ic('archive', 'l')}</div><p>עוד אין הפקות שהסתיימו</p></div>`}</div>`);
@@ -156,19 +156,20 @@ window.LM = window.LM || {};
     shell('studio-orders', `
       <a href="#studio-orders" class="small muted" style="text-decoration:none">${ic('right', 's')} כל ההזמנות</a>
       <div class="ofile-head" style="margin-top:8px">
-        <div class="row between" style="align-items:flex-start"><div><h1>${esc(o.hero && o.hero.name || 'ללא שם')}</h1><p class="muted">${esc(o.code)} · ${esc(evLabel(o))} · ${esc(o.contact && o.contact.name || '')} ${o.demo ? '<span class="demo-tag">הזמנת דוגמה</span>' : ''}</p></div>
+        <div class="row between" style="align-items:flex-start"><div><h1>${esc(o.hero && o.hero.name || 'ללא שם')}</h1><p class="muted">${U.ltr(o.code)} · ${esc(evLabel(o))} · ${esc(o.contact && o.contact.name || '')} ${o.demo ? '<span class="demo-tag">הזמנת דוגמה</span>' : ''}</p></div>
           <div class="row"><label class="sr" for="stSel">סטטוס</label><select class="in" id="stSel" style="width:auto;min-height:44px">${Object.keys(C.status).map((k) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${C.status[k].label}</option>`).join('')}</select>
           <button class="btn sm ghost" data-req>${ic('bell', 's')} בקשת השלמה</button></div></div>
         <div class="facts-strip">
           <div class="fact"><div class="l">תאריך האירוע</div><div class="v">${o.event && o.event.date ? U.fmtShort(o.event.date) : 'לא נקבע'}</div><div class="tiny muted">${ed != null ? daysTxt(ed) : ''}</div></div>
           <div class="fact"><div class="l">יעד מסירה</div><div class="v"><span class="badge ${dlTone(o)}" style="font-size:14px">${o.deadline ? U.fmtShort(o.deadline) : '—'}</span></div><div class="tiny muted">${dd != null && !['delivered', 'archived'].includes(o.status) ? daysTxt(dd) : ''}</div></div>
           <div class="fact"><div class="l">חבילה</div><div class="v">${esc(pk.name || '—')}</div><div class="tiny muted">${esc(pk.minutes || '')}${(o.extras || []).length ? ' · ' + o.extras.length + ' תוספות' : ''}</div></div>
-          <div class="fact"><div class="l">תשלום</div><div class="v">${U.money(o.payment && o.payment.amount)}</div><div class="tiny muted">${o.payment ? 'שולם · ' + esc(o.payment.ref) + ' (דמו)' : 'לא שולם'}</div></div>
+          <div class="fact"><div class="l">תשלום</div><div class="v">${U.money(o.payment && o.payment.amount)}</div><div class="tiny muted">${o.payment ? 'שולם · ' + U.ltr(o.payment.ref) + ' (דמו)' : 'לא שולם'}</div></div>
         </div>
       </div>
       <div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button class="tab ${ST.tab === k ? 'on' : ''}" data-tab="${k}" role="tab" aria-selected="${ST.tab === k}">${l}${n ? ` <span class="n">${n}</span>` : ''}</button>`).join('')}</div>
       <div id="tabBody">${tabBody(o, sd, c, pk)}</div>`);
     bindOrder(o, sd);
+    ui.centerTab(document.querySelector('.tabs .tab.on'));
   };
 
   function tabBody(o, sd, c, pk) {
@@ -206,7 +207,7 @@ window.LM = window.LM || {};
         ${o.materialsDeletedAt ? `<div class="notice warn" style="margin-bottom:14px">${ic('shield', 's')}<span>החומרים המקוריים נמחקו ב־${U.fmtTime(o.materialsDeletedAt)} לפי מדיניות הפרטיות.</span></div>` : ''}
         <div class="two">
           <section class="card"><h3 style="margin-bottom:12px">תמונות לפי תחנות חיים</h3>${groups.length ? groups.map(([ct, l]) => `<div style="margin-bottom:16px"><div class="row between" style="margin-bottom:8px"><b>${esc(ct.label)}</b><span class="badge">${l.length}</span></div>
-            <div class="ph-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">${l.map((p) => `<button class="ph" data-lb="${esc(p.id)}" aria-label="הגדלת תמונה">${ui.img(p.url)}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ''}</button>`).join('')}</div></div>`).join('') : '<p class="muted small">אין תמונות.</p>'}</section>
+            <div class="ph-grid st-ph">${l.map((p) => `<button class="ph" data-lb="${esc(p.id)}" aria-label="הגדלת תמונה">${ui.img(p.url)}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ''}</button>`).join('')}</div></div>`).join('') : '<p class="muted small">אין תמונות.</p>'}</section>
           <section class="card"><h3 style="margin-bottom:12px">הסיפור</h3>
             ${o.story && o.story.mode === 'stations' ? C.stations.filter((s0) => (st[s0.id] || '').trim()).map((s0) => `<div style="margin-bottom:14px"><b>${esc(s0.label)}</b><p style="white-space:pre-wrap;margin-top:4px">${esc(st[s0.id])}</p></div>`).join('') || '<p class="muted small">עוד לא נכתב.</p>' : ''}
             ${o.story && o.story.free ? `<p style="white-space:pre-wrap">${esc(o.story.free)}</p>` : ''}
@@ -400,7 +401,7 @@ window.LM = window.LM || {};
         <table class="tb stack"><thead><tr><th>שירות</th><th>מצב</th><th>בהמשך</th></tr></thead><tbody>
         ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge gold">מדומה</span>', 'Cardcom / Tranzila / Stripe'], ['חשבוניות וקבלות', '<span class="badge gold">מדומה</span>', 'חשבונית ירוקה / iCount'], ['WhatsApp Business', '<span class="badge gold">מדומה</span>', 'WhatsApp Cloud API'], ['אימייל', '<span class="badge gold">מדומה</span>', 'Resend / SendGrid'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
         </tbody></table></section>
-      <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn gold" data-savecfg>${ic('check', 's')} שמירת ההגדרות</button></div>`);
+      <div class="row st-savebar" style="margin-top:16px;justify-content:flex-end"><button class="btn gold" data-savecfg>${ic('check', 's')} שמירת ההגדרות</button></div>`);
     const main = document.getElementById('stMain');
     main.querySelector('[data-savecfg]').addEventListener('click', async (e) => {
       const n = U.clone(S.cfg || {}); n.packages = n.packages || {}; n.extraPrices = n.extraPrices || {}; n.templates = n.templates || {}; n.automation = n.automation || {};
