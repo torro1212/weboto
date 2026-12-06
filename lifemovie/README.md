@@ -40,7 +40,7 @@ cd tools && npm i && node qa-e2e.js                # בדיקת E2E (Playwright)
 node tools/seed-cloud.js > seed-ops.json           # פעולות זריעה לענן
 python tools/narrate.py <models>                    # קריינות עברית (Phonikud, אופליין, רישיון לא־מסחרי)
 node tools/film.js                                 # רינדור סרט הדוגמה עם קריינות (דורש ffmpeg)
-python tools/narrate_json.py <models> tools/yossi/yossi.json <out>   # קריינות לסרט של יוסי
+tools/yossi/cut-narration.sh <rec5-9> <rec1-4> <rec10-14> <out>   # חיתוך הקלטות הקריינות לקובץ לכל תחנה
 node tools/yossi/build.js <src.mp4> <narration> <work> <python>    # עריכת סרט ההדגמה של יוסי
 ```
 תוצאת QA אחרונה: 76/76 עברו.
@@ -69,5 +69,6 @@ node tools/yossi/build.js <src.mp4> <narration> <work> <python>    # עריכת 
 ## מגבלות
 - בדמו המשותף לקוח צריך הרשאת Contributor ולהיות מחובר.
 - העלאת קובץ עד 20MB לנכס.
-- קריינות סרט הדוגמה: קול Phonikud החינמי (רישיון לא־מסחרי). בייצור צריך להחליף אותו בקריין אמיתי או בשירות TTS ברישיון מסחרי.
+- קריינות סרט הדוגמה של משה ורחל: קול Phonikud החינמי (רישיון לא־מסחרי). בייצור צריך להחליף אותו בקריין אמיתי או בשירות TTS ברישיון מסחרי.
+- קריינות סרט ההדגמה של יוסי: Gemini TTS (קול Achird), הוקלט מעמוד הדמו של Google Cloud ונחתך בעזרת `tools/yossi/cut-narration.sh`. לשימוש מסחרי כדאי להפיק אותו מחדש דרך חשבון Google Cloud, לפי תנאי השירות שלו.
 - מחיקת חומרים מתבצעת ידנית מהארכיון, לפי ימי השמירה שבהגדרות. אין משימה מתוזמנת.
