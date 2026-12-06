@@ -18,19 +18,17 @@ const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, f)
 const ov = []; // {png, at, d}
 const cues = []; // narration
 const subs = [];
+// Narration is placed phrase by phrase (edit.json) so each line lands on the shot it talks about;
+// every subtitle is timed to its own phrase.
+const EDIT = JSON.parse(fs.readFileSync(path.join(__dirname, 'edit.json'), 'utf8')).phrases;
+EDIT.forEach(([i, a, b, at, text], k) => {
+  const T = INTRO + at, d = b - a, nextT = k + 1 < EDIT.length ? INTRO + EDIT[k + 1][3] : TOTAL;
+  cues.push({ i, a, b, at: T });
+  const s0 = T - 0.05, s1 = Math.min(Math.max(T + d + 0.35, s0 + 1.1), nextT - 0.08);
+  subs.push({ text, at: s0, d: s1 - s0 });
+});
 ST.forEach((s, i) => {
   const t0 = INTRO + s.t, next = i + 1 < ST.length ? INTRO + ST[i + 1].t : INTRO + SRC_D;
-  const nd = dur(path.join(NAR, `s_${i}.wav`));
-  const at = t0 + (i === 0 ? 0.5 : i === 1 ? 4.6 : 0.7);
-  if (at + nd > next - 0.2) console.warn('narration overflows station', i, (at + nd - next).toFixed(2));
-  cues.push({ i, at });
-  // split subtitle by sentences, timed by characters
-  const parts = s.say.match(/[^.?!:]+[.?!:]?/g).map((x) => x.trim()).filter(Boolean);
-  const chunks = []; let cur = '';
-  for (const p of parts) { if ((cur + ' ' + p).trim().length > 62 && cur) { chunks.push(cur.trim()); cur = p; } else cur = (cur + ' ' + p).trim(); }
-  if (cur) chunks.push(cur);
-  const totalC = chunks.reduce((a, c) => a + c.length, 0); let t = at;
-  chunks.forEach((c) => { const d = nd * c.length / totalC; subs.push({ text: c, at: t - 0.1, d: d + 0.25 }); t += d; });
   if (s.no) ov.push({ kind: 'sign', s, at: t0 + (i === 1 ? 4.4 : 0.35), d: Math.min(4.2, next - t0 - 0.6) });
 });
 ov.push({ kind: 'title', at: INTRO + ST[1].t + 0.2, d: 4.0 });
@@ -72,14 +70,14 @@ const logo = b64('media/brand/logo-light.png');
   const music = path.join(WORK, 'music.wav');
   sh(`${PY} ${path.join(__dirname, '..', 'music.py')} ${TOTAL.toFixed(2)} ${music}`);
   const nIn = cues.map((c) => `-i ${path.join(NAR, `s_${c.i}.wav`)}`).join(' ');
-  const nF = cues.map((c, k) => `[${k + 1}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=${Math.round(c.at * 1000)}|${Math.round(c.at * 1000)}[n${k}]`).join(';');
+  const nF = cues.map((c, k) => { const d = (c.b - c.a).toFixed(3), ms = Math.round(c.at * 1000); return `[${k + 1}:a]atrim=${c.a}:${c.b},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${(c.b - c.a - 0.04).toFixed(3)}:d=0.04,aresample=44100,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[n${k}]`; }).join(';');
   sh(`ffmpeg -y -v error -i ${music} ${nIn} -filter_complex "[0:a]volume=0.6[m];${nF};${cues.map((c, k) => `[n${k}]`).join('')}amix=inputs=${cues.length}:normalize=0,highpass=f=80,acompressor=threshold=0.25:ratio=3:attack=5:release=120,volume=1.15[v];[v]asplit[v1][v2];[m][v1]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=500[md];[md][v2]amix=inputs=2:normalize=0,alimiter=limit=0.9[a]" -map "[a]" -t ${TOTAL.toFixed(2)} -c:a pcm_s16le ${path.join(WORK, 'mix.wav')}`);
 
   // ---- video master: intro + source + end, overlays ----
   const all = [...ov, ...subs];
   const inputs = all.map((o) => `-loop 1 -t ${o.d.toFixed(2)} -i ${o.png}`).join(' ');
   let g = `[0:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=out:st=${INTRO - 0.5}:d=0.5[i];[1:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.6,fade=t=out:st=${(SRC_D - 0.8).toFixed(2)}:d=0.8[s];[2:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.6[e];[i][s][e]concat=n=3:v=1:a=0[b0]`;
-  all.forEach((o, k) => { g += `;[${k + 3}:v]format=rgba,fade=t=in:st=0:d=0.35:alpha=1,fade=t=out:st=${(o.d - 0.35).toFixed(2)}:d=0.35:alpha=1,setpts=PTS-STARTPTS+${o.at.toFixed(3)}/TB[o${k}];[b${k}][o${k}]overlay=0:0:eof_action=pass:enable='between(t,${o.at.toFixed(3)},${(o.at + o.d).toFixed(3)})'[b${k + 1}]`; });
+  all.forEach((o, k) => { g += `;[${k + 3}:v]format=rgba,fade=t=in:st=0:d=${o.kind ? 0.35 : 0.12}:alpha=1,fade=t=out:st=${(o.d - (o.kind ? 0.35 : 0.12)).toFixed(2)}:d=${o.kind ? 0.35 : 0.12}:alpha=1,setpts=PTS-STARTPTS+${o.at.toFixed(3)}/TB[o${k}];[b${k}][o${k}]overlay=0:0:eof_action=pass:enable='between(t,${o.at.toFixed(3)},${(o.at + o.d).toFixed(3)})'[b${k + 1}]`; });
   fs.writeFileSync(path.join(WORK, 'graph.txt'), g);
   const master = path.join(WORK, 'master.mp4');
   sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${SRC}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
