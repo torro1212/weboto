@@ -32,19 +32,34 @@ window.LM = window.LM || {};
     <main>
       <section class="hero"><div class="wrap">
         <div>
-          <p class="eyebrow" style="color:var(--gold2)">סרטי חיים בהתאמה אישית</p>
+          <p class="eyebrow" style="color:var(--gold2)">סרט קולנועי על החיים של מי שאתם אוהבים</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
-          <p class="lead">תמונות ישנות, סיפורים משפחתיים ותחנות חיים הופכים לסרט קולנועי אחד: שחזור סצנות מהעבר, תמונות שמתעוררות לחיים, קריינות, הומור ומוזיקה. אתם מספרים, אנחנו מפיקים.</p>
-          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} סרט לדוגמה · 49 שניות</button></div>
-          <div class="facts"><span>${ic('check', 's')} הכול מהטלפון</span><span>${ic('check', 's')} שמירה אוטומטית, ממשיכים מתי שנוח</span><span>${ic('check', 's')} מעקב הפקה בזמן אמת</span></div>
+          <p class="lead">אתם מספרים לנו את הסיפור. אנחנו כותבים תסריט, מקליטים קריינות ומפיקים סרט של 4–12 דקות על החיים שלו או שלה: מהילדות, דרך האהבה והמשפחה, ועד היום. סרט שמקרינים באירוע, ושהמשפחה שומרת לתמיד.</p>
+          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט לדוגמה · 1:45</button></div>
+          <div class="facts"><span>${ic('check', 's')} תסריט שנכתב מהסיפור שלכם</span><span>${ic('check', 's')} קריינות, מוזיקה ופרקים</span><span>${ic('check', 's')} מוכן להקרנה באירוע</span></div>
         </div>
-        <div class="prints">
+        <div>
           <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט הדוגמה">
-            <img src="media/demo/film-poster.jpg" alt="פריים מתוך סרט הדוגמה: משה ורחל">
+            <img src="media/demo/film-poster.jpg" alt="פריים מתוך סרט הדוגמה: משה ורחל, פרק שני">
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            
+            <div class="cap"><span><b>משה ורחל</b> · סרט חיים</span><span>5 פרקים · 1:45</span></div>
           </div>
-          <img class="p2" src="media/demo/portrait-before.jpg" alt="תמונה ישנה לפני שחזור">
+        </div>
+      </div></section>
+
+      <section class="band" id="story"><div class="wrap">
+        <div class="sec-head"><p class="eyebrow">ככה נראה סרט חיים</p><h2>לא אוסף תמונות. סיפור עם התחלה, אמצע וסוף.</h2>
+        <p>כל סרט נבנה כמו סרט תיעודי קטן: פתיחה, פרקים לפי תחנות החיים, קריין שמספר את הסיפור, ברכות מהמשפחה וסיום מרגש. הנה הפרקים של סרט הדוגמה. לחצו על פרק כדי לצפות בו.</p></div>
+        <ol class="chapters">
+          ${[[0, 0, 'פתיחה', 'כל סיפור מתחיל בתמונה אחת', 'כל סיפור גדול מתחיל בתמונה אחת קטנה…'], [1, 15.8, 'פרק 1 · 1956', 'הבחור מנווה צדק', 'משה היה בן עשרים. היו לו כובע קסקט, אופניים שבורים, וחיוך…'], [2, 28.5, 'פרק 2 · 1958', 'הריקוד השלישי', 'הוא הזמין את רחל לרקוד. היא אמרה לא. פעמיים.'], [3, 47.8, 'פרק 3 · 1960', 'המכונית של השכן', 'עד היום הם מספרים שהיא הייתה שלהם.'], [4, 59.9, 'פרק 4 · 1963', 'בונים בית', 'בית קטן, טרקטור אחד, שלושה ילדים, ואינסוף תוכניות.'], [5, 73.1, 'פרק 5 · היום', 'שישים שנה, יד ביד', 'והוא עדיין מזמין אותה לרקוד.'], [6, 86.4, 'ברכות', 'המשפחה מדברת', '״סבתא, הקפה השחור שלך הוא הבית שלי.״'], [7, 95, 'סיום', 'מזל טוב, סבא וסבתא', 'תודה שלימדתם אותנו מה זו אהבה.']].map(([i, t, k, h, q]) => `<li><button class="chap-card" data-play-at="${t}" aria-label="צפייה ב${esc(h)}"><span class="th"><img src="media/demo/ch-${i}.jpg" alt="" loading="lazy"><i>${ic('play', 's')}</i></span><span class="k">${k}</span><b>${h}</b><span class="q">${q}</span></button></li>`).join('')}
+        </ol>
+        <p class="small muted" style="margin-top:14px">סרט הדוגמה קצר (1:45) ובדיוני. סרט אמיתי נמשך 4–12 דקות לפי החבילה, ונבנה מהסיפור והתמונות שלכם.</p>
+      </div></section>
+
+      <section class="band" style="background:var(--paper)"><div class="wrap">
+        <div class="sec-head"><p class="eyebrow">מה נכנס לסרט</p><h2>כל מה שהופך סיפור לסרט</h2></div>
+        <div class="feat-grid">
+          ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קריין מקצועי שמספר את הסיפור, או הקול של מישהו מהמשפחה.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול שמתאים לאווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'תמונות שמתעוררות', 'גם תמונה דהויה או מקופלת נכנסת לסרט: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
         </div>
       </div></section>
 
@@ -52,17 +67,14 @@ window.LM = window.LM || {};
         <div class="compare" style="--cut:50%">
           <img src="media/demo/farm-before.jpg" alt="תמונה ישנה ודהויה של זוג ליד טרקטור">
           <img class="after" src="media/demo/farm-after.jpg" alt="אותה תמונה אחרי שחזור וצביעה">
-          <span class="lbl" style="left:12px">לפני</span><span class="lbl" style="right:12px">אחרי</span>
+          <span class="lbl" style="left:12px">לפני</span><span class="lbl" style="right:12px">בסרט</span>
           <div class="bar"></div><div class="knob">${ic('left', 's')}${ic('right', 's')}</div>
-          <input type="range" dir="ltr" min="0" max="100" value="50" aria-label="השוואת לפני ואחרי">
+          <input type="range" dir="ltr" min="0" max="100" value="50" aria-label="השוואת התמונה המקורית לתמונה בסרט">
         </div>
         <div>
-          <div class="sec-head"><p class="eyebrow">שחזור והנפשה</p><h2>תמונה ישנה. רגע חי.</h2>
-          <p>תמונות מקופלות, דהויות ושחור־לבן חוזרות לחיים: צבע טבעי, פרטים חדים, ותנועה עדינה שגורמת לרגע לנשום. גררו את הקו כדי לראות.</p></div>
-          <div class="reel" aria-label="דוגמאות שחזור">
-            ${[['film-walk.webp', 'טיול בשקיעה'], ['film-car.webp', 'המכונית של השכן'], ['film-celebration.webp', 'מסיבת הקיץ'], ['film-farm.webp', 'הבית במושב'], ['ba-man-portrait.webp', 'דיוקן שהתעורר']].map(([f, c]) => `<figure><img src="media/demo/${f}" alt="לפני ואחרי: ${c}" loading="lazy"><figcaption>${c} · להמחשה</figcaption></figure>`).join('')}
-          </div>
-          <div class="row" style="margin-top:6px"><button class="icon-btn" data-reel="-1" aria-label="הקודם">${ic('right')}</button><button class="icon-btn" data-reel="1" aria-label="הבא">${ic('left')}</button></div>
+          <div class="sec-head"><p class="eyebrow">יש לכם רק תמונות ישנות?</p><h2>זה בדיוק החומר שממנו בונים את הסרט</h2>
+          <p>התמונה הזו של משה ורחל במושב הייתה דהויה ומקופלת. בסרט היא הפכה לפרק "בונים בית". את התמונות הישנות אנחנו משחזרים כחלק מההפקה, כדי שהסיפור יקבל את התמונות שמגיעות לו. גררו את הקו כדי לראות.</p></div>
+          <a class="btn ghost" href="#" data-play-at="59.9">${ic('play', 's')} לצפייה בפרק בסרט</a>
         </div>
       </div></section>
 
@@ -89,12 +101,6 @@ window.LM = window.LM || {};
         <p class="tiny muted" style="margin-top:12px">מחירי דמו להמחשה בלבד.</p>
       </div></section>
 
-      <section class="band" style="background:var(--paper)"><div class="wrap">
-        <div class="sec-head"><p class="eyebrow">מה יש בסרט</p><h2>לא מצגת. סרט.</h2></div>
-        <div class="feat-grid">
-          ${[['wand', 'שחזור סצנות מהעבר', 'רגעים שאין להם תמונה נבנים מחדש מהסיפור שלכם, בסגנון התקופה.'], ['photo', 'תמונות שמתעוררות', 'שחזור, צביעה והנפשה עדינה של התמונות המשפחתיות.'], ['mic', 'קריינות', 'קריין מקצועי, או הקול של מישהו מהמשפחה.'], ['smile', 'הומור במינון שבחרתם', 'מקורטוב ועד הרבה צחוק. אתם מחליטים.'], ['music', 'מוזיקה שמתאימה', 'פסנתר עדין, נוסטלגיה ישראלית או תזמורת מלאה.'], ['doc', 'תסריט אישי', 'נכתב מהסיפור שלכם, פרק אחרי פרק.']].map(([i, t, d]) => `<div class="card flat"><h3>${ic(i)}${t}</h3><p class="muted">${d}</p></div>`).join('')}
-        </div>
-      </div></section>
 
       <section class="band"><div class="wrap" style="max-width:820px">
         <div class="sec-head"><p class="eyebrow">שאלות נפוצות</p><h2>לפני שמתחילים</h2></div>
@@ -111,9 +117,7 @@ window.LM = window.LM || {};
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', () => ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל')); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
     rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
-    const reel = ui.$('.reel');
-    ui.$$('[data-reel]').forEach((b) => b.addEventListener('click', () => { const w = reel.firstElementChild.getBoundingClientRect().width + 14; reel.scrollBy({ left: -(+b.dataset.reel) * w, behavior: 'smooth' }); }));
-    reel.tabIndex = 0; reel.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') reel.scrollBy({ left: -300, behavior: 'smooth' }); if (e.key === 'ArrowRight') reel.scrollBy({ left: 300, behavior: 'smooth' }); });
+    ui.$$('[data-play-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.playAt); }));
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
     bindScrollLinks();
   };
