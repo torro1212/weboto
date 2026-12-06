@@ -20,6 +20,7 @@
     if (h === 'start') { if (!canOrder()) return; return LM.client.wizard(null); }
     if (h.startsWith('draft-')) { if (!canOrder()) return; return LM.client.wizard(h.slice(6)); }
     if (h.startsWith('edit-')) { const m = h.match(/^edit-(.+)-(\d)$/); if (m) return LM.client.wizard(m[1], +m[2], true); }
+    if (h === 'yossi') return LM.client.yossi();
     if (h === 'my') return LM.client.mine();
     if (h.startsWith('track-')) return LM.client.track(h.slice(6));
     return LM.client.home();

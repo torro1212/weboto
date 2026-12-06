@@ -333,3 +333,19 @@ body{-webkit-tap-highlight-color:rgba(217,165,63,.18)}
 .fx .ic{flex:none;width:42px;height:42px;border-radius:12px;background:var(--paper);display:grid;place-items:center;color:var(--goldT);border:1px solid var(--line2)}
 .fx h3{font-size:17px;margin-bottom:4px}.fx p{font-size:14.5px}
 @media(max-width:520px){.chap-card .q{display:none}.chap-card b{font-size:15.5px}}
+/* demo film: Yossi */
+.screen video.trailer{width:100%;height:100%;object-fit:cover;display:block}
+.story-link{display:inline-flex;align-items:center;gap:6px;color:var(--gold2);font-weight:600;margin-top:14px;min-height:40px}
+.chap-card .th em{position:absolute;bottom:8px;right:8px;font-style:normal;font-size:12px;background:rgba(5,7,13,.75);color:#fff;padding:2px 7px;border-radius:6px;direction:ltr}
+.yossi-hero .wrap{padding-top:28px;padding-bottom:36px}
+.yossi-player{margin-top:20px;border:1px solid rgba(255,255,255,.12)}
+.route{list-style:none;padding:0;margin:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.route button{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:start;background:var(--paper);border:1px solid var(--line2);border-radius:14px;padding:10px;font:inherit;color:inherit;cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.route button:hover{box-shadow:var(--sh)}
+.route button.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.route img{width:120px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:#05070d}
+.route span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.route .k{font-size:12.5px;color:var(--gold);font-weight:600}
+.route b{font-size:16px}
+.route .q{font-size:13.5px;color:var(--mute);line-height:1.45}
+@media (max-width:520px){.route img{width:96px}.route{grid-template-columns:1fr}}

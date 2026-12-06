@@ -33,6 +33,7 @@ const audit = () => {
     await p.goto(BASE + '#home'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(700);
     await check('home');
     await p.click('.top .menu-btn, .top [data-menu]').catch(() => {});
+    await p.goto(BASE + '#yossi'); await check('yossi');
     await p.goto(BASE + '#start'); await check('w0');
     await p.click('[data-ev="birthday"]'); const d = new Date(); d.setDate(d.getDate() + 30);
     await p.fill('#evDate', d.toISOString().slice(0, 10)); await p.dispatchEvent('#evDate', 'change'); await p.click('[data-next]'); await p.waitForTimeout(500);

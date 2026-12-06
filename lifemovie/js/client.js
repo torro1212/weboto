@@ -24,8 +24,59 @@ window.LM = window.LM || {};
     <p>זוהי מערכת דמו: אין סליקה אמיתית ואין שליחת הודעות. המחירים והחבילות הם נתוני דוגמה. התמונות להמחשה בלבד.</p></div>
   </div></footer>`;
 
-  /* ---------- landing ---------- */
   LM.client = {};
+  /* ---------- demo film: Yossi (fictional) ---------- */
+  const YOSSI = [[2.6, "", "מלך המנגל", "2009", "תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים. והשיפוד הזה? עליו עוד נדבר."], [11.64, "תחנה 1", "חיפה", "1963", "יוסי גדל בחיפה. בגיל שבע הוא כבר שלט בכל רחוב בשכונה, ואמא שלו שלטה בכל המרפסות."], [26.73, "תחנה 2", "הרדיו של אבא", "1969", "בגיל שלוש עשרה הוא פירק את הרדיו של אבא. להרכיב אותו בחזרה? זה כבר סיפור אחר. ומאחורי ההגה, אבא הבין שנולד נהג."], [42.02, "תחנה 3", "ההגה הגדול", "1976", "בגיל עשרים הוא קיבל את ההגה הגדול באמת: אוטובוס. מאותו יום, הכביש הפך לבית השני שלו."], [56.85, "תחנה 4", "הדייט הראשון", "1978", "בדייט הראשון עם רונית הוא שפך קפה על כל השולחן. היא צחקה, והוא הבין שזאת היא."], [66.06, "תחנה 5", "החתונה", "1980", "שנתיים אחר כך, בחצר מקושטת, הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו."], [82.31, "תחנה 6", "נועה נולדת", "1983", "ואז נולדה נועה, ויוסי גילה ששינה היא מותרות, ושהחלפת חיתול היא מבחן נהיגה קשה במיוחד."], [97.77, "תחנה 7", "הנהג שכולם מכירים", "1995", "בבית, בדרך לחופש ובקו של כל בוקר, יוסי היה הנהג שכולם מכירים, עם בדיחה לכל נוסע."], [112.43, "תחנה 8", "חופש בים", "1999", "בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה. כל הקיץ."], [121.68, "תחנה 9", "סבא בפעם הראשונה", "2009", "נועה עזבה את הבית, הנכד הראשון הגיע, ויוסי קיבל תפקיד חדש: מלך המנגל. גם כשהבשר יוצא קצת שרוף."], [134.1, "תחנה 10", "הנסיעה האחרונה", "2016", "אחרי ארבעים שנה על הקו, החברים מהתחנה נפרדו ממנו בעוגה."], [141.02, "תחנה 11", "סבא יוסי", "2019", "והנכדים גילו שהילד השובב מחיפה עדיין שם, עם טריק קלפים שאף פעם לא עובד."], [150.52, "תחנה 12", "רגע של שקט", "2025", "היום, מול הים, יוסי ורונית יודעים שהנסיעה הכי יפה הייתה ביחד."], [162.14, "תחנה אחרונה", "שבעים", "2026", "ובתחנה השבעים, כל הנוסעים שלו חיכו לו. מזל טוב, יוסי."]].map(([at, no, h, y, say], i) => ({ i, at, no, h, y, say }));
+  const yossiSrc = () => { const c = navigator.connection; const small = Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1) < 1000 || window.innerWidth < 900 || (c && (c.saveData || /2g|3g/.test(c.effectiveType || ''))); return 'media/demo/yossi/yossi-' + (small ? '720' : '1080') + '.mp4'; };
+  const playYossi = (at) => ui.video(yossiSrc(), 'יוסי, הנהג של החיים · סרט הדגמה', at, 'media/demo/yossi/poster.jpg');
+  const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  const stationCard = (x) => `<li><button class="chap-card" data-play-at="${x.at}" aria-label="צפייה בתחנה ${esc(x.h)}"><span class="th"><img src="media/demo/yossi/st-${x.i}.jpg" alt="" loading="lazy" width="480" height="270"><i>${ic('play', 's')}</i><em>${mmss(x.at)}</em></span><span class="k">${esc(x.no || 'פתיחה')} · ${x.y}</span><b>${esc(x.h)}</b><span class="q">${esc(x.say)}</span></button></li>`;
+  const bindStations = () => ui.$$('[data-play-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); playYossi(+b.dataset.playAt); }));
+  // muted preview loop: only when visible, never on data-saver or reduced motion
+  function trailer() {
+    const v = ui.$('video.trailer'); if (!v) return;
+    const c = navigator.connection; if ((c && c.saveData) || matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); return; }
+    if (!('IntersectionObserver' in window)) { v.play().catch(() => {}); return; }
+    const io = new IntersectionObserver(([en]) => { if (!document.body.contains(v)) return io.disconnect(); if (en.isIntersecting) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause(); }, { threshold: 0.25 });
+    io.observe(v);
+  }
+
+  LM.client.yossi = () => {
+    app().innerHTML = header() + `
+    <main>
+      <section class="hero yossi-hero"><div class="wrap" style="display:block;max-width:980px">
+        <a class="small" href="#home" style="color:var(--gold2)">${ic('right', 's')} לדף הבית</a>
+        <p class="eyebrow" style="color:var(--gold2);margin-top:14px">סרט הדגמה · סיפור בדיוני</p>
+        <h1>יוסי, <em>הנהג של החיים</em></h1>
+        <p class="lead">ילד שובב מחיפה שפירק את הרדיו של אבא, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שמחזיק את השיפוד. 70 שנה ב־14 תחנות, בשלוש דקות.</p>
+        <div class="player yossi-player"><video id="yv" controls playsinline preload="metadata" poster="media/demo/yossi/poster.jpg" src="${yossiSrc()}"></video></div>
+        <p class="small" style="color:rgba(255,255,255,.7);margin-top:10px">יוסי, משפחתו והסיפור בדיוניים. התמונות נוצרו לצורך ההדגמה, והקריינות היא קול ממוחשב לדמו.</p>
+      </div></section>
+      <section class="band"><div class="wrap" style="max-width:980px">
+        <div class="sec-head"><p class="eyebrow">המסלול</p><h2>14 תחנות של חיים אחד</h2><p>לחצו על תחנה כדי לקפוץ אליה בסרט.</p></div>
+        <ol class="route">${YOSSI.map((x) => `<li><button data-seek="${x.at}"><img src="media/demo/yossi/st-${x.i}.jpg" alt="" loading="lazy" width="480" height="270"><span><span class="k">${esc(x.no || 'פתיחה')} · ${x.y} · ${mmss(x.at)}</span><b>${esc(x.h)}</b><span class="q">${esc(x.say)}</span></span></button></li>`).join('')}</ol>
+      </div></section>
+      <section class="band" style="background:var(--paper)"><div class="wrap" style="max-width:820px">
+        <div class="sec-head"><p class="eyebrow">מה היה כאן</p><h2>ככה נבנה סרט כזה</h2></div>
+        <div class="feat-grid">${[['doc', 'תסריט מהזיכרונות', 'כל תחנה נכתבה מסיפור קטן ומשפחתי: הרדיו של אבא, הקפה שנשפך, השמשייה שניצחה.'], ['mic', 'קריין והומור', 'משפטים קצרים, בגובה העיניים, עם קריצה. כמו שהמשפחה מספרת.'], ['music', 'מוזיקה ותחנות', 'פסקול מקורי, שלטי תחנה לכל תקופה, כתוביות ופתיח ממותג.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}</div>
+      </div></section>
+      <section class="band cta-band"><div class="wrap">
+        <h2>לכל אחד מגיע סרט על החיים שלו</h2>
+        <p>אבא, אמא, סבתא או מישהו שאתם אוהבים. ספרו לנו את הסיפור, ואנחנו נהפוך אותו לסרט.</p>
+        <a class="btn gold" href="#start">אני רוצה סרט כזה ${ic('left', 's')}</a>
+      </div></section>
+    </main>` + footer();
+    const v = ui.$('#yv');
+    const mark = () => { let cur = 0; YOSSI.forEach((x, i) => { if (v.currentTime + 0.3 >= x.at) cur = i; }); ui.$$('.route button').forEach((b, i) => b.classList.toggle('on', i === cur && v.currentTime > 0)); };
+    v.addEventListener('timeupdate', mark);
+    ui.$$('[data-seek]').forEach((b) => b.addEventListener('click', () => {
+      const t = +b.dataset.seek; const go = () => { try { v.currentTime = t; } catch (e) {} v.play().catch(() => {}); };
+      if (v.readyState >= 1) go(); else { v.addEventListener('loadedmetadata', go, { once: true }); v.load(); }
+      v.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
+  };
+
+  /* ---------- landing ---------- */
   LM.client.home = () => {
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
     app().innerHTML = header() + `
@@ -35,25 +86,27 @@ window.LM = window.LM || {};
           <p class="eyebrow" style="color:var(--gold2)">סרט קולנועי על החיים של מי שאתם אוהבים</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
           <p class="lead">אתם מספרים לנו את הסיפור. אנחנו כותבים תסריט, מקליטים קריינות ומפיקים סרט של 4–12 דקות על החיים שלו או שלה: מהילדות, דרך האהבה והמשפחה, ועד היום. סרט שמקרינים באירוע, ושהמשפחה שומרת לתמיד.</p>
-          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט לדוגמה · 1:45</button></div>
+          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט של יוסי · 3:08</button></div>
+          <a class="story-link" href="#yossi">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a>
           <div class="facts"><span>${ic('check', 's')} תסריט שנכתב מהסיפור שלכם</span><span>${ic('check', 's')} קריינות, מוזיקה ופרקים</span><span>${ic('check', 's')} מוכן להקרנה באירוע</span></div>
         </div>
         <div>
-          <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט הדוגמה">
-            <img src="media/demo/film-poster.jpg" alt="פריים מתוך סרט הדוגמה: משה ורחל, פרק שני">
+          <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט ההדגמה: יוסי, הנהג של החיים">
+            <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            <div class="cap"><span><b>משה ורחל</b> · סרט חיים</span><span>5 פרקים · 1:45</span></div>
+            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>14 תחנות · 3:08</span></div>
           </div>
         </div>
       </div></section>
 
       <section class="band" id="story"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">ככה נראה סרט חיים</p><h2>לא אוסף תמונות. סיפור עם התחלה, אמצע וסוף.</h2>
-        <p>כל סרט נבנה כמו סרט תיעודי קטן: פתיחה, פרקים לפי תחנות החיים, קריין שמספר את הסיפור, ברכות מהמשפחה וסיום מרגש. הנה הפרקים של סרט הדוגמה. לחצו על פרק כדי לצפות בו.</p></div>
+        <p>תכירו את יוסי: ילד שובב מחיפה, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שאוהב מנגל. 70 שנה ב־14 תחנות, עם קריין, מוזיקה והרבה הומור. לחצו על תחנה כדי לקפוץ אליה בסרט.</p></div>
         <ol class="chapters">
-          ${[[0, 0, 'פתיחה', 'כל סיפור מתחיל בתמונה אחת', 'כל סיפור גדול מתחיל בתמונה אחת קטנה…'], [1, 15.8, 'פרק 1 · 1956', 'הבחור מנווה צדק', 'משה היה בן עשרים. היו לו כובע קסקט, אופניים שבורים, וחיוך…'], [2, 28.5, 'פרק 2 · 1958', 'הריקוד השלישי', 'הוא הזמין את רחל לרקוד. היא אמרה לא. פעמיים.'], [3, 47.8, 'פרק 3 · 1960', 'המכונית של השכן', 'עד היום הם מספרים שהיא הייתה שלהם.'], [4, 59.9, 'פרק 4 · 1963', 'בונים בית', 'בית קטן, טרקטור אחד, שלושה ילדים, ואינסוף תוכניות.'], [5, 73.1, 'פרק 5 · היום', 'שישים שנה, יד ביד', 'והוא עדיין מזמין אותה לרקוד.'], [6, 86.4, 'ברכות', 'המשפחה מדברת', '״סבתא, הקפה השחור שלך הוא הבית שלי.״'], [7, 95, 'סיום', 'מזל טוב, סבא וסבתא', 'תודה שלימדתם אותנו מה זו אהבה.']].map(([i, t, k, h, q]) => `<li><button class="chap-card" data-play-at="${t}" aria-label="צפייה ב${esc(h)}"><span class="th"><img src="media/demo/ch-${i}.jpg" alt="" loading="lazy"><i>${ic('play', 's')}</i></span><span class="k">${k}</span><b>${h}</b><span class="q">${q}</span></button></li>`).join('')}
+          ${YOSSI.filter((x, i) => [1, 3, 4, 5, 6, 8, 10, 13].includes(i)).map((x) => stationCard(x)).join('')}
         </ol>
-        <p class="small muted" style="margin-top:14px">סרט הדוגמה קצר (1:45) ובדיוני. סרט אמיתי נמשך 4–12 דקות לפי החבילה, ונבנה מהסיפור והתמונות שלכם.</p>
+        <div class="row" style="gap:10px;margin-top:16px;flex-wrap:wrap"><a class="btn ghost" href="#yossi">כל 14 התחנות ${ic('left', 's')}</a><a class="btn gold" href="#start">אני רוצה סרט כזה ${ic('left', 's')}</a></div>
+        <p class="small muted" style="margin-top:14px">סרט הדגמה. יוסי, משפחתו והסיפור בדיוניים, והתמונות נוצרו לצורך ההדגמה. סרט אמיתי נבנה מהסיפור והתמונות שלכם.</p>
       </div></section>
 
       <section class="band" style="background:var(--paper)"><div class="wrap">
@@ -74,7 +127,7 @@ window.LM = window.LM || {};
         <div>
           <div class="sec-head"><p class="eyebrow">יש לכם רק תמונות ישנות?</p><h2>זה בדיוק החומר שממנו בונים את הסרט</h2>
           <p>התמונה הזו של משה ורחל במושב הייתה דהויה ומקופלת. בסרט היא הפכה לפרק "בונים בית". את התמונות הישנות אנחנו משחזרים כחלק מההפקה, כדי שהסיפור יקבל את התמונות שמגיעות לו. גררו את הקו כדי לראות.</p></div>
-          <a class="btn ghost" href="#" data-play-at="59.9">${ic('play', 's')} לצפייה בפרק בסרט</a>
+          <a class="btn ghost" href="#" data-sample-at="59.9">${ic('play', 's')} לצפייה בפרק בסרט של משה ורחל</a>
         </div>
       </div></section>
 
@@ -114,10 +167,12 @@ window.LM = window.LM || {};
       </div></section>
     </main>` + footer();
     // behaviour
-    ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', () => ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל')); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
+    ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', () => playYossi()); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
     rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
-    ui.$$('[data-play-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.playAt); }));
+    bindStations();
+    ui.$$('[data-sample-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.sampleAt); }));
+    trailer();
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
     bindScrollLinks();
   };
