@@ -8,13 +8,15 @@ window.LM = window.LM || {};
   /* ---------- shared chrome ---------- */
   const header = () => `
   <header class="top"><div class="wrap">
-    <a href="#home" aria-label="LifeMovie — דף הבית"><img class="logo" src="media/brand/logo-light.png" alt="LifeMovie"></a>
+    <a href="#home" aria-label="LifeMovie — דף הבית"><img class="logo" src="media/brand/logo.png" alt="LifeMovie"></a>
     <nav aria-label="ניווט ראשי">
+      <a class="hide-sm" href="#home" data-scroll="films">סרטים</a>
       <a class="hide-sm" href="#home" data-scroll="how">איך זה עובד</a>
       <a class="hide-sm" href="#home" data-scroll="packages">חבילות</a>
       <a href="#my">${ic('film', 's')}<span>ההזמנות שלי</span></a>
       ${LM.data.isStudio ? `<a href="#studio">${ic('dash', 's')}<span>סטודיו</span></a>` : ''}
     </nav>
+    <a class="btn top-cta" href="#start">ליצירת הסרט שלכם</a>
   </div></header>`;
   const footer = () => `
   <footer class="foot"><div class="wrap">
@@ -44,7 +46,7 @@ window.LM = window.LM || {};
     ui.$$('.film video').forEach((o) => o.pause());
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  const DAPHNA = { len: '4:06' };
+  const DAPHNA = { len: '4:30' };
   const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   // muted preview loop: only when visible, never on data-saver or reduced motion
@@ -97,32 +99,37 @@ window.LM = window.LM || {};
     <main>
       <section class="hero home-hero"><div class="wrap">
         <div>
-          <p class="kicker">${ic('film', 's')} סרט קולנועי אישי לאירוע</p>
-          <h1>כשהחיים <em>הופכים לסרט</em></h1>
-          <p class="lead">מעלים תמונות מכל התקופות ומספרים את הסיפור. אנחנו מחיים את התמונות ושוזרים אותן לסרט עם תסריט, קריינות ומוזיקה.</p>
-          <div class="cta"><a class="btn gold lg" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn ghost lg" data-play>${ic('play', 's')} צפו בסרט · 4:05</button></div>
-          <ul class="trust">
-            <li>${ic('doc', 's')}<span><b>תסריט אישי</b>נכתב מהסיפור שלכם</span></li>
-            <li>${ic('photo', 's')}<span><b>תמונות שמתעוררות</b>שחזור, צבע ותנועה</span></li>
-            <li>${ic('eye', 's')}<span><b>צפייה לפני מסירה</b>ותיקונים עד שמושלם</span></li>
-            <li>${ic('clock', 's')}<span><b>מוכן בזמן לאירוע</b>מ־10 ימי עבודה</span></li>
-          </ul>
+          <h1>כשהחיים<br>הופכים לסרט.</h1>
+          <p class="lead">התמונות מכל התקופות, הסיפור שאתם מספרים, וסרט אחד עם קריינות ומוזיקה. לרגע שכולם רואים יחד באירוע.</p>
+          <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>
+          <button class="watch" data-play>${ic('play', 's')} צפו בסרט · 4:10</button>
         </div>
         <div class="hero-media">
-          <img class="peek p1" src="media/demo/daphna/poster.jpg" alt="" aria-hidden="true">
-          <img class="peek p2" src="media/demo/yossi/poster-grill.jpg" alt="" aria-hidden="true">
           <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון הסרט: יוסי, הנהג של החיים">
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            <div class="cap"><span><b>יוסי, הנהג של החיים</b></span><span>4:05</span></div>
+            <div class="cap"><span><b>יוסי, הנהג של החיים</b></span><span>4:10</span></div>
           </div>
         </div>
+      </div>
+      <div class="wrap"><ul class="checks">
+        <li>${ic('check', 's')} תסריט אישי</li><li>${ic('check', 's')} שחזור וצביעת תמונות</li><li>${ic('check', 's')} קריינות ומוזיקה</li><li>${ic('check', 's')} צפייה ותיקונים לפני מסירה</li>
+      </ul></div></section>
+
+      <section class="band" id="how"><div class="wrap">
+        <div class="sec-head center"><h2>שלושה צעדים.<br>וסרט שכולם יזכרו.</h2><p>כ־20 דקות מהטלפון, מתי שנוח. את השאר אנחנו עושים.</p></div>
+        <ol class="steps3">
+          <li><span class="n">1</span><h3>מספרים את הסיפור</h3><p>שאלות מנחות עוזרות להיזכר. כותבים לפי תחנות חיים, או מעלים מסמך.</p></li>
+          <li><span class="n">2</span><h3>מעלים תמונות</h3><p>כמה תמונות בבת אחת, מכל התקופות. גם ישנות, דהויות ומקופלות.</p></li>
+          <li><span class="n">3</span><h3>צופים ומאשרים</h3><p>אנחנו מפיקים, אתם רואים כל שלב, מבקשים תיקונים, ומורידים את הסרט לאירוע.</p></li>
+        </ol>
+        <p class="center" style="margin-top:34px"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></p>
       </div></section>
 
       <section class="band" id="films"><div class="wrap">
-        <div class="sec-head center"><p class="eyebrow">הסרטים שלנו</p><h2>סיפור אחד. <em>סרט אחד</em>. רגע שלא שוכחים.</h2><p>לחצו כדי לצפות כאן, עם קול.</p></div>
+        <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>צפו בסרטים שהפקנו. לחצו לצפייה כאן, עם קול.</p></div>
         <div class="films">
-          ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:05', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg']].map(([id, h, ev, len, poster]) => `
+          ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg']].map(([id, h, ev, len, poster]) => `
           <article class="film" data-film="${id}">
             <div class="th" role="button" tabindex="0" aria-label="ניגון: ${h}"><img src="${poster}" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span><span class="ev">${ev}</span></div>
             <div class="tx"><b>${h}</b></div>
@@ -150,16 +157,6 @@ window.LM = window.LM || {};
           <div class="sec-head"><p class="eyebrow">יש לכם רק תמונות ישנות?</p><h2>זה בדיוק החומר שממנו בונים את הסרט</h2>
           <p>התמונה הזו של משה ורחל במושב הייתה דהויה ומקופלת. בסרט היא הפכה לפרק "בונים בית". את התמונות הישנות אנחנו משחזרים כחלק מההפקה, כדי שהסיפור יקבל את התמונות שמגיעות לו. גררו את הקו כדי לראות.</p></div>
           <a class="btn ghost" href="#" data-sample-at="59.9">${ic('play', 's')} לצפייה בפרק בסרט של משה ורחל</a>
-        </div>
-      </div></section>
-
-      <section class="band" id="how" style="background:var(--paper)"><div class="wrap">
-        <div class="sec-head"><p class="eyebrow">איך זה עובד</p><h2>בלי טפסים ארוכים ובלי טלפונים</h2><p>כ־20 דקות של מילוי מהטלפון, מתי שנוח. השאר עלינו.</p></div>
-        <div class="steps4">
-          <div class="card flat"><h3>מספרים את הסיפור</h3><p class="muted">שאלות מנחות עוזרות להיזכר. אפשר לכתוב לפי תחנות חיים, הכול בתיבה אחת, או להעלות מסמך.</p></div>
-          <div class="card flat"><h3>מעלים תמונות</h3><p class="muted">בוחרים כמה תמונות בבת אחת ומשייכים אותן לתקופות. גם ישנות ופגומות מתאימות.</p></div>
-          <div class="card flat"><h3>אנחנו מפיקים</h3><p class="muted">תסריט, שחזור, הנפשה, קריינות ומוזיקה. אתם רואים כל שלב בדף המעקב.</p></div>
-          <div class="card flat"><h3>צופים, מאשרים, חוגגים</h3><p class="muted">צופים בגרסה, מבקשים תיקונים בלחיצה, ומורידים את הסרט לאירוע.</p></div>
         </div>
       </div></section>
 
