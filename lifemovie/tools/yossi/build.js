@@ -81,7 +81,7 @@ const logo = b64('media/brand/logo-light.png');
   sh(`${PY} ${path.join(__dirname, '..', 'music.py')} ${TOTAL.toFixed(2)} ${music}`);
   const nIn = cues.map((c) => `-i ${path.join(NAR, `s_${c.i}.wav`)}`).join(' ');
   const nF = cues.map((c, k) => { const d = (c.b - c.a).toFixed(3), ms = Math.round(c.at * 1000); return `[${k + 1}:a]atrim=${c.a}:${c.b},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${(c.b - c.a - 0.04).toFixed(3)}:d=0.04,aresample=44100,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[n${k}]`; }).join(';');
-  sh(`ffmpeg -y -v error -i ${music} ${nIn} -filter_complex "[0:a]volume=0.6[m];${nF};${cues.map((c, k) => `[n${k}]`).join('')}amix=inputs=${cues.length}:normalize=0,highpass=f=80,acompressor=threshold=0.25:ratio=3:attack=5:release=120,volume=1.15[v];[v]asplit[v1][v2];[m][v1]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=500[md];[md][v2]amix=inputs=2:normalize=0,alimiter=limit=0.9[a]" -map "[a]" -t ${TOTAL.toFixed(2)} -c:a pcm_s16le ${path.join(WORK, 'mix.wav')}`);
+  sh(`ffmpeg -y -v error -i ${music} ${nIn} -filter_complex "[0:a]volume=0.6[m];${nF};${cues.map((c, k) => `[n${k}]`).join('')}amix=inputs=${cues.length}:normalize=0,highpass=f=80,acompressor=threshold=0.25:ratio=3:attack=5:release=120,volume=1.15,apad[v];[v]asplit[v1][v2];[m][v1]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=500[md];[md][v2]amix=inputs=2:normalize=0,alimiter=limit=0.9[a]" -map "[a]" -t ${TOTAL.toFixed(2)} -c:a pcm_s16le ${path.join(WORK, 'mix.wav')}`);
 
   // ---- video master: intro + source + end, overlays ----
   const all = [...ov, ...subs];

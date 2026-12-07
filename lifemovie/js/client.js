@@ -28,7 +28,22 @@ window.LM = window.LM || {};
   /* ---------- demo film: Yossi (fictional) ---------- */
   const YOSSI = [[2.6, "", "מלך המנגל", "2009", "תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים. והשיפוד הזה? עליו עוד נדבר."], [11.64, "תחנה 1", "חיפה", "1963", "יוסי גדל בחיפה. בגיל שבע הוא כבר שלט בכל רחוב בשכונה, ואמא שלו שלטה בכל המרפסות."], [26.73, "תחנה 2", "הרדיו של אבא", "1969", "בגיל שלוש עשרה הוא פירק את הרדיו של אבא. להרכיב אותו בחזרה? זה כבר סיפור אחר. ומאחורי ההגה, אבא הבין שנולד נהג."], [42.02, "תחנה 3", "ההגה הגדול", "1976", "בגיל עשרים הוא קיבל את ההגה הגדול באמת: אוטובוס. מאותו יום, הכביש הפך לבית השני שלו."], [56.85, "תחנה 4", "הדייט הראשון", "1978", "בדייט הראשון עם רונית הוא שפך קפה על כל השולחן. היא צחקה, והוא הבין שזאת היא."], [66.06, "תחנה 5", "החתונה", "1980", "שנתיים אחר כך, בחצר מקושטת, הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו."], [82.31, "תחנה 6", "נועה נולדת", "1983", "ואז נולדה נועה, ויוסי גילה ששינה היא מותרות, ושהחלפת חיתול היא מבחן נהיגה קשה במיוחד."], [97.77, "תחנה 7", "הנהג שכולם מכירים", "1995", "בבית, בדרך לחופש ובקו של כל בוקר, יוסי היה הנהג שכולם מכירים, עם בדיחה לכל נוסע."], [112.43, "תחנה 8", "חופש בים", "1999", "בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה. כל הקיץ."], [121.68, "תחנה 9", "סבא בפעם הראשונה", "2009", "נועה עזבה את הבית, הנכד הראשון הגיע, ויוסי קיבל תפקיד חדש: מלך המנגל. גם כשהבשר יוצא קצת שרוף."], [134.1, "תחנה 10", "הנסיעה האחרונה", "2016", "אחרי ארבעים שנה על הקו, החברים מהתחנה נפרדו ממנו בעוגה."], [141.02, "תחנה 11", "סבא יוסי", "2019", "והנכדים גילו שהילד השובב מחיפה עדיין שם, עם טריק קלפים שאף פעם לא עובד."], [150.52, "תחנה 12", "רגע של שקט", "2025", "היום, מול הים, יוסי ורונית יודעים שהנסיעה הכי יפה הייתה ביחד."], [162.14, "תחנה אחרונה", "שבעים", "2026", "ובתחנה השבעים, כל הנוסעים שלו חיכו לו. מזל טוב, יוסי."]].map(([at, no, h, y, say], i) => ({ i, at, no, h, y, say }));
   const yossiSrc = () => { const c = navigator.connection; const small = Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1) < 1000 || window.innerWidth < 900 || (c && (c.saveData || /2g|3g/.test(c.effectiveType || ''))); return 'media/demo/yossi/yossi-' + (small ? '720' : '1080') + '.mp4'; };
-  const playYossi = (at) => ui.video(yossiSrc(), 'יוסי, הנהג של החיים · סרט הדגמה', at, 'media/demo/yossi/poster.jpg');
+  // one player at a time: the popup pauses the hero (trailer or film) and resumes the trailer on close
+  const playYossi = (at) => {
+    const hv = ui.$('.screen video'); const wasTrailer = hv && !hv.dataset.full && !hv.paused;
+    if (hv) { hv.dataset.hold = '1'; hv.pause(); }
+    ui.video(yossiSrc(), 'יוסי, הנהג של החיים · סרט הדגמה', at, 'media/demo/yossi/poster.jpg', () => { if (hv) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
+  };
+  // the hero screen turns into the film player in place (no popup, trailer stops)
+  const playHero = () => {
+    const scr = ui.$('.screen'); const v = scr && scr.querySelector('video'); if (!v) return playYossi();
+    if (!v.dataset.full) {
+      v.dataset.full = '1'; v.pause(); v.loop = false; v.muted = false; v.controls = true; v.removeAttribute('aria-hidden');
+      v.poster = 'media/demo/yossi/poster.jpg'; v.src = yossiSrc(); scr.classList.add('playing');
+      scr.removeAttribute('role'); scr.removeAttribute('tabindex');
+    }
+    v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const stationCard = (x) => `<li><button class="chap-card" data-play-at="${x.at}" aria-label="צפייה בתחנה ${esc(x.h)}"><span class="th"><img src="media/demo/yossi/st-${x.i}.jpg" alt="" loading="lazy" width="480" height="270"><i>${ic('play', 's')}</i><em>${mmss(x.at)}</em></span><span class="k">${esc(x.no || 'פתיחה')} · ${x.y}</span><b>${esc(x.h)}</b><span class="q">${esc(x.say)}</span></button></li>`;
   const bindStations = () => ui.$$('[data-play-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); playYossi(+b.dataset.playAt); }));
@@ -37,7 +52,7 @@ window.LM = window.LM || {};
     const v = ui.$('video.trailer'); if (!v) return;
     const c = navigator.connection; if ((c && c.saveData) || matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); return; }
     if (!('IntersectionObserver' in window)) { v.play().catch(() => {}); return; }
-    const io = new IntersectionObserver(([en]) => { if (!document.body.contains(v)) return io.disconnect(); if (en.isIntersecting) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause(); }, { threshold: 0.25 });
+    const io = new IntersectionObserver(([en]) => { if (!document.body.contains(v) || v.dataset.full) return io.disconnect(); if (v.dataset.hold) return; if (en.isIntersecting) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause(); }, { threshold: 0.25 });
     io.observe(v);
   }
 
@@ -85,7 +100,7 @@ window.LM = window.LM || {};
         <div>
           <p class="eyebrow" style="color:var(--gold2)">סרט קולנועי על החיים של מי שאתם אוהבים</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
-          <p class="lead">אתם מספרים לנו את הסיפור. אנחנו כותבים תסריט, מקליטים קריינות ומפיקים סרט של 4–12 דקות על החיים שלו או שלה: מהילדות, דרך האהבה והמשפחה, ועד היום. סרט שמקרינים באירוע, ושהמשפחה שומרת לתמיד.</p>
+          <p class="lead">אתם מספרים את הסיפור ומעלים תמונות מכל התקופות, גם ישנות, דהויות ומקופלות. אנחנו מחיים אותן: משחזרים, צובעים ומכניסים בהן תנועה, ושוזרים אותן לסרט של 3–12 דקות עם תסריט, קריינות ומוזיקה. מהילדות, דרך האהבה והמשפחה, ועד היום.</p>
           <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט של יוסי · 3:08</button></div>
           <a class="story-link" href="#yossi">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a>
           <div class="facts"><span>${ic('check', 's')} תסריט שנכתב מהסיפור שלכם</span><span>${ic('check', 's')} קריינות, מוזיקה ופרקים</span><span>${ic('check', 's')} מוכן להקרנה באירוע</span></div>
@@ -167,7 +182,7 @@ window.LM = window.LM || {};
       </div></section>
     </main>` + footer();
     // behaviour
-    ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', () => playYossi()); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
+    ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
     rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
     bindStations();

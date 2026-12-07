@@ -14,27 +14,27 @@ window.LM = window.LM || {};
 
   C.packages = [
     {
-      id: 'story', name: 'סיפור', price: 1490, minutes: '3–4 דקות', photos: 40, days: 10, revisions: 1,
+      id: 'story', name: 'סיפור', price: 790, minutes: '3–4 דקות', photos: 40, days: 10, revisions: 1,
       tagline: 'הסיפור בקצרה, עם הרבה לב',
       features: ['עד 40 תמונות', '6 תמונות משוחזרות ומונפשות', 'מוזיקה מספרייה מורשית', 'כתוביות בעברית', 'סבב תיקונים אחד'],
     },
     {
-      id: 'classic', name: 'קלאסי', price: 2690, minutes: '6–8 דקות', photos: 80, days: 14, revisions: 2, featured: true,
+      id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 14, revisions: 2, featured: true,
       tagline: 'הבחירה של רוב המשפחות',
       features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות מקצועית', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
     },
     {
-      id: 'premiere', name: 'פרימיירה', price: 4490, minutes: '10–12 דקות', photos: 150, days: 21, revisions: 3,
+      id: 'premiere', name: 'פרימיירה', price: 2290, minutes: '10–12 דקות', photos: 150, days: 21, revisions: 3,
       tagline: 'סרט קולנועי מלא לאירוע הגדול',
       features: ['עד 150 תמונות', 'שחזור סצנות קולנועי מלא', 'קריינות + ברכות מבני המשפחה', 'טריילר 30 שניות לשיתוף', 'שלושה סבבי תיקונים'],
     },
   ];
 
   C.extras = [
-    { id: 'express', label: 'הפקה מזורזת', desc: 'קיצור זמן ההפקה בכ־40%', price: 600 },
-    { id: 'trailer', label: 'טריילר לרשתות', desc: 'גרסה של 30 שניות, אנכית', price: 350 },
-    { id: 'greetings', label: 'ברכות וידאו מהמשפחה', desc: 'שילוב סרטוני ברכה שתעלו', price: 400 },
-    { id: 'k4', label: 'קובץ 4K לארכיון', desc: 'איכות מקסימלית לשמירה', price: 250 },
+    { id: 'express', label: 'הפקה מזורזת', desc: 'קיצור זמן ההפקה בכ־40%', price: 250 },
+    { id: 'trailer', label: 'טריילר לרשתות', desc: 'גרסה של 30 שניות, אנכית', price: 190 },
+    { id: 'greetings', label: 'ברכות וידאו מהמשפחה', desc: 'שילוב סרטוני ברכה שתעלו', price: 190 },
+    { id: 'k4', label: 'קובץ 4K לארכיון', desc: 'איכות מקסימלית לשמירה', price: 120 },
   ];
 
   // {m|f} templates: first = male, second = female

@@ -349,3 +349,5 @@ body{-webkit-tap-highlight-color:rgba(217,165,63,.18)}
 .route b{font-size:16px}
 .route .q{font-size:13.5px;color:var(--mute);line-height:1.45}
 @media (max-width:520px){.route img{width:96px}.route{grid-template-columns:1fr}}
+.screen.playing{cursor:auto}.screen.playing .play,.screen.playing .cap{display:none}.screen.playing:hover img{transform:none}
+.screen.playing video{object-fit:contain;background:#000}

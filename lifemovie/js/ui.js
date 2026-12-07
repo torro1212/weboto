@@ -55,8 +55,8 @@ window.LM = window.LM || {};
     m.el.querySelector('h3').textContent = title; m.el.querySelector('p').textContent = text; m.el.querySelector('[data-ok]').textContent = okLabel;
     m.el.querySelector('[data-ok]').onclick = () => { res(true); m.close(); };
   });
-  ui.video = (url, title, start, poster) => {
-    const m = ui.modal(`<div class="mh"><b></b><button class="icon-btn" data-close aria-label="סגירה" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.25)">${ic('x')}</button></div><video controls playsinline autoplay style="width:100%;aspect-ratio:16/9;background:#000"></video>`, { wide: true, dark: true });
+  ui.video = (url, title, start, poster, onClose) => {
+    const m = ui.modal(`<div class="mh"><b></b><button class="icon-btn" data-close aria-label="סגירה" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.25)">${ic('x')}</button></div><video controls playsinline autoplay style="width:100%;aspect-ratio:16/9;background:#000"></video>`, { wide: true, dark: true, onClose });
     m.el.querySelector('b').textContent = title || ''; const v = m.el.querySelector('video'); if (poster) v.poster = poster; else if (/sample-film/.test(url)) v.poster = 'media/demo/film-poster.jpg'; v.src = start ? url + '#t=' + start : url; if (start) { const seek = () => { if (Math.abs(v.currentTime - start) > 1.5) { try { v.currentTime = start; } catch (e) {} } }; v.addEventListener('loadedmetadata', seek, { once: true }); v.addEventListener('canplay', seek, { once: true }); }
     return m;
   };
