@@ -12,9 +12,10 @@ const PHOTOS = [
   ['08', 'יוסי ורונית'], ['04', '1980 · החתונה'], ['09', 'החתן והכלה'], ['05', '1983 · נועה נולדה'], ['10', 'רונית ונועה'],
   ['11', 'בבית'], ['18', 'היום הראשון בבית הספר'], ['20', 'משחקים בסלון'], ['19', 'ארוחת שישי'], ['06', 'יום בים'],
   ['12', 'בחוף'], ['15', 'יוצאים לטיול'], ['13', 'טיול בהרים'], ['17', 'שניים על השביל'], ['14', 'על המנגל'], ['16', 'שקיעה ביחד'],
-].map(([n, cap]) => ({ file: fs.readdirSync(ALBUM).find((f) => f.startsWith(n + '_')), cap }));
-const T_IN = 1.2, T_TITLE = [0.9, 3.4], T0 = 3.0, SLOT = 2.4, T_END = 3.6;
-const DUR = T0 + PHOTOS.length * SLOT + 0.6 + T_END;
+  ['21', '', 1], // finale: the young driver, full size, no frame
+].map(([n, cap, big]) => ({ file: fs.readdirSync(ALBUM).find((f) => f.startsWith(n + '_')), cap, big: !!big }));
+const T_IN = 1.2, T_TITLE = [0.9, 3.4], T0 = 3.0, SLOT = 2.4, T_END = 5.6;
+const DUR = T0 + (PHOTOS.length - 1) * SLOT + 0.6 + T_END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f, t = 'image/jpeg') => `data:${t};base64,` + fs.readFileSync(f).toString('base64');
 
@@ -30,6 +31,7 @@ const html = `<!DOCTYPE html><html><head><style>
 #vig{position:absolute;inset:0;z-index:2500;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
 .ph{position:absolute;left:50%;top:50%;background:#f7f1e3;padding:22px 22px 0;box-shadow:0 30px 70px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.35);transform-style:preserve-3d;will-change:transform}
 .ph .im{overflow:hidden;position:relative}.ph img{display:block;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%}
+.ph.big{background:none;padding:0;box-shadow:0 40px 90px rgba(0,0,0,.65)}.ph.big .cap{display:none}
 .ph .cap{font:500 40px/1 F;color:#4a3422;text-align:center;height:92px;display:flex;align-items:center;justify-content:center}
 #title{position:absolute;inset:0;z-index:3000;display:grid;place-content:center;text-align:center;color:#f3e6c8}
 #title h1{font:500 104px/1.1 F;color:#EBC46C;text-shadow:0 6px 30px rgba(0,0,0,.6)}#title p{font:400 38px H;margin-top:18px;letter-spacing:.12em;color:#e9dcc0}
@@ -45,15 +47,15 @@ const html = `<!DOCTYPE html><html><head><style>
 <div id="endt">שבעים שנה. אלבום אחד של אהבה.</div>
 <img id="last" src="${b64(LAST, 'image/png')}"><div id="dark"></div></div>
 <script>
-const P = ${JSON.stringify(PHOTOS.map((p) => ({ cap: p.cap, src: b64(path.join(ALBUM, p.file)) })))};
+const P = ${JSON.stringify(PHOTOS.map((p) => ({ cap: p.cap, big: p.big, src: b64(path.join(ALBUM, p.file)) })))};
 const T0=${T0},SLOT=${SLOT},DUR=${DUR},T_IN=${T_IN},TT=${JSON.stringify(T_TITLE)},T_END=${T_END};
 const stage=document.getElementById('stage');
 // deterministic pseudo-random
 let seed=7;const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
-const els=P.map((p,i)=>{const d=document.createElement('div');d.className='ph';d.innerHTML='<div class="im"><img src="'+p.src+'"></div><div class="cap">'+p.cap+'</div>';stage.appendChild(d);
+const els=P.map((p,i)=>{const d=document.createElement('div');d.className='ph'+(p.big?' big':'');d.innerHTML='<div class="im"><img src="'+p.src+'"></div><div class="cap">'+p.cap+'</div>';stage.appendChild(d);
   return {d,img:d.querySelector('img'),im:d.querySelector('.im'),rot:(rnd()*2-1)*4,dx:(rnd()*2-1)*60,dy:(rnd()*2-1)*20,
   pile:{x:(i%2?1:-1)*(560+rnd()*90),y:(rnd()*2-1)*170,r:(rnd()*2-1)*14},kb:i%2?1:-1};});
-Promise.all(els.map(e=>e.img.decode())).then(()=>{els.forEach(e=>{const r=e.img.naturalWidth/e.img.naturalHeight;let h=Math.min(700,1180/r);e.im.style.width=h*r+'px';e.im.style.height=h+'px';e.w=h*r+44;e.h=h+22+92;});window.ready=true;});
+Promise.all(els.map(e=>e.img.decode())).then(()=>{els.forEach(e=>{const r=e.img.naturalWidth/e.img.naturalHeight;const big=e.d.classList.contains('big');let h=big?Math.min(860,1500/r):Math.min(700,1180/r);e.im.style.width=h*r+'px';e.im.style.height=h+'px';e.w=h*r+44;e.h=h+22+92;});window.ready=true;});
 // grain
 const g=document.getElementById('grain').getContext('2d');const gi=g.createImageData(960,540);
 const clamp=(x)=>Math.max(0,Math.min(1,x));const eo=(x)=>1-Math.pow(1-x,3);const ei=(x)=>x*x*(3-2*x);
@@ -80,24 +82,24 @@ window.render=(t)=>{
   l2.style.transform='translate('+(900+240*Math.cos(t*0.19))+'px,'+(200+160*Math.sin(t*0.23))+'px)';l2.style.opacity=0.16+0.06*Math.cos(t*0.4);
   document.getElementById('last').style.opacity=1-ei(clamp(t/T_IN));
   const ti=document.getElementById('title');ti.style.opacity=ei(clamp((t-TT[0])/0.6))*(1-ei(clamp((t-TT[1]+0.5)/0.5)));ti.style.transform='scale('+(1+0.03*clamp((t-TT[0])/3))+')';
-  const tEndStart=T0+P.length*SLOT;
+  const tEndStart=T0+(P.length-1)*SLOT;
   els.forEach((e,i)=>{
     const ts=T0+i*SLOT,te=ts+SLOT;let x,y,s,r,ry=0,o,f='none',z=i;
     if(t<ts){e.d.style.opacity=0;return;}
-    const p=clamp((t-ts)/ENTER);const en=enter(i,p);
+    const isLast=i===P.length-1;const p=clamp((t-ts)/(isLast?1.6:ENTER));const en=isLast?enter(4,p):enter(i,p);if(isLast){e.rot=-1.5;e.dx=0;e.dy=-10;}
     // centre position
     x=e.dx+en.x;y=e.dy+en.y;s=en.s;r=e.rot+en.r;ry=en.ry;o=en.o;if(en.f)f=en.f;
     // move to pile after its slot (last photo stays centre)
-    const isLast=i===P.length-1;
     if(t>te-0.25&&!isLast){const q=ei(clamp((t-(te-0.25))/0.9));x=x+(e.pile.x-x)*q;y=y+(e.pile.y-y)*q;s=s+(0.5-s)*q;r=r+(e.pile.r-r)*q;
       const age=(t-te)/SLOT;o=o*(age>2.2?1-clamp((age-2.2)/0.8):1);z=i-100;}
-    if(isLast&&t>tEndStart+0.4){const q=ei(clamp((t-tEndStart-0.4)/1.6));y=y-90*q;s=s*(1-0.12*q);}
+    if(isLast&&t>tEndStart+1.6){const q=ei(clamp((t-tEndStart-1.6)/1.8));y=y-80*q;s=s*(1-0.14*q);}
     const kb=1+0.07*clamp((t-ts)/(SLOT+1))*1;e.img.style.transform='scale('+(e.kb>0?kb:1.07-0.07*clamp((t-ts)/(SLOT+1)))+')';
+    if(!isLast&&t>tEndStart)o*=1-ei(clamp((t-tEndStart)/1.4));
     e.d.style.zIndex=1000+z;e.d.style.opacity=o;e.d.style.filter=f;
     e.d.style.transform='translate(-50%,-50%) perspective(1600px) translate('+x+'px,'+y+'px) scale('+s+') rotate('+r+'deg) rotateY('+ry+'deg)';
     e.d.style.marginLeft='0';
   });
-  const en=document.getElementById('endt');en.style.opacity=ei(clamp((t-tEndStart-0.9)/0.9));en.style.transform='translateY('+(20*(1-ei(clamp((t-tEndStart-0.9)/0.9))))+'px)';
+  const en=document.getElementById('endt');en.style.opacity=ei(clamp((t-tEndStart-2.4)/0.9));en.style.transform='translateY('+(20*(1-ei(clamp((t-tEndStart-2.4)/0.9))))+'px)';
   document.getElementById('dark').style.opacity=ei(clamp((t-(DUR-0.9))/0.9));
 };
 </script></body></html>`;

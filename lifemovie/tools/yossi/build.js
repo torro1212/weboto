@@ -13,13 +13,14 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'yossi.json'), 'utf
 // picture edit (edit.json "video"): cut a range and stretch the following shot to fill it; same length
 const VED = JSON.parse(fs.readFileSync(path.join(__dirname, 'edit.json'), 'utf8')).video;
 const SRCV = path.join(WORK, 'src-edit.mp4');
-if (VED) {
+const REUSE = process.env.REUSE && fs.existsSync(path.join(WORK, 'src-soft.mp4')); // skip picture edit + dissolves
+if (REUSE) {} else if (VED) {
   const [c0, c1] = VED.cut, [s0, s1] = VED.stretch, n = s1 - s0 + (c1 - c0);
   sh(`ffmpeg -y -v error -i "${SRC}" -filter_complex "[0:v]split=3[x][y][z];[x]trim=start_frame=0:end_frame=${c0},setpts=PTS-STARTPTS[a];[y]trim=start_frame=${s0}:end_frame=${s1},setpts=(PTS-STARTPTS)*${n}/${s1 - s0},minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,tpad=stop_mode=clone:stop=6,trim=end_frame=${n},setpts=PTS-STARTPTS[b];[z]trim=start_frame=${s1},setpts=PTS-STARTPTS[c];[a][b][c]concat=n=3:v=1:a=0[v]" -map "[v]" -r 24 -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p ${SRCV}`);
 } else fs.copyFileSync(SRC, SRCV);
 // soft dissolves at every cut (edit.json "dissolves"), length-preserving
 const SRCS = path.join(WORK, 'src-soft.mp4');
-sh(`${PY} -I ${path.join(__dirname, 'soften.py')} ${SRCV} ${SRCS} ${path.join(__dirname, 'edit.json')}`);
+if (!REUSE) sh(`${PY} -I ${path.join(__dirname, 'soften.py')} ${SRCV} ${SRCS} ${path.join(__dirname, 'edit.json')}`);
 // closing photo montage (montage.js) after the last shot: film fades to black, the album fades up
 const FILM_D = dur(SRCS), BLACK = path.join(WORK, 'black.png'), MONT = path.join(WORK, 'montage.mp4'), BODY = path.join(WORK, 'body.mp4');
 sh(`ffmpeg -y -v error -f lavfi -i color=black:s=1920x1080 -frames:v 1 ${BLACK}`);
@@ -83,7 +84,11 @@ const logo = b64('media/brand/logo-light.png');
 
   // ---- audio: score + narration with ducking ----
   const music = path.join(WORK, 'music.wav');
-  sh(`${PY} ${path.join(__dirname, '..', 'music.py')} ${TOTAL.toFixed(2)} ${music}`);
+  sh(`${PY} ${path.join(__dirname, '..', 'music.py')} ${TOTAL.toFixed(2)} ${path.join(WORK, 'score.wav')}`);
+  // the album gets its own upbeat cue: the score fades out as the album fades up, the cue runs to the end card
+  const MS = INTRO + FILM_D, CUE0 = MS - 0.6, cue = path.join(WORK, 'album-cue.wav');
+  sh(`${PY} ${path.join(__dirname, '..', 'music-album.py')} ${(TOTAL - CUE0).toFixed(2)} ${cue} 3.4`);
+  sh(`ffmpeg -y -v error -i ${path.join(WORK, 'score.wav')} -i ${cue} -filter_complex "[0:a]afade=t=out:st=${CUE0.toFixed(2)}:d=2.0[s];[1:a]volume=0.95,afade=t=in:d=1.2,adelay=${Math.round(CUE0 * 1000)}|${Math.round(CUE0 * 1000)}[c];[s][c]amix=inputs=2:normalize=0:duration=first[a]" -map "[a]" -c:a pcm_s16le ${music}`);
   const nIn = cues.map((c) => `-i ${path.join(NAR, `s_${c.i}.wav`)}`).join(' ');
   const nF = cues.map((c, k) => { const d = (c.b - c.a).toFixed(3), ms = Math.round(c.at * 1000); return `[${k + 1}:a]atrim=${c.a}:${c.b},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${(c.b - c.a - 0.04).toFixed(3)}:d=0.04,aresample=44100,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[n${k}]`; }).join(';');
   sh(`ffmpeg -y -v error -i ${music} ${nIn} -filter_complex "[0:a]volume=0.6[m];${nF};${cues.map((c, k) => `[n${k}]`).join('')}amix=inputs=${cues.length}:normalize=0,highpass=f=80,acompressor=threshold=0.25:ratio=3:attack=5:release=120,volume=1.15,apad[v];[v]asplit[v1][v2];[m][v1]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=500[md];[md][v2]amix=inputs=2:normalize=0,alimiter=limit=0.9[a]" -map "[a]" -t ${TOTAL.toFixed(2)} -c:a pcm_s16le ${path.join(WORK, 'mix.wav')}`);
