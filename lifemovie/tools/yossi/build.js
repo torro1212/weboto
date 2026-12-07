@@ -17,6 +17,9 @@ if (VED) {
   const [c0, c1] = VED.cut, [s0, s1] = VED.stretch, n = s1 - s0 + (c1 - c0);
   sh(`ffmpeg -y -v error -i "${SRC}" -filter_complex "[0:v]split=3[x][y][z];[x]trim=start_frame=0:end_frame=${c0},setpts=PTS-STARTPTS[a];[y]trim=start_frame=${s0}:end_frame=${s1},setpts=(PTS-STARTPTS)*${n}/${s1 - s0},minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,tpad=stop_mode=clone:stop=6,trim=end_frame=${n},setpts=PTS-STARTPTS[b];[z]trim=start_frame=${s1},setpts=PTS-STARTPTS[c];[a][b][c]concat=n=3:v=1:a=0[v]" -map "[v]" -r 24 -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p ${SRCV}`);
 } else fs.copyFileSync(SRC, SRCV);
+// soft dissolves at every cut (edit.json "dissolves"), length-preserving
+const SRCS = path.join(WORK, 'src-soft.mp4');
+sh(`${PY} -I ${path.join(__dirname, 'soften.py')} ${SRCV} ${SRCS} ${path.join(__dirname, 'edit.json')}`);
 const ST = data.stations, SRC_D = dur(SRCV), INTRO = 2.6, END = 5.5, TOTAL = INTRO + SRC_D + END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, f)).toString('base64');
@@ -87,7 +90,7 @@ const logo = b64('media/brand/logo-light.png');
   all.forEach((o, k) => { g += `;[${k + 3}:v]format=rgba,fade=t=in:st=0:d=${o.kind ? 0.35 : 0.12}:alpha=1,fade=t=out:st=${(o.d - (o.kind ? 0.35 : 0.12)).toFixed(2)}:d=${o.kind ? 0.35 : 0.12}:alpha=1,setpts=PTS-STARTPTS+${o.at.toFixed(3)}/TB[o${k}];[b${k}][o${k}]overlay=0:0:eof_action=pass:enable='between(t,${o.at.toFixed(3)},${(o.at + o.d).toFixed(3)})'[b${k + 1}]`; });
   fs.writeFileSync(path.join(WORK, 'graph.txt'), g);
   const master = path.join(WORK, 'master.mp4');
-  sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${SRCV}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
+  sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${SRCS}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
   console.log('master done');
 
   // ---- web encodes ----
