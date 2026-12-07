@@ -294,7 +294,7 @@ window.LM = window.LM || {};
     if (id === 'photos') return photosStep();
     if (id === 'style') return `
       <h2>איך הסרט ירגיש?</h2><p class="sub">בחירות מהירות. אם לא בטוחים, ברירת המחדל שלנו עובדת מצוין.</p>
-      <div class="wz-sec"><h3 style="margin-bottom:10px">אווירה</h3><div class="mood-grid">${C.moods.map((m) => `<button type="button" class="card-pick mood" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}"><img src="${m.img}" alt=""><div><b>${m.label}</b><span>${m.desc}</span></div></button>`).join('')}</div>${W.err.mood ? '<p class="err-msg">בחרו אווירה</p>' : ''}</div>
+      <div class="wz-sec"><h3 style="margin-bottom:10px">אווירה</h3><div class="mood-grid">${C.moods.map((m) => `<button type="button" class="card-pick mood" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}"><div><b>${m.label}</b><span>${m.desc}</span></div></button>`).join('')}</div>${W.err.mood ? '<p class="err-msg">בחרו אווירה</p>' : ''}</div>
       <div class="wz-sec"><h3 style="margin-bottom:10px">קריינות</h3><div class="chips">${C.narration.map((n) => `<button type="button" class="chip" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${o.style.narration === 'family' ? '<p class="f-help">נשלח לכם קובץ טקסט והנחיות להקלטה בטלפון, אחרי שהתסריט יאושר.</p>' : ''}</div>
       <div class="wz-sec"><h3 style="margin-bottom:10px">מוזיקה</h3><div class="chips">${C.music.map((n) => `<button type="button" class="chip" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${n.label}</button>`).join('')}</div>
         ${o.style.music === 'special' ? `<input class="in" style="margin-top:10px" data-bind="style.song" value="${esc(o.style.song)}" placeholder="שם השיר והאמן">` : ''}</div>
