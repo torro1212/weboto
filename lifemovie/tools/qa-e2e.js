@@ -26,12 +26,6 @@ const f = (n) => path.join(FIX, n);
   const dur = await A.$eval('.screen video', (v) => new Promise((r) => { if (v.readyState >= 1) r(v.duration); else v.onloadedmetadata = () => r(v.duration); setTimeout(() => r(-1), 4000); }));
   ok('sample film loads', dur > 150, 'duration ' + dur);
   ok('only one video playing', (await A.$$eval('video', (vs) => vs.filter((v) => !v.paused).length)) === 1);
-  await A.click('.chap-card[data-play-at] >> nth=2'); await A.waitForTimeout(1500);
-  ok('station popup pauses hero film', await A.$eval('.screen video', (v) => v.paused));
-  const st = await A.evaluate(() => new Promise((r) => { const v = document.querySelector('.modal video'); const t0 = Date.now(); const k = () => (v.currentTime > 40 || Date.now() - t0 > 5000 ? r(v.currentTime) : setTimeout(k, 200)); k(); }));
-  ok('station card seeks into Yossi film', st > 40 && st < 60, 't=' + st.toFixed(1));
-  await A.keyboard.press('Escape'); await A.waitForTimeout(200);
-  ok('modal closes on Escape', !(await A.$('.modal')));
   await A.goto(BASE + '#yossi'); await A.waitForTimeout(500);
   ok('#yossi page lists 14 stations', (await A.$$('.route button')).length === 14);
   ok('#yossi page labels fiction', (await txt(A)).includes('בדיוני'));
@@ -40,9 +34,6 @@ const f = (n) => path.join(FIX, n);
   ok('#yossi station seeks player', ys > 110 && ys < 125, 't=' + ys.toFixed(1));
   await A.evaluate(() => document.querySelector('#yv').pause());
   await A.goto(BASE + '#home'); await A.waitForTimeout(400);
-  // trailer resumes after a popup closes when nothing else played
-  await A.click('.chap-card[data-play-at] >> nth=0'); await A.waitForTimeout(600); await A.keyboard.press('Escape'); await A.waitForTimeout(600);
-  ok('one player at a time after popup', (await A.$$eval('video', (vs) => vs.filter((v) => !v.paused).length)) <= 1);
   await A.$eval('.compare input', (el) => { el.value = 20; el.dispatchEvent(new Event('input', { bubbles: true })); });
   ok('before/after slider moves', (await A.$eval('.compare', (el) => el.style.getPropertyValue('--cut'))) === '20%');
 

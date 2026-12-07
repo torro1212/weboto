@@ -45,8 +45,6 @@ window.LM = window.LM || {};
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-  const stationCard = (x) => `<li><button class="chap-card" data-play-at="${x.at}" aria-label="צפייה בתחנה ${esc(x.h)}"><span class="th"><img src="media/demo/yossi/st-${x.i}.jpg" alt="" loading="lazy" width="480" height="270"><i>${ic('play', 's')}</i><em>${mmss(x.at)}</em></span><span class="k">${esc(x.no || 'פתיחה')} · ${x.y}</span><b>${esc(x.h)}</b><span class="q">${esc(x.say)}</span></button></li>`;
-  const bindStations = () => ui.$$('[data-play-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); playYossi(+b.dataset.playAt); }));
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
     const v = ui.$('video.trailer'); if (!v) return;
@@ -114,16 +112,6 @@ window.LM = window.LM || {};
         </div>
       </div></section>
 
-      <section class="band" id="story"><div class="wrap">
-        <div class="sec-head"><p class="eyebrow">ככה נראה סרט חיים</p><h2>לא אוסף תמונות. סיפור עם התחלה, אמצע וסוף.</h2>
-        <p>תכירו את יוסי: ילד שובב מחיפה, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שאוהב מנגל. 70 שנה ב־14 תחנות, עם קריין, מוזיקה והרבה הומור. לחצו על תחנה כדי לקפוץ אליה בסרט.</p></div>
-        <ol class="chapters">
-          ${YOSSI.filter((x, i) => [1, 3, 4, 5, 6, 8, 10, 13].includes(i)).map((x) => stationCard(x)).join('')}
-        </ol>
-        <div class="row" style="gap:10px;margin-top:16px;flex-wrap:wrap"><a class="btn ghost" href="#yossi">כל 14 התחנות ${ic('left', 's')}</a><a class="btn gold" href="#start">אני רוצה סרט כזה ${ic('left', 's')}</a></div>
-        <p class="small muted" style="margin-top:14px">סרט הדגמה. יוסי, משפחתו והסיפור בדיוניים, והתמונות נוצרו לצורך ההדגמה. סרט אמיתי נבנה מהסיפור והתמונות שלכם.</p>
-      </div></section>
-
       <section class="band" style="background:var(--paper)"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">מה נכנס לסרט</p><h2>כל מה שהופך סיפור לסרט</h2></div>
         <div class="feat-grid">
@@ -185,7 +173,6 @@ window.LM = window.LM || {};
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
     rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
-    bindStations();
     ui.$$('[data-sample-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.sampleAt); }));
     trailer();
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
