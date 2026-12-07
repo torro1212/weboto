@@ -26,7 +26,7 @@ const FILM_D = dur(SRCS), BLACK = path.join(WORK, 'black.png'), MONT = path.join
 sh(`ffmpeg -y -v error -f lavfi -i color=black:s=1920x1080 -frames:v 1 ${BLACK}`);
 execSync(`node ${path.join(__dirname, 'montage.js')} ${BLACK} ${MONT}`, { stdio: 'inherit' });
 sh(`ffmpeg -y -v error -i ${SRCS} -i ${MONT} -filter_complex "[0:v]fade=t=out:st=${(FILM_D - 0.8).toFixed(2)}:d=0.8,setsar=1[a];[1:v]setsar=1[b];[a][b]concat=n=2:v=1:a=0[v]" -map "[v]" -r 24 -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p ${BODY}`);
-const ST = data.stations, SRC_D = dur(BODY), INTRO = 2.6, END = 5.5, TOTAL = INTRO + SRC_D + END;
+const ST = data.stations, SRC_D = dur(BODY), INTRO = 2.6, END = 4.0, TOTAL = INTRO + SRC_D + END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, f)).toString('base64');
 
@@ -78,7 +78,7 @@ const logo = b64('media/brand/logo-light.png');
   }
   for (const [k, s] of subs.entries()) { s.png = path.join(WORK, 'ov', `s${k}.png`); await shot(`<div class="sub"><span>${s.text}</span></div>`, s.png); }
   await shot(`<div class="card"><div><img src="${logo}" style="width:420px"><div class="k">מציגה</div></div></div>`, path.join(WORK, 'intro.png'), true);
-  await shot(`<div class="card"><div><h2>לכל אחד מגיע<br>סרט על החיים שלו</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p><img src="${logo}" style="width:300px;margin-top:46px"></div></div>`, path.join(WORK, 'end.png'), true);
+  await shot(`<div class="card"><div><h2>הסיפור שלכם<br>הוא הסרט הבא</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p></div></div>`, path.join(WORK, 'end.png'), true);
   await b.close();
   console.log('overlays', ov.length, 'subs', subs.length, 'total', TOTAL.toFixed(2));
 
@@ -102,11 +102,14 @@ const logo = b64('media/brand/logo-light.png');
   const master = path.join(WORK, 'master.mp4');
   sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${BODY}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
   console.log('master done');
+  // brand outro (media/brand/outro.mp4) after the end card: video dissolve + audio crossfade
+  const OUTRO = path.join(ROOT, 'media/brand/outro.mp4'), masterO = path.join(WORK, 'master-outro.mp4');
+  sh(`ffmpeg -y -v error -i ${master} -i ${OUTRO} -filter_complex "[1:v]fps=24,scale=1920:1080,setsar=1,format=yuv420p,settb=1/24,setpts=PTS-STARTPTS[ov];[0:v]fps=24,settb=1/24,setpts=PTS-STARTPTS[mv];[mv][ov]xfade=transition=fade:duration=0.6:offset=${(TOTAL - 0.6).toFixed(3)}[v];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=1.6[oa];[0:a]aresample=48000[ma];[ma][oa]acrossfade=d=0.6[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k ${masterO}`);
 
   // ---- web encodes ----
   const enc = (args, out) => sh(`ffmpeg -y -v error ${args} -movflags +faststart ${path.join(OUT, out)}`);
   // two-pass to fixed sizes: ~28MB (1080) / ~20MB (720), under the 32MB asset limit
-  const two = (vf, vb, ab, out) => { const pl = path.join(WORK, 'x264-' + out); sh(`ffmpeg -y -v error -i ${master} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 1 -passlogfile ${pl} -an -f mp4 /dev/null`); enc(`-i ${master} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 2 -passlogfile ${pl} -pix_fmt yuv420p -c:a aac -b:a ${ab}`, out); };
+  const two = (vf, vb, ab, out) => { const pl = path.join(WORK, 'x264-' + out); sh(`ffmpeg -y -v error -i ${masterO} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 1 -passlogfile ${pl} -an -f mp4 /dev/null`); enc(`-i ${masterO} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 2 -passlogfile ${pl} -pix_fmt yuv420p -c:a aac -b:a ${ab}`, out); };
   two('', '820k', '112k', 'yossi-1080.mp4');
   two('-vf scale=1280:720', '560k', '96k', 'yossi-720.mp4');
   if (process.env.SKIP_TRAILER) { console.log('done (no trailer/posters)'); return; }

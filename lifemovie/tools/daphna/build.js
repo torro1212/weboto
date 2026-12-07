@@ -37,7 +37,7 @@ const FILM = path.join(WORK, 'film.mp4'), SOFT = path.join(WORK, 'film-soft.mp4'
 sh(`ffmpeg -y -v error -f concat -safe 0 -i ${path.join(WORK, 'list.txt')} -c copy ${FILM}`);
 // soft dissolves at every hard cut (edit.json "dissolves"), length-preserving
 sh(`${PY} -I ${path.join(__dirname, '..', 'yossi', 'soften.py')} ${FILM} ${SOFT} ${path.join(__dirname, 'edit.json')}`);
-const FILM_D = dur(SOFT), INTRO = 2.6, END = 5.5, TOTAL = INTRO + FILM_D + END;
+const FILM_D = dur(SOFT), INTRO = 2.6, END = 4.0, TOTAL = INTRO + FILM_D + END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, f)).toString('base64');
 
@@ -73,7 +73,7 @@ const logo = b64('media/brand/logo-light.png');
   for (const [k, o] of ov.entries()) { o.png = path.join(WORK, 'ov', `o${k}.png`); await shot(`<div class="title"><div><h1>דפנה</h1><p>הצלצול האחרון</p></div></div>`, o.png); }
   for (const [k, s] of subs.entries()) { s.png = path.join(WORK, 'ov', `s${k}.png`); await shot(`<div class="sub"><span>${s.text}</span></div>`, s.png); }
   await shot(`<div class="card"><div><img src="${logo}" style="width:420px"><div class="k">מציגה</div></div></div>`, path.join(WORK, 'intro.png'), true);
-  await shot(`<div class="card"><div><h2>לכל אחד מגיע<br>סרט על החיים שלו</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p><img src="${logo}" style="width:300px;margin-top:46px"></div></div>`, path.join(WORK, 'end.png'), true);
+  await shot(`<div class="card"><div><h2>הסיפור שלכם<br>הוא הסרט הבא</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p></div></div>`, path.join(WORK, 'end.png'), true);
   await b.close();
   console.log('subs', subs.length, 'film', FILM_D.toFixed(2), 'total', TOTAL.toFixed(2));
 
@@ -94,10 +94,13 @@ const logo = b64('media/brand/logo-light.png');
   const master = path.join(WORK, 'master.mp4');
   sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${SOFT}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
   console.log('master done');
+  // brand outro (media/brand/outro.mp4) after the end card: video dissolve + audio crossfade
+  const OUTRO = path.join(ROOT, 'media/brand/outro.mp4'), masterO = path.join(WORK, 'master-outro.mp4');
+  sh(`ffmpeg -y -v error -i ${master} -i ${OUTRO} -filter_complex "[1:v]fps=24,scale=1920:1080,setsar=1,format=yuv420p,settb=1/24,setpts=PTS-STARTPTS[ov];[0:v]fps=24,settb=1/24,setpts=PTS-STARTPTS[mv];[mv][ov]xfade=transition=fade:duration=0.6:offset=${(TOTAL - 0.6).toFixed(3)}[v];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=1.6[oa];[0:a]aresample=48000[ma];[ma][oa]acrossfade=d=0.6[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k ${masterO}`);
 
   // ---- web encodes: two-pass, ~28MB (1080) / ~19MB (720), under the 32MB asset limit ----
   const enc = (args, out) => sh(`ffmpeg -y -v error ${args} -movflags +faststart ${path.join(OUT, out)}`);
-  const two = (vf, vb, ab, out) => { const pl = path.join(WORK, 'x264-' + out); sh(`ffmpeg -y -v error -i ${master} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 1 -passlogfile ${pl} -an -f mp4 /dev/null`); enc(`-i ${master} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 2 -passlogfile ${pl} -pix_fmt yuv420p -c:a aac -b:a ${ab}`, out); };
+  const two = (vf, vb, ab, out) => { const pl = path.join(WORK, 'x264-' + out); sh(`ffmpeg -y -v error -i ${masterO} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 1 -passlogfile ${pl} -an -f mp4 /dev/null`); enc(`-i ${masterO} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 2 -passlogfile ${pl} -pix_fmt yuv420p -c:a aac -b:a ${ab}`, out); };
   two('', '820k', '112k', 'daphna-1080.mp4');
   two('-vf scale=1280:720', '540k', '96k', 'daphna-720.mp4');
   sh(`ffmpeg -y -v error -ss 163.5 -i "${SRC}" -frames:v 1 -vf scale=1280:-2 -q:v 3 ${path.join(OUT, 'poster.jpg')}`);
