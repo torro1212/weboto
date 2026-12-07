@@ -20,7 +20,12 @@ if (VED) {
 // soft dissolves at every cut (edit.json "dissolves"), length-preserving
 const SRCS = path.join(WORK, 'src-soft.mp4');
 sh(`${PY} -I ${path.join(__dirname, 'soften.py')} ${SRCV} ${SRCS} ${path.join(__dirname, 'edit.json')}`);
-const ST = data.stations, SRC_D = dur(SRCV), INTRO = 2.6, END = 5.5, TOTAL = INTRO + SRC_D + END;
+// closing photo montage (montage.js) after the last shot: film fades to black, the album fades up
+const FILM_D = dur(SRCS), BLACK = path.join(WORK, 'black.png'), MONT = path.join(WORK, 'montage.mp4'), BODY = path.join(WORK, 'body.mp4');
+sh(`ffmpeg -y -v error -f lavfi -i color=black:s=1920x1080 -frames:v 1 ${BLACK}`);
+execSync(`node ${path.join(__dirname, 'montage.js')} ${BLACK} ${MONT}`, { stdio: 'inherit' });
+sh(`ffmpeg -y -v error -i ${SRCS} -i ${MONT} -filter_complex "[0:v]fade=t=out:st=${(FILM_D - 0.8).toFixed(2)}:d=0.8,setsar=1[a];[1:v]setsar=1[b];[a][b]concat=n=2:v=1:a=0[v]" -map "[v]" -r 24 -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p ${BODY}`);
+const ST = data.stations, SRC_D = dur(BODY), INTRO = 2.6, END = 5.5, TOTAL = INTRO + SRC_D + END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, f)).toString('base64');
 
@@ -90,7 +95,7 @@ const logo = b64('media/brand/logo-light.png');
   all.forEach((o, k) => { g += `;[${k + 3}:v]format=rgba,fade=t=in:st=0:d=${o.kind ? 0.35 : 0.12}:alpha=1,fade=t=out:st=${(o.d - (o.kind ? 0.35 : 0.12)).toFixed(2)}:d=${o.kind ? 0.35 : 0.12}:alpha=1,setpts=PTS-STARTPTS+${o.at.toFixed(3)}/TB[o${k}];[b${k}][o${k}]overlay=0:0:eof_action=pass:enable='between(t,${o.at.toFixed(3)},${(o.at + o.d).toFixed(3)})'[b${k + 1}]`; });
   fs.writeFileSync(path.join(WORK, 'graph.txt'), g);
   const master = path.join(WORK, 'master.mp4');
-  sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${SRCS}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
+  sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${BODY}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
   console.log('master done');
 
   // ---- web encodes ----

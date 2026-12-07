@@ -61,7 +61,7 @@ window.LM = window.LM || {};
         <a class="small" href="#home" style="color:var(--gold2)">${ic('right', 's')} לדף הבית</a>
         <p class="eyebrow" style="color:var(--gold2);margin-top:14px">סרט הדגמה · סיפור בדיוני</p>
         <h1>יוסי, <em>הנהג של החיים</em></h1>
-        <p class="lead">ילד שובב מחיפה שפירק את הרדיו של אבא, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שמחזיק את השיפוד. 70 שנה ב־14 תחנות, בשלוש דקות.</p>
+        <p class="lead">ילד שובב מחיפה שפירק את הרדיו של אבא, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שמחזיק את השיפוד. 70 שנה ב־14 תחנות, ובסוף אלבום התמונות המשפחתי שמתעורר לחיים.</p>
         <div class="player yossi-player"><video id="yv" controls playsinline preload="metadata" poster="media/demo/yossi/poster.jpg" src="${yossiSrc()}"></video></div>
         <p class="small" style="color:rgba(255,255,255,.7);margin-top:10px">יוסי, משפחתו והסיפור בדיוניים. התמונות נוצרו לצורך ההדגמה, והקריינות היא קול ממוחשב לדמו.</p>
       </div></section>
@@ -99,7 +99,7 @@ window.LM = window.LM || {};
           <p class="eyebrow" style="color:var(--gold2)">סרט קולנועי על החיים של מי שאתם אוהבים</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
           <p class="lead">אתם מספרים את הסיפור ומעלים תמונות מכל התקופות, גם ישנות, דהויות ומקופלות. אנחנו מחיים אותן: משחזרים, צובעים ומכניסים בהן תנועה, ושוזרים אותן לסרט של 3–12 דקות עם תסריט, קריינות ומוזיקה. מהילדות, דרך האהבה והמשפחה, ועד היום.</p>
-          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט של יוסי · 3:08</button></div>
+          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט של יוסי · 4:03</button></div>
           <a class="story-link" href="#yossi">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a>
           <div class="facts"><span>${ic('check', 's')} תסריט שנכתב מהסיפור שלכם</span><span>${ic('check', 's')} קריינות, מוזיקה ופרקים</span><span>${ic('check', 's')} מוכן להקרנה באירוע</span></div>
         </div>
@@ -107,7 +107,7 @@ window.LM = window.LM || {};
           <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט ההדגמה: יוסי, הנהג של החיים">
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>14 תחנות · 3:08</span></div>
+            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>14 תחנות + אלבום · 4:03</span></div>
           </div>
         </div>
       </div></section>
