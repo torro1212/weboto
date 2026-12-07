@@ -24,21 +24,21 @@ window.LM = window.LM || {};
     const o1 = base('ord-r4ch', 'demo-c1', {
       created: 16, status: 'production', pkg: 'classic', extras: ['trailer'],
       event: { type: 'anniversary', date: U.addDays(T, 19), venue: 'אולם גני הדר' },
-      hero: { name: 'משה ורחל לוי', nickname: 'סבא משה וסבתא רחל', gender: 'm', birthYear: 1936, relation: 'נכד או נכדה', traits: ['רומנטי', 'מצחיק', 'נדיב'], about: 'זוג שרוקד ביחד כבר שישים שנה.' },
+      hero: { name: 'אבי ומירי לוי', nickname: 'סבא אבי וסבתא מירי', gender: 'm', birthYear: 1936, relation: 'נכד או נכדה', traits: ['רומנטי', 'מצחיק', 'נדיב'], about: 'זוג שרוקד ביחד כבר שישים שנה.' },
       story: { mode: 'stations', stations: {
-        childhood: 'משה נולד בתל אביב ב־1936 וגדל בשכונת נווה צדק. הוא היה הילד שתמיד ניסה לתקן את האופניים של כל השכונה, גם כשלא ביקשו ממנו.',
-        love: 'הוא פגש את רחל במסיבת קיץ ב־1958, מתחת לדגלונים צבעוניים. הוא הזמין אותה לרקוד שלוש פעמים עד שהסכימה. מאז הם רוקדים כל שישי בסלון.',
+        childhood: 'אבי נולד בתל אביב ב־1936 וגדל בשכונת נווה צדק. הוא היה הילד שתמיד ניסה לתקן את האופניים של כל השכונה, גם כשלא ביקשו ממנו.',
+        love: 'הוא פגש את מירי במסיבת קיץ ב־1958, מתחת לדגלונים צבעוניים. הוא הזמין אותה לרקוד שלוש פעמים עד שהסכימה. מאז הם רוקדים כל שישי בסלון.',
         family: 'שלושה ילדים, שמונה נכדים ונינה אחת. כל שישי ארוחה אצל סבתא, וסבא תמיד מספר את אותה בדיחה על המכונית של השכן.',
-        career: 'משה ניהל מוסך במושב במשך 35 שנה. רחל הייתה מורה למתמטיקה, והתלמידים שלה עדיין מתקשרים בחגים.',
+        career: 'אבי ניהל מוסך במושב במשך 35 שנה. מירי הייתה מורה למתמטיקה, והתלמידים שלה עדיין מתקשרים בחגים.',
         today: 'היום הם גרים במושב, מגדלים עגבניות ומכינים קפה שחור לכל מי שעובר. החלום שלהם: שכל המשפחה תהיה יחד.',
       } },
-      photos: ph([['portrait', 'youth', 'משה בגיל 20'], ['party', 'love', 'המסיבה שבה נפגשו'], ['car', 'love', 'המכונית של השכן'], ['farm', 'family', 'הבית במושב'], ['walk', 'today', '']]),
+      photos: ph([['portrait', 'youth', 'אבי בגיל 20'], ['party', 'love', 'המסיבה שבה נפגשו'], ['car', 'love', 'המכונית של השכן'], ['farm', 'family', 'הבית במושב'], ['walk', 'today', '']]),
       style: { mood: 'nostalgic', narration: 'pro-f', music: 'israeli', humor: 2, elements: ['restore', 'reenact', 'timeline', 'subtitles'], notes: 'חשוב להזכיר את הריקוד של יום שישי', ending: 'סבא וסבתא, תודה שלימדתם אותנו מה זו אהבה.' },
       contact: { name: 'נועה לוי', phone: '050-0000001', email: 'noa@example.com', relation: 'נכד או נכדה', channel: 'whatsapp' },
       pricing: { base: 1390, extras: [{ id: 'trailer', label: 'טריילר לרשתות', price: 190 }], total: 1580 }, payment: pay(1580, 16), paidAt: ago(16),
       deadline: U.addDays(T, 9), materialsSubmittedAt: ago(12),
       timeline: tl([[16, 'paid', 'תשלום (דמו) התקבל: ₪1,580', 'system'], [12, 'submitted', 'הלקוח סימן שסיים להעלות חומרים', 'client'], [10, 'status', 'סטטוס עודכן: כתיבת תסריט', 'studio'], [6, 'status', 'סטטוס עודכן: בהפקה', 'studio']]),
-      outbox: out([[16, 'whatsapp', 'paid', 'היי נועה, תודה שבחרתם ב־LifeMovie! ההזמנה התקבלה.'], [6, 'whatsapp', 'production', 'הסרט של סבא משה וסבתא רחל נכנס להפקה!']]),
+      outbox: out([[16, 'whatsapp', 'paid', 'היי נועה, תודה שבחרתם ב־LifeMovie! ההזמנה התקבלה.'], [6, 'whatsapp', 'production', 'הסרט של סבא אבי וסבתא מירי נכנס להפקה!']]),
     });
     docs['studio/ord-r4ch'] = { notes: 'לבקש מהנכדה הקלטה קצרה של סבא צוחק — אם יש.', script: null, tasks: null, seededScript: true };
 
@@ -67,7 +67,7 @@ window.LM = window.LM || {};
       style: { mood: 'joyful', narration: 'pro-m', music: 'upbeat', humor: 3, elements: ['restore', 'greetings', 'subtitles'] },
       contact: { name: 'אורי שלום', phone: '050-0000003', email: 'ori@example.com', relation: 'עמית לעבודה', channel: 'both' },
       pricing: { base: 1390, extras: [], total: 1390 }, payment: pay(1390, 22), paidAt: ago(22), deadline: U.addDays(T, 5), materialsSubmittedAt: ago(19),
-      delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, at: ago(1), url: 'media/demo/sample-film.mp4', name: 'גרסה 1', note: 'גרסה ראשונה — נשמח לשמוע!' } } },
+      delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, at: ago(1), url: 'media/demo/daphna/daphna-720.mp4', name: 'גרסה 1', note: 'גרסה ראשונה — נשמח לשמוע!' } } },
       timeline: tl([[22, 'paid', 'תשלום (דמו) התקבל', 'system'], [15, 'status', 'סטטוס עודכן: בהפקה', 'studio'], [1, 'version', 'הועלתה גרסה 1 לצפייה', 'studio']]),
       outbox: out([[1, 'whatsapp', 'review', 'רגע מרגש: הגרסה הראשונה של הסרט של דבי מוכנה לצפייה.'], [1, 'email', 'review', 'רגע מרגש: הגרסה הראשונה של הסרט של דבי מוכנה לצפייה.']]),
     });
@@ -82,7 +82,7 @@ window.LM = window.LM || {};
       style: { mood: 'moving', narration: 'family', music: 'piano', humor: 1, elements: ['restore', 'reenact', 'greetings'] },
       contact: { name: 'תמר ברגר', phone: '050-0000004', email: 'tamar@example.com', relation: 'נכד או נכדה', channel: 'whatsapp' },
       pricing: { base: 2290, extras: [{ id: 'greetings', label: 'ברכות וידאו מהמשפחה', price: 190 }], total: 2480 }, payment: pay(2480, 30), paidAt: ago(30), deadline: U.addDays(T, 1), materialsSubmittedAt: ago(26),
-      delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, at: ago(3), url: 'media/demo/sample-film.mp4', name: 'גרסה 1' } } },
+      delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, at: ago(3), url: 'media/demo/daphna/daphna-720.mp4', name: 'גרסה 1' } } },
       revisions: { x1: { id: 'x1', at: ago(2), text: 'בסצנה של החתונה השם של הדוד כתוב לא נכון: צריך להיות "שמואל" ולא "שמעון". חוץ מזה מושלם!', time: '0:24', status: 'open', version: 'v1' } },
       timeline: tl([[30, 'paid', 'תשלום (דמו) התקבל', 'system'], [3, 'version', 'הועלתה גרסה 1 לצפייה', 'studio'], [2, 'revision', 'הלקוח ביקש תיקון', 'client']]),
     });
@@ -97,7 +97,7 @@ window.LM = window.LM || {};
       style: { mood: 'epic', narration: 'pro-m', music: 'orchestral', humor: 1, elements: ['restore', 'maps'] },
       contact: { name: 'גל מזרחי', phone: '050-0000005', email: 'gal@example.com', relation: 'בן או בת', channel: 'email' },
       pricing: { base: 1390, extras: [], total: 1390 }, payment: pay(1390, 48), paidAt: ago(48), deadline: U.addDays(T, -16), deliveredAt: ago(17),
-      delivery: { current: 'v2', approvedAt: ago(17), versions: { v1: { id: 'v1', n: 1, at: ago(21), url: 'media/demo/sample-film.mp4', name: 'גרסה 1' }, v2: { id: 'v2', n: 2, at: ago(18), url: 'media/demo/sample-film.mp4', name: 'גרסה 2' } } },
+      delivery: { current: 'v2', approvedAt: ago(17), versions: { v1: { id: 'v1', n: 1, at: ago(21), url: 'media/demo/daphna/daphna-720.mp4', name: 'גרסה 1' }, v2: { id: 'v2', n: 2, at: ago(18), url: 'media/demo/daphna/daphna-720.mp4', name: 'גרסה 2' } } },
       timeline: tl([[48, 'paid', 'תשלום (דמו) התקבל', 'system'], [17, 'approved', 'הלקוח אישר את הסרט', 'client']]),
     });
 
@@ -116,7 +116,7 @@ window.LM = window.LM || {};
       hero: { name: 'שרה גולן', gender: 'f', birthYear: 1931, relation: 'נכד או נכדה' },
       contact: { name: 'עידו גולן', phone: '050-0000007', channel: 'whatsapp' },
       pricing: { base: 790, extras: [], total: 790 }, payment: pay(790, 120), paidAt: ago(120), deliveredAt: ago(100), archivedAt: ago(40),
-      photos: {}, delivery: { current: 'v1', approvedAt: ago(100), versions: { v1: { id: 'v1', n: 1, at: ago(101), url: 'media/demo/sample-film.mp4', name: 'גרסה 1' } } },
+      photos: {}, delivery: { current: 'v1', approvedAt: ago(100), versions: { v1: { id: 'v1', n: 1, at: ago(101), url: 'media/demo/daphna/daphna-720.mp4', name: 'גרסה 1' } } },
     });
 
     docs['config/main'] = { seeded: true, automation: { notify: true, autoRequests: true, reminders: true }, retentionDays: 60, packages: {}, templates: {} };

@@ -27,7 +27,6 @@ window.LM = window.LM || {};
 
   LM.client = {};
   /* ---------- demo film: Yossi (fictional) ---------- */
-  const YOSSI = [[2.6, "", "מלך המנגל", "2009", "תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים. והשיפוד הזה? עליו עוד נדבר."], [11.64, "תחנה 1", "חיפה", "1963", "יוסי גדל בחיפה. בגיל שבע הוא כבר שלט בכל רחוב בשכונה, ואמא שלו שלטה בכל המרפסות."], [26.73, "תחנה 2", "הרדיו של אבא", "1969", "בגיל שלוש עשרה הוא פירק את הרדיו של אבא. להרכיב אותו בחזרה? זה כבר סיפור אחר. ומאחורי ההגה, אבא הבין שנולד נהג."], [42.02, "תחנה 3", "ההגה הגדול", "1976", "בגיל עשרים הוא קיבל את ההגה הגדול באמת: אוטובוס. מאותו יום, הכביש הפך לבית השני שלו."], [56.85, "תחנה 4", "הדייט הראשון", "1978", "בדייט הראשון עם רונית הוא שפך קפה על כל השולחן. היא צחקה, והוא הבין שזאת היא."], [66.06, "תחנה 5", "החתונה", "1980", "שנתיים אחר כך, בחצר מקושטת, הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו."], [82.31, "תחנה 6", "נועה נולדת", "1983", "ואז נולדה נועה, ויוסי גילה ששינה היא מותרות, ושהחלפת חיתול היא מבחן נהיגה קשה במיוחד."], [97.77, "תחנה 7", "הנהג שכולם מכירים", "1995", "בבית, בדרך לחופש ובקו של כל בוקר, יוסי היה הנהג שכולם מכירים, עם בדיחה לכל נוסע."], [112.43, "תחנה 8", "חופש בים", "1999", "בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה. כל הקיץ."], [121.68, "תחנה 9", "סבא בפעם הראשונה", "2009", "נועה עזבה את הבית, הנכד הראשון הגיע, ויוסי קיבל תפקיד חדש: מלך המנגל. גם כשהבשר יוצא קצת שרוף."], [134.1, "תחנה 10", "הנסיעה האחרונה", "2016", "אחרי ארבעים שנה על הקו, החברים מהתחנה נפרדו ממנו בעוגה."], [141.02, "תחנה 11", "סבא יוסי", "2019", "והנכדים גילו שהילד השובב מחיפה עדיין שם, עם טריק קלפים שאף פעם לא עובד."], [150.52, "תחנה 12", "רגע של שקט", "2025", "היום, מול הים, יוסי ורונית יודעים שהנסיעה הכי יפה הייתה ביחד."], [162.14, "תחנה אחרונה", "שבעים", "2026", "ובתחנה השבעים, כל הנוסעים שלו חיכו לו. מזל טוב, יוסי."]].map(([at, no, h, y, say], i) => ({ i, at, no, h, y, say }));
   const yossiSrc = () => { const c = navigator.connection; const small = Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1) < 1000 || window.innerWidth < 900 || (c && (c.saveData || /2g|3g/.test(c.effectiveType || ''))); return 'media/demo/yossi/yossi-' + (small ? '720' : '1080') + '.mp4'; };
   // one player at a time: the popup pauses the hero (trailer or film) and resumes the trailer on close
   const playYossi = (at) => {
@@ -48,7 +47,6 @@ window.LM = window.LM || {};
   };
   const DAPHNA = { len: '4:30' };
   const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
-  const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
     const v = ui.$('video.trailer'); if (!v) return;
@@ -58,39 +56,6 @@ window.LM = window.LM || {};
     io.observe(v);
   }
 
-  LM.client.yossi = () => {
-    app().innerHTML = header() + `
-    <main>
-      <section class="hero yossi-hero"><div class="wrap" style="display:block;max-width:980px">
-        <a class="small" href="#home" style="color:var(--gold2)">${ic('right', 's')} לדף הבית</a>
-        <p class="eyebrow" style="color:var(--gold2);margin-top:14px">יום הולדת 70</p>
-        <h1>יוסי, <em>הנהג של החיים</em></h1>
-        <p class="lead">ילד שובב מחיפה שפירק את הרדיו של אבא, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שמחזיק את השיפוד. 70 שנה ב־14 תחנות, ובסוף אלבום התמונות המשפחתי שמתעורר לחיים.</p>
-        <div class="player yossi-player"><video id="yv" controls playsinline preload="metadata" poster="media/demo/yossi/poster.jpg" src="${yossiSrc()}"></video></div>
-      </div></section>
-      <section class="band"><div class="wrap" style="max-width:980px">
-        <div class="sec-head"><p class="eyebrow">המסלול</p><h2>14 תחנות של חיים אחד</h2><p>לחצו על תחנה כדי לקפוץ אליה בסרט.</p></div>
-        <ol class="route">${YOSSI.map((x) => `<li><button data-seek="${x.at}"><img src="media/demo/yossi/st-${x.i}.jpg" alt="" loading="lazy" width="480" height="270"><span><span class="k">${esc(x.no || 'פתיחה')} · ${x.y} · ${mmss(x.at)}</span><b>${esc(x.h)}</b><span class="q">${esc(x.say)}</span></span></button></li>`).join('')}</ol>
-      </div></section>
-      <section class="band" style="background:var(--paper)"><div class="wrap" style="max-width:820px">
-        <div class="sec-head"><p class="eyebrow">מה היה כאן</p><h2>ככה נבנה סרט כזה</h2></div>
-        <div class="feat-grid">${[['doc', 'תסריט מהזיכרונות', 'כל תחנה נכתבה מסיפור קטן ומשפחתי: הרדיו של אבא, הקפה שנשפך, השמשייה שניצחה.'], ['mic', 'קריין והומור', 'משפטים קצרים, בגובה העיניים, עם קריצה. כמו שהמשפחה מספרת.'], ['music', 'מוזיקה ותחנות', 'פסקול מקורי, שלטי תחנה לכל תקופה, כתוביות ופתיח ממותג.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}</div>
-      </div></section>
-      <section class="band cta-band"><div class="wrap">
-        <h2>לכל אחד מגיע סרט על החיים שלו</h2>
-        <p>אבא, אמא, סבתא או מישהו שאתם אוהבים. ספרו לנו את הסיפור, ואנחנו נהפוך אותו לסרט.</p>
-        <a class="btn gold" href="#start">אני רוצה סרט כזה ${ic('left', 's')}</a>
-      </div></section>
-    </main>` + footer();
-    const v = ui.$('#yv');
-    const mark = () => { let cur = 0; YOSSI.forEach((x, i) => { if (v.currentTime + 0.3 >= x.at) cur = i; }); ui.$$('.route button').forEach((b, i) => b.classList.toggle('on', i === cur && v.currentTime > 0)); };
-    v.addEventListener('timeupdate', mark);
-    ui.$$('[data-seek]').forEach((b) => b.addEventListener('click', () => {
-      const t = +b.dataset.seek; const go = () => { try { v.currentTime = t; } catch (e) {} v.play().catch(() => {}); };
-      if (v.readyState >= 1) go(); else { v.addEventListener('loadedmetadata', go, { once: true }); v.load(); }
-      v.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }));
-  };
 
   /* ---------- landing ---------- */
   LM.client.home = () => {
@@ -99,7 +64,7 @@ window.LM = window.LM || {};
     <main>
       <section class="hero home-hero"><div class="wrap">
         <div>
-          <h1>כשהחיים<br>הופכים לסרט.</h1>
+          <h1 class="title-img"><img src="media/brand/title.jpg" alt="כשהחיים הופכים לסרט" width="1200" height="277"></h1>
           <p class="lead">התמונות מכל התקופות, הסיפור שאתם מספרים, וסרט אחד עם קריינות ומוזיקה. לרגע שכולם רואים יחד באירוע.</p>
           <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>
           <button class="watch" data-play>${ic('play', 's')} צפו בסרט · 4:10</button>
@@ -135,28 +100,12 @@ window.LM = window.LM || {};
             <div class="tx"><b>${h}</b></div>
           </article>`).join('')}
         </div>
-        <p class="center" style="margin-top:18px"><a class="story-link" href="#yossi" style="color:var(--navy)">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a></p>
       </div></section>
 
       <section class="band" style="background:var(--paper)"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">מה נכנס לסרט</p><h2>כל מה שהופך סיפור לסרט</h2></div>
         <div class="feat-grid">
           ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קריין מקצועי שמספר את הסיפור, או הקול של מישהו מהמשפחה.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול שמתאים לאווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'תמונות שמתעוררות', 'גם תמונה דהויה או מקופלת נכנסת לסרט: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
-        </div>
-      </div></section>
-
-      <section class="band" id="restore"><div class="wrap restore-grid">
-        <div class="compare" style="--cut:50%">
-          <img src="media/demo/farm-before.jpg" alt="תמונה ישנה ודהויה של זוג ליד טרקטור">
-          <img class="after" src="media/demo/farm-after.jpg" alt="אותה תמונה אחרי שחזור וצביעה">
-          <span class="lbl" style="left:12px">לפני</span><span class="lbl" style="right:12px">בסרט</span>
-          <div class="bar"></div><div class="knob">${ic('left', 's')}${ic('right', 's')}</div>
-          <input type="range" dir="ltr" min="0" max="100" value="50" aria-label="השוואת התמונה המקורית לתמונה בסרט">
-        </div>
-        <div>
-          <div class="sec-head"><p class="eyebrow">יש לכם רק תמונות ישנות?</p><h2>זה בדיוק החומר שממנו בונים את הסרט</h2>
-          <p>התמונה הזו של משה ורחל במושב הייתה דהויה ומקופלת. בסרט היא הפכה לפרק "בונים בית". את התמונות הישנות אנחנו משחזרים כחלק מההפקה, כדי שהסיפור יקבל את התמונות שמגיעות לו. גררו את הקו כדי לראות.</p></div>
-          <a class="btn ghost" href="#" data-sample-at="59.9">${ic('play', 's')} לצפייה בפרק בסרט של משה ורחל</a>
         </div>
       </div></section>
 
@@ -186,8 +135,6 @@ window.LM = window.LM || {};
     </main>` + footer();
     // behaviour
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
-    const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
-    rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
     // films play in place: the card turns into a player; any other playing video pauses
     const playFilm = (card) => {
       const th = card.querySelector('.th'); let v = th.querySelector('video');
@@ -200,7 +147,6 @@ window.LM = window.LM || {};
       v.play().catch(() => {});
     };
     ui.$$('.film .th').forEach((th) => { th.addEventListener('click', () => { if (!th.classList.contains('playing')) playFilm(th.closest('.film')); }); th.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !th.classList.contains('playing')) { e.preventDefault(); playFilm(th.closest('.film')); } }); });
-    ui.$$('[data-sample-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.sampleAt); }));
     trailer();
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
     bindScrollLinks();
@@ -650,7 +596,7 @@ window.LM = window.LM || {};
 
         ${cur ? `<section class="card" id="film">
           <div class="row between" style="margin-bottom:12px"><h3>${ic('film')} ${esc(cur.name || 'הסרט')}</h3>${versions.length > 1 ? `<span class="badge mute">${versions.length} גרסאות</span>` : ''}</div>
-          <div class="player"><video controls playsinline preload="metadata" ${/sample-film/.test(cur.url) ? 'poster="media/demo/film-poster.jpg"' : ''} src="${esc(U.safeUrl(cur.url))}" id="vid"></video></div>
+          <div class="player"><video controls playsinline preload="metadata"  src="${esc(U.safeUrl(cur.url))}" id="vid"></video></div>
           ${cur.note ? `<p class="small muted" style="margin-top:10px">מהסטודיו: ${esc(cur.note)}</p>` : ''}
           ${o.status === 'review' ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-approve>${ic('check', 's')} מאשרים את הסרט</button><button class="btn ghost grow" data-revise ${leftRev ? '' : 'disabled'}>${ic('edit', 's')} בקשת תיקון</button></div><p class="small muted" style="margin-top:8px">נותרו ${leftRev} מתוך ${pk.revisions} סבבי תיקונים בחבילה.</p>` : ''}
           ${o.status === 'revision' ? `<div class="notice warn" style="margin-top:12px">${ic('clock', 's')}<span>בקשת התיקון התקבלה. נעדכן כשהגרסה המתוקנת מוכנה.</span></div>` : ''}

@@ -18,7 +18,7 @@ const f = (n) => path.join(FIX, n);
 
   // fresh store
   await A.goto(BASE + '#home'); await A.evaluate(() => { localStorage.clear(); }); await A.reload(); await A.waitForTimeout(500); await B.goto(BASE + '#studio'); await B.waitForTimeout(300);
-  ok('landing renders hero', (await txt(A)).includes('כשהחיים'));
+  ok('landing renders hero', !!(await A.$('.title-img img[alt*="כשהחיים"]')));
   // every button/link on landing does something
   ok('hero trailer is muted video with poster', await A.$eval('.screen video.trailer', (v) => v.muted && !!v.poster));
   await A.click('.screen[data-play]'); await A.waitForTimeout(1200);
@@ -26,13 +26,6 @@ const f = (n) => path.join(FIX, n);
   const dur = await A.$eval('.screen video', (v) => new Promise((r) => { if (v.readyState >= 1) r(v.duration); else v.onloadedmetadata = () => r(v.duration); setTimeout(() => r(-1), 4000); }));
   ok('sample film loads', dur > 150, 'duration ' + dur);
   ok('only one video playing', (await A.$$eval('video', (vs) => vs.filter((v) => !v.paused).length)) === 1);
-  await A.goto(BASE + '#yossi'); await A.waitForTimeout(500);
-  ok('#yossi page lists 14 stations', (await A.$$('.route button')).length === 14);
-  ok('#yossi page has no demo labels', !/דמו|בדיוני|הדגמה/.test(await txt(A)));
-  await A.click('.route button >> nth=8'); await A.waitForTimeout(1800);
-  const ys = await A.$eval('#yv', (v) => v.currentTime);
-  ok('#yossi station seeks player', ys > 110 && ys < 125, 't=' + ys.toFixed(1));
-  await A.evaluate(() => document.querySelector('#yv').pause());
   await A.goto(BASE + '#home'); await A.waitForTimeout(400);
   ok('films row: Yossi + Daphna', (await A.$$('.film')).length === 2);
   await A.click('.film[data-film="daphna"] .th'); await A.waitForTimeout(1500);
@@ -40,8 +33,8 @@ const f = (n) => path.join(FIX, n);
   ok('Daphna film plays in place (no popup)', !(await A.$('.modal')) && /daphna-(720|1080)/.test(dd[1]) && dd[0] > 200, 'dur ' + dd[0]);
   ok('no demo/fiction labels on landing', !/דמו|בדיוני|פיקטיבי|הדגמה/.test(await txt(A)));
   await A.$eval('.film[data-film="daphna"] video', (v) => v.pause());
-  await A.$eval('.compare input', (el) => { el.value = 20; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  ok('before/after slider moves', (await A.$eval('.compare', (el) => el.style.getPropertyValue('--cut'))) === '20%');
+  ok('hero title image loaded', await A.$eval('.title-img img', (i) => i.complete && i.naturalWidth > 0));
+  ok('no Moshe/Rachel story, no stations link', !/משה|רחל/.test(await txt(A)) && !(await A.$('.compare')) && !(await A.$('a[href="#yossi"]')));
 
   // ---------- wizard ----------
   await A.click('.hero a[href="#start"]'); await A.waitForTimeout(400);

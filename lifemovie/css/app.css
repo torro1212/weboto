@@ -422,3 +422,7 @@ section.band{background:var(--cream)}section.band:nth-of-type(odd){background:#f
 .home-hero .wrap+.wrap{display:block;padding-block:0}
 .top .logo{height:44px}
 section.band.cta-band{background:var(--navy)}section.band.cta-band h2{font-weight:500}
+.home-hero h1.title-img{margin:0 -2% 0 0;line-height:0}
+.home-hero h1.title-img img{display:block;width:100%;max-width:620px;height:auto;mix-blend-mode:multiply}
+.home-hero h1.title-img img{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%)}
+.home-hero h1.title-img img{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0,#000 8%,#000 86%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0,#000 8%,#000 86%,transparent 100%);mask-composite:intersect}
