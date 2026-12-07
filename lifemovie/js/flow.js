@@ -37,8 +37,8 @@ window.LM = window.LM || {};
     const patch = {
       status: 'new', paidAt: U.now(), deadline: flow.deadline(o, cfg),
       pricing: price,
-      payment: { status: 'paid', amount: price.total, ref: res.ref, receipt: res.receipt, method: res.method, at: res.at, simulated: true },
-      timeline: { ...ev('paid', `תשלום (דמו) התקבל: ${U.money(price.total)}`, 'system'), ...ev('created', 'ההזמנה נפתחה בסטודיו', 'system') },
+      payment: { status: res.status || 'paid', amount: price.total, ref: res.ref, receipt: res.receipt || null, method: res.method, at: res.at },
+      timeline: { ...ev('paid', res.status === 'pending' ? `ההזמנה נשלחה · ממתין לתשלום ${U.money(price.total)}` : `תשלום התקבל: ${U.money(price.total)}`, 'system'), ...ev('created', 'ההזמנה נפתחה בסטודיו', 'system') },
       outbox: cfgOn(cfg, 'notify') ? LM.notify.messages('paid', o, cfg) : {},
     };
     if (cfgOn(cfg, 'autoRequests')) {

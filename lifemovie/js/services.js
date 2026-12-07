@@ -205,12 +205,14 @@ window.LM = window.LM || {};
     },
   };
 
-  /* ---------------- payments (mock) ---------------- */
+  /* ---------------- payments ----------------
+     No card details are taken on the site. Submitting registers the order as awaiting payment;
+     the studio sends a secure payment link. Swap charge() for a real provider (hosted page) later. */
   LM.pay = {
-    provider: 'demo',
+    provider: 'link',
     async charge({ amount }) {
-      await new Promise((r) => setTimeout(r, 1300));
-      return { ok: true, ref: 'DEMO-' + Math.random().toString(36).slice(2, 8).toUpperCase(), amount, method: 'דמו', at: U.now(), receipt: 'R' + Math.floor(100000 + Math.random() * 899999) };
+      await new Promise((r) => setTimeout(r, 600));
+      return { ok: true, status: 'pending', ref: 'LM-' + Math.random().toString(36).slice(2, 7).toUpperCase(), amount, method: 'קישור לתשלום', at: U.now() };
     },
   };
 

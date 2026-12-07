@@ -163,7 +163,7 @@ window.LM = window.LM || {};
           <div class="fact"><div class="l">תאריך האירוע</div><div class="v">${o.event && o.event.date ? U.fmtShort(o.event.date) : 'לא נקבע'}</div><div class="tiny muted">${ed != null ? daysTxt(ed) : ''}</div></div>
           <div class="fact"><div class="l">יעד מסירה</div><div class="v"><span class="badge ${dlTone(o)}" style="font-size:14px">${o.deadline ? U.fmtShort(o.deadline) : '—'}</span></div><div class="tiny muted">${dd != null && !['delivered', 'archived'].includes(o.status) ? daysTxt(dd) : ''}</div></div>
           <div class="fact"><div class="l">חבילה</div><div class="v">${esc(pk.name || '—')}</div><div class="tiny muted">${esc(pk.minutes || '')}${(o.extras || []).length ? ' · ' + o.extras.length + ' תוספות' : ''}</div></div>
-          <div class="fact"><div class="l">תשלום</div><div class="v">${U.money(o.payment && o.payment.amount)}</div><div class="tiny muted">${o.payment ? 'שולם · ' + U.ltr(o.payment.ref) + ' (דמו)' : 'לא שולם'}</div></div>
+          <div class="fact"><div class="l">תשלום</div><div class="v">${U.money(o.payment && o.payment.amount)}</div><div class="tiny muted">${o.payment ? (o.payment.status === 'pending' ? 'ממתין לתשלום · ' : 'שולם · ') + U.ltr(o.payment.ref) + ' (דמו)' : 'לא שולם'}</div></div>
         </div>
       </div>
       <div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button class="tab ${ST.tab === k ? 'on' : ''}" data-tab="${k}" role="tab" aria-selected="${ST.tab === k}">${l}${n ? ` <span class="n">${n}</span>` : ''}</button>`).join('')}</div>

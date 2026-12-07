@@ -28,17 +28,18 @@ const f = (n) => path.join(FIX, n);
   ok('only one video playing', (await A.$$eval('video', (vs) => vs.filter((v) => !v.paused).length)) === 1);
   await A.goto(BASE + '#yossi'); await A.waitForTimeout(500);
   ok('#yossi page lists 14 stations', (await A.$$('.route button')).length === 14);
-  ok('#yossi page labels fiction', (await txt(A)).includes('בדיוני'));
+  ok('#yossi page has no demo labels', !/דמו|בדיוני|הדגמה/.test(await txt(A)));
   await A.click('.route button >> nth=8'); await A.waitForTimeout(1800);
   const ys = await A.$eval('#yv', (v) => v.currentTime);
   ok('#yossi station seeks player', ys > 110 && ys < 125, 't=' + ys.toFixed(1));
   await A.evaluate(() => document.querySelector('#yv').pause());
   await A.goto(BASE + '#home'); await A.waitForTimeout(400);
   ok('films row: Yossi + Daphna', (await A.$$('.film')).length === 2);
-  await A.click('.film[data-film="daphna"]'); await A.waitForTimeout(1500);
-  const dd = await A.$eval('.modal video', (v) => new Promise((r) => { if (v.readyState >= 1) r([v.duration, v.currentSrc]); else v.onloadedmetadata = () => r([v.duration, v.currentSrc]); setTimeout(() => r([-1, v.currentSrc]), 4000); }));
-  ok('Daphna film opens in popup', /daphna-(720|1080)/.test(dd[1]) && dd[0] > 200, 'dur ' + dd[0]);
-  await A.keyboard.press('Escape'); await A.waitForTimeout(400);
+  await A.click('.film[data-film="daphna"] .th'); await A.waitForTimeout(1500);
+  const dd = await A.$eval('.film[data-film="daphna"] video', (v) => new Promise((r) => { if (v.readyState >= 1) r([v.duration, v.currentSrc]); else v.onloadedmetadata = () => r([v.duration, v.currentSrc]); setTimeout(() => r([-1, v.currentSrc]), 4000); }));
+  ok('Daphna film plays in place (no popup)', !(await A.$('.modal')) && /daphna-(720|1080)/.test(dd[1]) && dd[0] > 200, 'dur ' + dd[0]);
+  ok('no demo/fiction labels on landing', !/דמו|בדיוני|פיקטיבי|הדגמה/.test(await txt(A)));
+  await A.$eval('.film[data-film="daphna"] video', (v) => v.pause());
   await A.$eval('.compare input', (el) => { el.value = 20; el.dispatchEvent(new Event('input', { bubbles: true })); });
   ok('before/after slider moves', (await A.$eval('.compare', (el) => el.style.getPropertyValue('--cut'))) === '20%');
 
@@ -131,7 +132,7 @@ const f = (n) => path.join(FIX, n);
   ok('redirected to tracking', !!oid && !oid.startsWith('#'), oid);
   let t = await txt(A);
   ok('auto request for missing photos (6 < 20)', t.includes('הסטודיו מבקש ממך') && t.includes('נשמח לעוד תמונות'));
-  ok('simulated messages shown', t.includes('הודעות שקיבלת') && t.includes('מאיה'));
+  ok('studio updates shown', t.includes('עדכונים מהסטודיו') && t.includes('מאיה'));
   await shot(A, 'qa-track-1');
 
   // ---------- studio (tab B) ----------

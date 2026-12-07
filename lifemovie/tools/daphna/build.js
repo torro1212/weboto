@@ -25,7 +25,10 @@ const jobs = SEG.map((g, k) => {
   return `ffmpeg -y -v error -i "${SRC}" -vf "${vf}" -an -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p ${out}`;
 });
 if (!process.env.SKIP_SEG) {
-  const js = jobs.map((j, k) => { const f = path.join(SEGD, `j${k}.sh`); fs.writeFileSync(f, j + '\n'); return f; });
+  // a shot is re-rendered only when its command changed (the .sh file doubles as the cache key)
+  const js = jobs.map((j, k) => { const f = path.join(SEGD, `j${k}.sh`), o = path.join(SEGD, `g${String(k).padStart(2, '0')}.mp4`); if (fs.existsSync(f) && fs.readFileSync(f, 'utf8') === j + '\n' && fs.existsSync(o)) return null; fs.writeFileSync(f, j + '\n'); return f; }).filter(Boolean);
+  console.log('shots to render', js.length);
+  if (js.length)
   sh(`printf '%s\\n' ${js.join(' ')} | xargs -P 4 -n 1 sh`);
 }
 const list = SEG.map((_, k) => `file '${path.join(SEGD, `g${String(k).padStart(2, '0')}.mp4`)}'`).join('\n');
@@ -69,8 +72,8 @@ const logo = b64('media/brand/logo-light.png');
   const shot = async (html, file, bg = false) => { await p.setContent(`<!DOCTYPE html><html><head><style>${css}</style></head><body>${html}</body></html>`); await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: file, omitBackground: !bg }); };
   for (const [k, o] of ov.entries()) { o.png = path.join(WORK, 'ov', `o${k}.png`); await shot(`<div class="title"><div><h1>דפנה</h1><p>הצלצול האחרון</p></div></div>`, o.png); }
   for (const [k, s] of subs.entries()) { s.png = path.join(WORK, 'ov', `s${k}.png`); await shot(`<div class="sub"><span>${s.text}</span></div>`, s.png); }
-  await shot(`<div class="card"><div><img src="${logo}" style="width:420px"><div class="k">מציגה</div></div><div class="demo">סרט הדגמה · הדמויות והסיפור בדיוניים</div></div>`, path.join(WORK, 'intro.png'), true);
-  await shot(`<div class="card"><div><h2>לכל אחד מגיע<br>סרט על החיים שלו</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p><img src="${logo}" style="width:300px;margin-top:46px"></div><div class="demo">סרט הדגמה · הדמויות והסיפור בדיוניים</div></div>`, path.join(WORK, 'end.png'), true);
+  await shot(`<div class="card"><div><img src="${logo}" style="width:420px"><div class="k">מציגה</div></div></div>`, path.join(WORK, 'intro.png'), true);
+  await shot(`<div class="card"><div><h2>לכל אחד מגיע<br>סרט על החיים שלו</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p><img src="${logo}" style="width:300px;margin-top:46px"></div></div>`, path.join(WORK, 'end.png'), true);
   await b.close();
   console.log('subs', subs.length, 'film', FILM_D.toFixed(2), 'total', TOTAL.toFixed(2));
 

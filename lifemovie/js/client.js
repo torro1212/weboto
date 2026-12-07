@@ -15,13 +15,12 @@ window.LM = window.LM || {};
       <a href="#my">${ic('film', 's')}<span>ההזמנות שלי</span></a>
       ${LM.data.isStudio ? `<a href="#studio">${ic('dash', 's')}<span>סטודיו</span></a>` : ''}
     </nav>
-  </div></header>
-  <div class="ribbon"><b>סביבת דמו</b> · תשלומים והודעות מדומים בלבד · נתונים פיקטיביים${LM.data.mode === 'local' ? ' · שמירה בדפדפן זה בלבד' : ''}</div>`;
+  </div></header>`;
   const footer = () => `
   <footer class="foot"><div class="wrap">
     <div class="stack"><img src="media/brand/logo-light.png" alt="LifeMovie"><p>כשהחיים הופכים לסרט. סרטי חיים קולנועיים בהתאמה אישית.</p></div>
     <div class="stack small"><p>${ic('shield', 's')} החומרים נשמרים באחסון פרטי, נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית לאחר המסירה לפי המדיניות.</p>
-    <p>זוהי מערכת דמו: אין סליקה אמיתית ואין שליחת הודעות. המחירים והחבילות הם נתוני דוגמה. התמונות להמחשה בלבד.</p></div>
+    <p>© LifeMovie · כל הזכויות שמורות</p></div>
   </div></footer>`;
 
   LM.client = {};
@@ -32,7 +31,7 @@ window.LM = window.LM || {};
   const playYossi = (at) => {
     const hv = ui.$('.screen video'); const wasTrailer = hv && !hv.dataset.full && !hv.paused;
     if (hv) { hv.dataset.hold = '1'; hv.pause(); }
-    ui.video(yossiSrc(), 'יוסי, הנהג של החיים · סרט הדגמה', at, 'media/demo/yossi/poster.jpg', () => { if (hv) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
+    ui.video(yossiSrc(), 'יוסי, הנהג של החיים', at, 'media/demo/yossi/poster.jpg', () => { if (hv) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
   };
   // the hero screen turns into the film player in place (no popup, trailer stops)
   const playHero = () => {
@@ -42,15 +41,11 @@ window.LM = window.LM || {};
       v.poster = 'media/demo/yossi/poster.jpg'; v.src = yossiSrc(); scr.classList.add('playing');
       scr.removeAttribute('role'); scr.removeAttribute('tabindex');
     }
+    ui.$$('.film video').forEach((o) => o.pause());
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const DAPHNA = { len: '4:06' };
   const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
-  const playDaphna = () => {
-    const hv = ui.$('.screen video'); const wasTrailer = hv && !hv.dataset.full && !hv.paused;
-    if (hv) { hv.dataset.hold = '1'; hv.pause(); }
-    ui.video(daphnaSrc(), 'דפנה, הצלצול האחרון · סרט הדגמה', 0, 'media/demo/daphna/poster.jpg', () => { if (hv) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
-  };
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
@@ -66,11 +61,10 @@ window.LM = window.LM || {};
     <main>
       <section class="hero yossi-hero"><div class="wrap" style="display:block;max-width:980px">
         <a class="small" href="#home" style="color:var(--gold2)">${ic('right', 's')} לדף הבית</a>
-        <p class="eyebrow" style="color:var(--gold2);margin-top:14px">סרט הדגמה · סיפור בדיוני</p>
+        <p class="eyebrow" style="color:var(--gold2);margin-top:14px">יום הולדת 70</p>
         <h1>יוסי, <em>הנהג של החיים</em></h1>
         <p class="lead">ילד שובב מחיפה שפירק את הרדיו של אבא, נהג אוטובוס ארבעים שנה, בעל של רונית, אבא של נועה וסבא שמחזיק את השיפוד. 70 שנה ב־14 תחנות, ובסוף אלבום התמונות המשפחתי שמתעורר לחיים.</p>
         <div class="player yossi-player"><video id="yv" controls playsinline preload="metadata" poster="media/demo/yossi/poster.jpg" src="${yossiSrc()}"></video></div>
-        <p class="small" style="color:rgba(255,255,255,.7);margin-top:10px">יוסי, משפחתו והסיפור בדיוניים. התמונות נוצרו לצורך ההדגמה, והקריינות היא קול ממוחשב לדמו.</p>
       </div></section>
       <section class="band"><div class="wrap" style="max-width:980px">
         <div class="sec-head"><p class="eyebrow">המסלול</p><h2>14 תחנות של חיים אחד</h2><p>לחצו על תחנה כדי לקפוץ אליה בסרט.</p></div>
@@ -101,28 +95,40 @@ window.LM = window.LM || {};
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
     app().innerHTML = header() + `
     <main>
-      <section class="hero"><div class="wrap">
+      <section class="hero home-hero"><div class="wrap">
         <div>
+          <p class="kicker">${ic('film', 's')} סרט קולנועי אישי לאירוע</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
           <p class="lead">מעלים תמונות מכל התקופות ומספרים את הסיפור. אנחנו מחיים את התמונות ושוזרים אותן לסרט עם תסריט, קריינות ומוזיקה.</p>
-          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט לדוגמה</button></div>
+          <div class="cta"><a class="btn gold lg" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn ghost lg" data-play>${ic('play', 's')} צפו בסרט · 4:05</button></div>
+          <ul class="trust">
+            <li>${ic('doc', 's')}<span><b>תסריט אישי</b>נכתב מהסיפור שלכם</span></li>
+            <li>${ic('photo', 's')}<span><b>תמונות שמתעוררות</b>שחזור, צבע ותנועה</span></li>
+            <li>${ic('eye', 's')}<span><b>צפייה לפני מסירה</b>ותיקונים עד שמושלם</span></li>
+            <li>${ic('clock', 's')}<span><b>מוכן בזמן לאירוע</b>מ־10 ימי עבודה</span></li>
+          </ul>
         </div>
-        <div>
-          <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט ההדגמה: יוסי, הנהג של החיים">
+        <div class="hero-media">
+          <img class="peek p1" src="media/demo/daphna/poster.jpg" alt="" aria-hidden="true">
+          <img class="peek p2" src="media/demo/yossi/poster-grill.jpg" alt="" aria-hidden="true">
+          <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון הסרט: יוסי, הנהג של החיים">
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>4:05</span></div>
+            <div class="cap"><span><b>יוסי, הנהג של החיים</b></span><span>4:05</span></div>
           </div>
         </div>
       </div></section>
 
       <section class="band" id="films"><div class="wrap">
-        <div class="sec-head"><p class="eyebrow">סרטים לדוגמה</p><h2>שני סיפורים, שני סרטים</h2><p>סיפורים בדיוניים שהפקנו להדגמה, מההתחלה ועד הסוף.</p></div>
+        <div class="sec-head center"><p class="eyebrow">הסרטים שלנו</p><h2>סיפור אחד. <em>סרט אחד</em>. רגע שלא שוכחים.</h2><p>לחצו כדי לצפות כאן, עם קול.</p></div>
         <div class="films">
-          <button class="film" data-film="yossi"><span class="th"><img src="media/demo/yossi/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">4:05</span></span><span class="tx"><b>יוסי, הנהג של החיים</b><span class="muted">יום הולדת 70 · 14 תחנות ואלבום משפחתי</span></span></button>
-          <button class="film" data-film="daphna"><span class="th"><img src="media/demo/daphna/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">${DAPHNA.len}</span></span><span class="tx"><b>דפנה, הצלצול האחרון</b><span class="muted">פרישה לגמלאות · מורה, אמא וסבתא</span></span></button>
+          ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:05', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg']].map(([id, h, ev, len, poster]) => `
+          <article class="film" data-film="${id}">
+            <div class="th" role="button" tabindex="0" aria-label="ניגון: ${h}"><img src="${poster}" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span><span class="ev">${ev}</span></div>
+            <div class="tx"><b>${h}</b></div>
+          </article>`).join('')}
         </div>
-        <p style="margin-top:14px"><a class="story-link" href="#yossi" style="color:var(--navy)">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a></p>
+        <p class="center" style="margin-top:18px"><a class="story-link" href="#yossi" style="color:var(--navy)">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a></p>
       </div></section>
 
       <section class="band" style="background:var(--paper)"><div class="wrap">
@@ -167,7 +173,6 @@ window.LM = window.LM || {};
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>עד ${p.days} ימי עבודה</span></li></ul>
             <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה</a>
           </div>`).join('')}</div>
-        <p class="tiny muted" style="margin-top:12px">מחירי דמו להמחשה בלבד.</p>
       </div></section>
 
 
@@ -186,7 +191,18 @@ window.LM = window.LM || {};
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
     rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
-    ui.$$('[data-film]').forEach((b) => b.addEventListener('click', () => (b.dataset.film === 'daphna' ? playDaphna() : playYossi(0))));
+    // films play in place: the card turns into a player; any other playing video pauses
+    const playFilm = (card) => {
+      const th = card.querySelector('.th'); let v = th.querySelector('video');
+      if (!v) {
+        const id = card.dataset.film, src = id === 'daphna' ? daphnaSrc() : yossiSrc();
+        v = document.createElement('video'); v.controls = true; v.playsInline = true; v.preload = 'auto'; v.poster = th.querySelector('img').src; v.src = src;
+        th.classList.add('playing'); th.removeAttribute('role'); th.removeAttribute('tabindex'); th.innerHTML = ''; th.appendChild(v);
+        v.addEventListener('play', () => ui.$$('video').forEach((o) => { if (o !== v && !o.paused) { if (o.classList.contains('trailer') && !o.dataset.full) o.dataset.hold = '1'; o.pause(); } }));
+      }
+      v.play().catch(() => {});
+    };
+    ui.$$('.film .th').forEach((th) => { th.addEventListener('click', () => { if (!th.classList.contains('playing')) playFilm(th.closest('.film')); }); th.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !th.classList.contains('playing')) { e.preventDefault(); playFilm(th.closest('.film')); } }); });
     ui.$$('[data-sample-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.sampleAt); }));
     trailer();
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
@@ -279,7 +295,7 @@ window.LM = window.LM || {};
       <div class="wz-body" id="wzBody">${body(st.id)}</div>
       <div class="wz-bar"><div class="in-bar">
         ${pos > 0 ? `<button class="btn ghost" data-prev>${ic('right', 's')} הקודם</button>` : ''}
-        ${st.id === 'summary' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) || !o.hero.name || !o.contact.phone ? 'disabled' : ''}>תשלום (דמו) · ${U.money(LM.pricing(o, S.cfg).total)}</button>` : `<button class="btn next" data-next>${W.edit && pos === steps.length - 1 ? 'שמירה וחזרה למעקב' : nextLabel(st.id)} ${ic('left', 's')}</button>`}
+        ${st.id === 'summary' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) || !o.hero.name || !o.contact.phone ? 'disabled' : ''}>שליחת ההזמנה · ${U.money(LM.pricing(o, S.cfg).total)}</button>` : `<button class="btn next" data-next>${W.edit && pos === steps.length - 1 ? 'שמירה וחזרה למעקב' : nextLabel(st.id)} ${ic('left', 's')}</button>`}
       </div></div>
     </div>`;
     paintSave(); bindWizard(st.id);
@@ -357,8 +373,7 @@ window.LM = window.LM || {};
         <div><label class="f">איך נוח לקבל עדכונים?</label><div class="seg">${[['whatsapp', 'וואטסאפ'], ['email', 'אימייל'], ['both', 'שניהם']].map(([v, l]) => `<button type="button" data-chan="${v}" aria-pressed="${o.contact.channel === v}">${l}</button>`).join('')}</div></div>
       </div>
       ${!o.event.date && !o.event.unknownDate ? `<div class="wz-sec"><label class="f" for="cDate">תאריך האירוע</label><input class="in" type="date" id="cDate" data-bind="event.date" value="${esc(o.event.date)}" min="${U.todayStr()}"></div>` : ''}
-      <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" ${o.contact.consent ? 'checked' : ''}><span>אני מאשר/ת ש־LifeMovie תשתמש בתמונות ובמידע רק לצורך הפקת הסרט, ותמחק אותם ${S.cfg.retentionDays || 60} יום אחרי המסירה. ${W.err.consent ? '<b style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>
-      <div class="wz-sec notice">${ic('lock', 's')}<span>זו סביבת דמו: לא נשלחות הודעות אמיתיות. השתמשו בפרטים פיקטיביים.</span></div>`;
+      <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" ${o.contact.consent ? 'checked' : ''}><span>אני מאשר/ת ש־LifeMovie תשתמש בתמונות ובמידע רק לצורך הפקת הסרט, ותמחק אותם ${S.cfg.retentionDays || 60} יום אחרי המסירה. ${W.err.consent ? '<b style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>`;
     if (id === 'summary') return summaryStep();
     return '';
   }
@@ -407,7 +422,7 @@ window.LM = window.LM || {};
     </div>
     <div class="ph-grid" id="phGrid">${list.map((p) => `<button type="button" class="ph ${W.sel.has(p.id) ? 'on' : ''}" data-ph="${p.id}" aria-pressed="${W.sel.has(p.id)}" aria-label="תמונה ${esc(p.name)}">${ui.img(p.url, '')}<span class="sel">${W.sel.has(p.id) ? ic('check', 's') : ''}</span><span class="tag ${p.cat ? '' : 'none'}">${p.cat ? esc((C.photoCats.find((x) => x.id === p.cat) || {}).label || '') : 'ללא שיוך'}</span></button>`).join('')}<span id="upSlots"></span></div>
     ${!list.length ? '<p class="empty">אין תמונות בסינון הזה</p>' : ''}` : '<div class="ph-grid" id="phGrid"><span id="upSlots"></span></div>'}
-    <div class="wz-sec notice">${ic('shield', 's')}<span>התמונות נשמרות באחסון פרטי ומוצגות רק לכם ולצוות ההפקה. ${LM.data.mode === 'local' ? 'בדמו המקומי נשמרים עותקים מוקטנים בדפדפן בלבד.' : ''}</span></div>`;
+    <div class="wz-sec notice">${ic('shield', 's')}<span>התמונות נשמרות באחסון פרטי ומוצגות רק לכם ולצוות ההפקה. </span></div>`;
   }
 
   function summaryStep() {
@@ -433,10 +448,10 @@ window.LM = window.LM || {};
       <div class="sum-sec"><span>${esc(pk ? 'חבילת ' + pk.name : '')}</span><b>${U.money(pr.base)}</b></div>
       ${pr.extras.map((e) => `<div class="sum-sec"><span>${esc(e.label)}</span><b>${U.money(e.price)}</b></div>`).join('')}
       <div class="sum-sec"><b>סך הכול לתשלום</b><b style="font:500 26px var(--display)">${U.money(pr.total)}</b></div>
-      <div class="paybox" style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="demo-tag">${ic('card', 's')} תשלום מדומה</span></div>
-        <p class="small muted">בגרסה האמיתית יופיע כאן טופס סליקה מאובטח של ספק תשלומים. בדמו לא מוזנים פרטי כרטיס ולא מתבצע חיוב.</p>
-        <button type="button" class="btn gold block" style="margin-top:12px" data-pay ${!pk || !o.hero.name || !o.contact.phone ? 'disabled' : ''}>אישור ותשלום (דמו) · ${U.money(pr.total)}</button>
-        ${!pk || !o.hero.name || !o.contact.phone ? '<p class="err-msg">כדי לשלם צריך לבחור חבילה, למלא שם לגיבור הסרט וטלפון.</p>' : ''}
+      <div class="paybox" style="margin-top:12px"><div class="row" style="margin-bottom:6px;gap:8px;font-weight:600">${ic('card', 's')} תשלום מאובטח</div>
+        <p class="small muted">אחרי שליחת ההזמנה נשלח אליכם קישור לתשלום מאובטח. לא מזינים כאן פרטי כרטיס, וההפקה מתחילה עם התשלום.</p>
+        <button type="button" class="btn gold block" style="margin-top:12px" data-pay ${!pk || !o.hero.name || !o.contact.phone ? 'disabled' : ''}>שליחת ההזמנה · ${U.money(pr.total)}</button>
+        ${!pk || !o.hero.name || !o.contact.phone ? '<p class="err-msg">כדי לשלוח את ההזמנה צריך לבחור חבילה, למלא שם לגיבור הסרט וטלפון.</p>' : ''}
       </div>
     </div>`;
   }
@@ -565,7 +580,7 @@ window.LM = window.LM || {};
   async function pay(btn) {
     const o = W.o;
     if (!validate('contact')) { W.step = 6; renderWizard(); return; }
-    btn.disabled = true; btn.innerHTML = '<span class="spin"></span> מעבדים תשלום מדומה…';
+    btn.disabled = true; btn.innerHTML = '<span class="spin"></span> שולחים את ההזמנה…';
     try {
       await save(null, true);
       const res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
@@ -573,10 +588,9 @@ window.LM = window.LM || {};
       await LM.data.patch(LM.data.uid, o.id, patch);
       W.o = null; location.hash = '#track-' + o.id;
       ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
-        <h3 style="font-size:26px">ההזמנה התקבלה!</h3><p class="muted" style="margin:10px 0 18px">תשלום הדמו אושר (אסמכתא ${U.ltr(res.ref)}). ${patch.status === 'materials' ? 'ריכזנו בדף המעקב את מה שעוד חסר, כדי שתוכלו להשלים בקצב שלכם.' : 'הסטודיו כבר קיבל את כל החומרים.'}</p>
-        <p class="small muted" style="margin-bottom:18px">${ic('chat', 's')} נשלחה הודעת אישור מדומה (לא נשלחה הודעה אמיתית).</p>
+        <h3 style="font-size:26px">ההזמנה התקבלה!</h3><p class="muted" style="margin:10px 0 18px">מספר ההזמנה: ${U.ltr(res.ref)}. בקרוב יגיע אליכם קישור לתשלום מאובטח. ${patch.status === 'materials' ? 'ריכזנו בדף המעקב את מה שעוד חסר, כדי שתוכלו להשלים בקצב שלכם.' : 'הסטודיו כבר קיבל את כל החומרים.'}</p>
         <button class="btn gold block" data-close>מעולה</button></div>`);
-    } catch (e) { console.error(e); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום המדומה נכשל, נסו שוב', 'err'); }
+    } catch (e) { console.error(e); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('שליחת ההזמנה נכשלה, נסו שוב', 'err'); }
   }
 
   /* ---------- my orders ---------- */
@@ -589,7 +603,7 @@ window.LM = window.LM || {};
         ${ph ? ui.img(ph.url, '', 'thumb') : `<span class="thumb" style="display:grid;place-items:center;color:var(--goldT)">${ic('film', 'l')}</span>`}
         <span class="grow"><b style="display:block;font-size:17px">${esc(o.hero && o.hero.name || 'סרט חדש')}</b><span class="small muted">${esc((C.events.find((e) => e.id === (o.event && o.event.type)) || {}).label || 'אירוע')}${o.event && o.event.date ? ' · ' + U.fmtShort(o.event.date) : ''} · ${U.ltr(o.code)}</span></span>
         <span style="text-align:left">${draft ? `<span class="badge mute">טיוטה · שלב ${(o.step || 0) + 1}/8</span><br><span class="small" style="color:var(--goldT);font-weight:600">המשך מילוי ←</span>` : `<span class="badge ${C.status[o.status].tone}">${esc(C.status[o.status].client)}</span>`}${U.vals(o.requests).some((r) => r.status === 'open') ? '<br><span class="badge warn" style="margin-top:4px">יש בקשה מהסטודיו</span>' : ''}</span></a>`; }).join('')}</div>`}
-      ${LM.data.mode === 'cloud' ? `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בחשבון שלך ומסונכרנות בין מכשירים.</p>` : `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} בדמו המקומי ההזמנות שמורות בדפדפן הזה.</p>`}
+      ${LM.data.mode === 'cloud' ? `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בחשבון שלך ומסונכרנות בין מכשירים.</p>` : `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בדפדפן הזה.</p>`}
     </main>` + footer();
     bindScrollLinks();
   };
@@ -655,11 +669,11 @@ window.LM = window.LM || {};
       </div>
 
       <aside class="stack" style="margin:0">
-        <section class="card"><h3 style="margin-bottom:6px">הודעות שקיבלת</h3><p class="tiny muted" style="margin-bottom:6px"><span class="demo-tag">מדומה</span> כך ייראו העדכונים בוואטסאפ ובאימייל. לא נשלחו הודעות בפועל.</p>
+        <section class="card"><h3 style="margin-bottom:6px">עדכונים מהסטודיו</h3>
           ${msgs.length ? msgs.slice(0, 6).map((m) => `<div class="msg"><span class="ch ${m.channel}">${ic(m.channel === 'email' ? 'mail' : 'chat', 's')}</span><div><p class="small">${esc(m.text)}</p><span class="tiny muted">${m.channel === 'email' ? 'אימייל' : 'וואטסאפ'} · ${U.fmtTime(m.at)}</span></div></div>`).join('') : '<p class="small muted">אין הודעות עדיין.</p>'}
         </section>
         <section class="card"><h3 style="margin-bottom:10px">ההזמנה</h3>
-          <dl class="kv"><dt>חבילה</dt><dd>${esc(pk.name || '')}</dd><dt>סכום</dt><dd>${U.money(o.payment && o.payment.amount)}</dd><dt>תשלום</dt><dd>${o.payment ? `<span class="badge ok">שולם (דמו)</span>` : '—'}</dd><dt>קבלה</dt><dd>${o.payment ? U.ltr(o.payment.receipt) + ' <span class="tiny muted">(דמו)</span>' : '—'}</dd></dl>
+          <dl class="kv"><dt>חבילה</dt><dd>${esc(pk.name || '')}</dd><dt>סכום</dt><dd>${U.money(o.payment && o.payment.amount)}</dd><dt>תשלום</dt><dd>${!o.payment ? '—' : o.payment.status === 'pending' ? '<span class="badge warn">ממתין לתשלום</span>' : '<span class="badge ok">שולם</span>'}</dd><dt>מספר הזמנה</dt><dd>${o.payment ? U.ltr(o.payment.ref) : '—'}</dd></dl>
         </section>
         <section class="card"><h3 style="margin-bottom:10px">פרטיות</h3><p class="small muted">התמונות והסיפור נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית ${S.cfg.retentionDays || 60} יום אחרי המסירה.</p>
           ${o.deleteRequestedAt ? '<p class="small" style="margin-top:8px;color:var(--ok)">בקשת המחיקה התקבלה ותטופל.</p>' : '<button class="link small" style="margin-top:8px" data-delreq>בקשה למחיקת החומרים עכשיו</button>'}</section>
