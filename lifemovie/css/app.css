@@ -2,7 +2,7 @@
 VOICE: warm, assured, premium; a family heirloom made by a film studio — never loud.
 IDEA: a cinema ticket and a photo album: deep navy screen, gold light, ivory paper prints.
 PICTURE: the customer's own restored photos, framed as prints, plus the real sample film.
-COLOUR and TYPE: navy #0E1B3D dominant, ivory paper support, gold accent used sparingly; Rubik for titles, Assistant for everything else.
+COLOUR and TYPE: navy #0E1B3D dominant, ivory paper support, gold accent used sparingly; Noto Serif Hebrew for titles, Assistant for everything else.
 LAYOUT: mobile-first single column; customer wizard is one calm column with a sticky action bar; studio is sidebar + content, bottom tabs on phones.
 */
 :root{
@@ -11,7 +11,7 @@ LAYOUT: mobile-first single column; customer wizard is one calm column with a st
   --gold:#D9A53F;--gold2:#EBC46C;--goldT:#9A6D17;--paper:#fff;--ivory:#F7F3EA;--ivory2:#EFE8D8;--line:#E4DDCD;--line2:#ECE7DC;
   --ok:#23704F;--okBg:#E5F3EC;--warn:#9A5B06;--warnBg:#FBF0DC;--bad:#B42318;--badBg:#FDECEA;--blue:#2A5BB0;--blueBg:#E7EEFB;
   --r:14px;--r2:20px;--sh:0 1px 2px rgba(14,27,61,.06),0 6px 24px rgba(14,27,61,.07);--sh2:0 20px 60px rgba(14,27,61,.22);
-  --display:"Rubik","Assistant",system-ui,sans-serif;--body:"Assistant","Rubik",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --display:"Noto Serif Hebrew","Frank Ruhl Libre",Georgia,serif;--body:"Assistant","Rubik",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
 }
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:80px;-webkit-text-size-adjust:100%}
@@ -20,7 +20,7 @@ img,video{max-width:100%;display:block}
 a{color:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.12;text-wrap:balance}
-h1,h2{font-family:var(--display);font-weight:500;letter-spacing:-.015em}
+h1,h2{font-family:var(--display);font-weight:700;letter-spacing:-.01em;line-height:1.15}
 h1{font-size:clamp(34px,6vw,58px)}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:19px;font-weight:600}
 p{margin:0}
 .muted{color:var(--mute)}.small{font-size:14px}.tiny{font-size:13px}
