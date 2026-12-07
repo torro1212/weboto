@@ -67,12 +67,10 @@ window.LM = window.LM || {};
           <h1 class="title-img"><img src="media/brand/title.jpg" alt="כשהחיים הופכים לסרט" width="1200" height="277"></h1>
           <p class="lead">התמונות מכל התקופות, הסיפור שאתם מספרים, וסרט אחד עם קריינות ומוזיקה. לרגע שכולם רואים יחד באירוע.</p>
           <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>
-          <button class="watch" data-play>${ic('play', 's')} צפו בסרט · 4:10</button>
         </div>
         <div class="hero-media">
           <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון הסרט: יוסי, הנהג של החיים">
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
-            <div class="play"><span>${ic('play', 'l')}</span></div>
             <div class="cap"><span><b>יוסי, הנהג של החיים</b></span><span>4:10</span></div>
           </div>
         </div>
