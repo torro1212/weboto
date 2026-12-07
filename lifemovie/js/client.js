@@ -111,7 +111,7 @@ window.LM = window.LM || {};
           <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט ההדגמה: יוסי, הנהג של החיים">
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>4:03</span></div>
+            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>4:05</span></div>
           </div>
         </div>
       </div></section>
@@ -119,7 +119,7 @@ window.LM = window.LM || {};
       <section class="band" id="films"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">סרטים לדוגמה</p><h2>שני סיפורים, שני סרטים</h2><p>סיפורים בדיוניים שהפקנו להדגמה, מההתחלה ועד הסוף.</p></div>
         <div class="films">
-          <button class="film" data-film="yossi"><span class="th"><img src="media/demo/yossi/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">4:03</span></span><span class="tx"><b>יוסי, הנהג של החיים</b><span class="muted">יום הולדת 70 · 14 תחנות ואלבום משפחתי</span></span></button>
+          <button class="film" data-film="yossi"><span class="th"><img src="media/demo/yossi/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">4:05</span></span><span class="tx"><b>יוסי, הנהג של החיים</b><span class="muted">יום הולדת 70 · 14 תחנות ואלבום משפחתי</span></span></button>
           <button class="film" data-film="daphna"><span class="th"><img src="media/demo/daphna/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">${DAPHNA.len}</span></span><span class="tx"><b>דפנה, הצלצול האחרון</b><span class="muted">פרישה לגמלאות · מורה, אמא וסבתא</span></span></button>
         </div>
         <p style="margin-top:14px"><a class="story-link" href="#yossi" style="color:var(--navy)">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a></p>
