@@ -34,6 +34,11 @@ const f = (n) => path.join(FIX, n);
   ok('#yossi station seeks player', ys > 110 && ys < 125, 't=' + ys.toFixed(1));
   await A.evaluate(() => document.querySelector('#yv').pause());
   await A.goto(BASE + '#home'); await A.waitForTimeout(400);
+  ok('films row: Yossi + Daphna', (await A.$$('.film')).length === 2);
+  await A.click('.film[data-film="daphna"]'); await A.waitForTimeout(1500);
+  const dd = await A.$eval('.modal video', (v) => new Promise((r) => { if (v.readyState >= 1) r([v.duration, v.currentSrc]); else v.onloadedmetadata = () => r([v.duration, v.currentSrc]); setTimeout(() => r([-1, v.currentSrc]), 4000); }));
+  ok('Daphna film opens in popup', /daphna-(720|1080)/.test(dd[1]) && dd[0] > 200, 'dur ' + dd[0]);
+  await A.keyboard.press('Escape'); await A.waitForTimeout(400);
   await A.$eval('.compare input', (el) => { el.value = 20; el.dispatchEvent(new Event('input', { bubbles: true })); });
   ok('before/after slider moves', (await A.$eval('.compare', (el) => el.style.getPropertyValue('--cut'))) === '20%');
 

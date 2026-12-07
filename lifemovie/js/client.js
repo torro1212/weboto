@@ -44,6 +44,13 @@ window.LM = window.LM || {};
     }
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
+  const DAPHNA = { len: '4:06' };
+  const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
+  const playDaphna = () => {
+    const hv = ui.$('.screen video'); const wasTrailer = hv && !hv.dataset.full && !hv.paused;
+    if (hv) { hv.dataset.hold = '1'; hv.pause(); }
+    ui.video(daphnaSrc(), 'דפנה, הצלצול האחרון · סרט הדגמה', 0, 'media/demo/daphna/poster.jpg', () => { if (hv) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
+  };
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
@@ -96,20 +103,26 @@ window.LM = window.LM || {};
     <main>
       <section class="hero"><div class="wrap">
         <div>
-          <p class="eyebrow" style="color:var(--gold2)">סרט קולנועי על החיים של מי שאתם אוהבים</p>
           <h1>כשהחיים <em>הופכים לסרט</em></h1>
-          <p class="lead">אתם מספרים את הסיפור ומעלים תמונות מכל התקופות, גם ישנות, דהויות ומקופלות. אנחנו מחיים אותן: משחזרים, צובעים ומכניסים בהן תנועה, ושוזרים אותן לסרט של 3–12 דקות עם תסריט, קריינות ומוזיקה. מהילדות, דרך האהבה והמשפחה, ועד היום.</p>
-          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט של יוסי · 4:03</button></div>
-          <a class="story-link" href="#yossi">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a>
-          <div class="facts"><span>${ic('check', 's')} תסריט שנכתב מהסיפור שלכם</span><span>${ic('check', 's')} קריינות, מוזיקה ופרקים</span><span>${ic('check', 's')} מוכן להקרנה באירוע</span></div>
+          <p class="lead">מעלים תמונות מכל התקופות ומספרים את הסיפור. אנחנו מחיים את התמונות ושוזרים אותן לסרט עם תסריט, קריינות ומוזיקה.</p>
+          <div class="cta"><a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a><button class="btn light" data-play>${ic('play', 's')} צפו בסרט לדוגמה</button></div>
         </div>
         <div>
           <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון סרט ההדגמה: יוסי, הנהג של החיים">
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="play"><span>${ic('play', 'l')}</span></div>
-            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>14 תחנות + אלבום · 4:03</span></div>
+            <div class="cap"><span><b>יוסי, הנהג של החיים</b> · סרט הדגמה</span><span>4:03</span></div>
           </div>
         </div>
+      </div></section>
+
+      <section class="band" id="films"><div class="wrap">
+        <div class="sec-head"><p class="eyebrow">סרטים לדוגמה</p><h2>שני סיפורים, שני סרטים</h2><p>סיפורים בדיוניים שהפקנו להדגמה, מההתחלה ועד הסוף.</p></div>
+        <div class="films">
+          <button class="film" data-film="yossi"><span class="th"><img src="media/demo/yossi/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">4:03</span></span><span class="tx"><b>יוסי, הנהג של החיים</b><span class="muted">יום הולדת 70 · 14 תחנות ואלבום משפחתי</span></span></button>
+          <button class="film" data-film="daphna"><span class="th"><img src="media/demo/daphna/poster.jpg" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play')}</span></span><span class="t">${DAPHNA.len}</span></span><span class="tx"><b>דפנה, הצלצול האחרון</b><span class="muted">פרישה לגמלאות · מורה, אמא וסבתא</span></span></button>
+        </div>
+        <p style="margin-top:14px"><a class="story-link" href="#yossi" style="color:var(--navy)">${ic('left', 's')} הסיפור של יוסי, תחנה אחרי תחנה</a></p>
       </div></section>
 
       <section class="band" style="background:var(--paper)"><div class="wrap">
@@ -173,6 +186,7 @@ window.LM = window.LM || {};
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     const cmp = ui.$('.compare'); const rng = cmp.querySelector('input');
     rng.addEventListener('input', () => cmp.style.setProperty('--cut', rng.value + '%'));
+    ui.$$('[data-film]').forEach((b) => b.addEventListener('click', () => (b.dataset.film === 'daphna' ? playDaphna() : playYossi(0))));
     ui.$$('[data-sample-at]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); ui.video('media/demo/sample-film.mp4', 'סרט דוגמה · משה ורחל', +b.dataset.sampleAt); }));
     trailer();
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));

@@ -2,7 +2,7 @@
 VOICE: warm, assured, premium; a family heirloom made by a film studio — never loud.
 IDEA: a cinema ticket and a photo album: deep navy screen, gold light, ivory paper prints.
 PICTURE: the customer's own restored photos, framed as prints, plus the real sample film.
-COLOUR and TYPE: navy #0E1B3D dominant, ivory paper support, gold accent used sparingly; Frank Ruhl Libre for titles, Heebo for everything else.
+COLOUR and TYPE: navy #0E1B3D dominant, ivory paper support, gold accent used sparingly; Rubik for titles, Assistant for everything else.
 LAYOUT: mobile-first single column; customer wizard is one calm column with a sticky action bar; studio is sidebar + content, bottom tabs on phones.
 */
 :root{
@@ -11,16 +11,16 @@ LAYOUT: mobile-first single column; customer wizard is one calm column with a st
   --gold:#D9A53F;--gold2:#EBC46C;--goldT:#9A6D17;--paper:#fff;--ivory:#F7F3EA;--ivory2:#EFE8D8;--line:#E4DDCD;--line2:#ECE7DC;
   --ok:#23704F;--okBg:#E5F3EC;--warn:#9A5B06;--warnBg:#FBF0DC;--bad:#B42318;--badBg:#FDECEA;--blue:#2A5BB0;--blueBg:#E7EEFB;
   --r:14px;--r2:20px;--sh:0 1px 2px rgba(14,27,61,.06),0 6px 24px rgba(14,27,61,.07);--sh2:0 20px 60px rgba(14,27,61,.22);
-  --display:"Frank Ruhl Libre","David Libre",Georgia,serif;--body:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --display:"Rubik","Assistant",system-ui,sans-serif;--body:"Assistant","Rubik",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
 }
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:80px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.6 var(--body);overflow-x:clip}
+body{margin:0;background:var(--ivory);color:var(--ink);font:17px/1.6 var(--body);overflow-x:clip}
 img,video{max-width:100%;display:block}
 a{color:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{margin:0;line-height:1.12;text-wrap:balance}
-h1,h2{font-family:var(--display);font-weight:500;letter-spacing:-.01em}
+h1,h2{font-family:var(--display);font-weight:500;letter-spacing:-.015em}
 h1{font-size:clamp(34px,6vw,58px)}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:19px;font-weight:600}
 p{margin:0}
 .muted{color:var(--mute)}.small{font-size:14px}.tiny{font-size:13px}
@@ -87,12 +87,12 @@ input[type=range]{width:100%;accent-color:var(--gold);height:34px}
 
 /* landing */
 .hero{position:relative;background:var(--navy);color:#fff;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(900px 500px at 15% 10%,rgba(217,165,63,.20),transparent 60%),radial-gradient(700px 600px at 100% 100%,rgba(42,91,176,.35),transparent 60%)}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(1100px 620px at 85% 0%,rgba(217,165,63,.10),transparent 62%)}
 .hero .wrap{position:relative;display:grid;gap:34px;padding-block:clamp(36px,7vw,84px);align-items:center}
 @media(min-width:900px){.hero .wrap{grid-template-columns:1.05fr .95fr}}
-.hero h1{color:#fff;font-size:clamp(40px,7vw,68px)}.hero h1 em{font-style:normal;color:var(--gold2)}
-.hero .lead{font-size:clamp(17px,2.2vw,19px);color:#d9dcea;margin-top:16px;max-width:34em}
-.hero .cta{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
+.hero h1{color:#fff;font-size:clamp(38px,6.4vw,64px);line-height:1.08}.hero h1 em{font-style:normal;color:var(--gold2)}
+.hero .lead{font-size:clamp(17px,2.1vw,19px);color:#cdd2e3;margin-top:18px;max-width:30em}
+.hero .cta{margin-top:30px;display:flex;flex-wrap:wrap;gap:12px}
 .hero .facts{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px 20px;color:#c9cddd;font-size:14.5px}
 .hero .facts span{display:inline-flex;gap:7px;align-items:center}.hero .facts svg{color:var(--gold2)}
 .screen{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 40px 90px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);aspect-ratio:16/9;background:#000;cursor:pointer}
@@ -351,3 +351,13 @@ body{-webkit-tap-highlight-color:rgba(217,165,63,.18)}
 @media (max-width:520px){.route img{width:96px}.route{grid-template-columns:1fr}}
 .screen.playing{cursor:auto}.screen.playing .play,.screen.playing .cap{display:none}.screen.playing:hover img{transform:none}
 .screen.playing video{object-fit:contain;background:#000}
+
+/* demo films row */
+.films{display:grid;gap:16px}@media(min-width:760px){.films{grid-template-columns:1fr 1fr}}
+.film{display:block;width:100%;text-align:start;background:var(--paper);border:1px solid var(--line2);border-radius:16px;overflow:hidden;padding:0;cursor:pointer;font:inherit;color:inherit;box-shadow:var(--sh);transition:transform .2s,box-shadow .2s}
+.film:hover{transform:translateY(-2px)}
+.film .th{position:relative;aspect-ratio:16/9;background:#000}.film .th img{width:100%;height:100%;object-fit:cover;display:block}
+.film .th .pl{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.5))}
+.film .th .pl span{width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;color:var(--navy)}
+.film .th .t{position:absolute;bottom:10px;left:12px;color:#fff;font-size:14px;background:rgba(0,0,0,.45);padding:1px 8px;border-radius:6px}
+.film .tx{padding:14px 16px 16px}.film b{display:block;font:500 20px/1.3 var(--display)}.film .muted{font-size:15px;margin-top:4px}
