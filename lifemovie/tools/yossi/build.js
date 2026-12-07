@@ -100,9 +100,9 @@ const logo = b64('media/brand/logo-light.png');
 
   // ---- web encodes ----
   const enc = (args, out) => sh(`ffmpeg -y -v error ${args} -movflags +faststart ${path.join(OUT, out)}`);
-  // two-pass to fixed sizes: ~26MB (1080) / ~15MB (720), under the 32MB asset limit
+  // two-pass to fixed sizes: ~28MB (1080) / ~20MB (720), under the 32MB asset limit
   const two = (vf, vb, ab, out) => { const pl = path.join(WORK, 'x264-' + out); sh(`ffmpeg -y -v error -i ${master} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 1 -passlogfile ${pl} -an -f mp4 /dev/null`); enc(`-i ${master} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 2 -passlogfile ${pl} -pix_fmt yuv420p -c:a aac -b:a ${ab}`, out); };
-  two('', '1050k', '112k', 'yossi-1080.mp4');
+  two('', '820k', '112k', 'yossi-1080.mp4');
   two('-vf scale=1280:720', '560k', '96k', 'yossi-720.mp4');
   // trailer: the best beats (source clock), silent, for muted autoplay
   const beats = [[1.0, 3.2], [10.5, 2.4], [20.2, 1.8], [56.0, 4.0], [70.5, 3.0], [83.0, 2.6], [111.5, 3.2], [133.0, 3.0], [141.0, 3.2], [149.0, 2.8], [166.0, 2.6], [173.0, 3.4]];
