@@ -254,7 +254,46 @@ window.LM = window.LM || {};
   }
 
   const g = (t) => U.g(W.o.hero, t);
-  const heroName = () => W.o.hero.nickname || W.o.hero.name.split(' ')[0] || g('{הוא|היא}');
+  const heroName = () => { const H = W.o.hero; if (H.gender === 'p') return H.nickname || [H.p1, H.p2].map((x) => ((x && x.name) || '').split(' ')[0]).filter(Boolean).join(' ו') || 'הם'; return H.nickname || H.name.split(' ')[0] || g('{הוא|היא}'); };
+  // hero step: הוא / היא / הם — each choice keeps its own details; "הם" asks for two people
+  function heroStep() {
+    const o = W.o, H = o.hero, P = H.gender === 'p';
+    const person = (k, i) => { const x = H[k] || {}; return `
+        <div class="hero-person"><h4>${i === 1 ? 'גיבור/ת הסרט הראשון/ה' : 'גיבור/ת הסרט השני/ה'}</h4><div class="grid2">
+          <div><label class="f" for="${k}Name">שם מלא</label><input class="in ${W.err[k] ? 'err' : ''}" id="${k}Name" data-bind="hero.${k}.name" value="${esc(x.name || '')}" placeholder="${i === 1 ? 'לדוגמה: יוסף כהן' : 'לדוגמה: רחל כהן'}" autocomplete="off">${W.err[k] ? '<p class="err-msg">נשמח לדעת את השם</p>' : ''}</div>
+          <div><label class="f" for="${k}Nick">איך קוראים לו/לה במשפחה?</label><input class="in" id="${k}Nick" data-bind="hero.${k}.nickname" value="${esc(x.nickname || '')}" placeholder="${i === 1 ? 'סבא יוסי' : 'סבתא רחלי'}"></div>
+          <div><label class="f" for="${k}Year">שנת לידה <span class="muted">(בערך)</span></label><input class="in" id="${k}Year" inputmode="numeric" maxlength="4" data-bind="hero.${k}.birthYear" value="${esc(x.birthYear || '')}" placeholder="${i === 1 ? '1946' : '1948'}"></div>
+        </div></div>`; };
+    const ph = { m: ['לדוגמה: יוסף כהן', 'סבא יוסי, אבא, יוסי'], f: ['לדוגמה: דבורה כץ', 'סבתא דבי, אמא, דבי'] }[H.gender] || ['', ''];
+    return `
+      <h2>ספרו לנו על גיבור הסרט</h2><p class="sub">רק כמה פרטים בסיסיים. את הסיפור נבנה בשלב הבא.</p>
+      <div class="wz-sec stack">
+        <div><label class="f">הסרט הוא על</label><div class="seg seg-sm" role="group">${[['m', 'הוא'], ['f', 'היא'], ['p', 'הם']].map(([v, l]) => `<button type="button" data-gender="${v}" aria-pressed="${H.gender === v}">${l}</button>`).join('')}</div></div>
+        ${P ? person('p1', 1) + person('p2', 2) : `<div class="grid2">
+          <div><label class="f" for="hName">שם מלא</label><input class="in ${W.err.name ? 'err' : ''}" id="hName" data-bind="hero.name" value="${esc(H.name)}" placeholder="${ph[0]}" autocomplete="off">${W.err.name ? '<p class="err-msg">נשמח לדעת את שם גיבור הסרט</p>' : ''}</div>
+          <div><label class="f" for="hNick">איך קוראים ${g('{לו|לה}')} במשפחה?</label><input class="in" id="hNick" data-bind="hero.nickname" value="${esc(H.nickname)}" placeholder="${ph[1]}"></div>
+          <div><label class="f" for="hYear">שנת לידה <span class="muted">(בערך זה בסדר)</span></label><input class="in" id="hYear" inputmode="numeric" maxlength="4" data-bind="hero.birthYear" value="${esc(H.birthYear)}" placeholder="1946"></div>
+        </div>`}
+        <div><label class="f">${g('{איך הוא|איך היא|איך הם}')} בשלוש מילים? <span class="muted">(עד 4)</span></label><div class="chips">${C.traits.map((t) => `<button type="button" class="chip" data-trait="${esc(t)}" aria-pressed="${H.traits.includes(t)}">${esc(t)}</button>`).join('')}</div></div>
+        <div><label class="f" for="hAbout">משפט אחד ${g('{שמתאר אותו|שמתאר אותה|שמתאר אותם}')} <span class="muted">(לא חובה)</span></label><input class="in" id="hAbout" data-bind="hero.about" value="${esc(H.about)}" placeholder="${g('{הוא האיש שתמיד יש לו|היא האישה שתמיד יש לה|הם הזוג שתמיד יש אצלם}')} קפה ובדיחה מוכנה"></div>
+      </div>`;
+  }
+  // couple: the order-wide name/nickname/year are derived from the two people
+  function syncCouple() {
+    const H = W.o.hero, a = H.p1 || {}, b = H.p2 || {};
+    H.name = [a.name, b.name].map((x) => (x || '').trim()).filter(Boolean).join(' ו');
+    H.nickname = a.nickname && b.nickname ? a.nickname.trim() + ' ו' + b.nickname.trim() : '';
+    H.birthYear = a.birthYear || b.birthYear || '';
+  }
+  function setGender(k) {
+    const H = W.o.hero; if (H.gender === k) return;
+    H.drafts = H.drafts || {};
+    H.drafts[H.gender] = { name: H.name, nickname: H.nickname, birthYear: H.birthYear, about: H.about };
+    const d = H.drafts[k] || {};
+    H.gender = k; H.name = d.name || ''; H.nickname = d.nickname || ''; H.birthYear = d.birthYear || ''; H.about = d.about || '';
+    if (k === 'p') { H.p1 = H.p1 || { name: '', nickname: '', birthYear: '' }; H.p2 = H.p2 || { name: '', nickname: '', birthYear: '' }; syncCouple(); }
+    W.err = {};
+  }
   function body(id) {
     const o = W.o;
     if (id === 'event') return `
@@ -275,19 +314,7 @@ window.LM = window.LM || {};
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>עד ${p.days} ימי עבודה</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg">בחרו חבילה כדי להמשיך</p>' : ''}`;
     }
-    if (id === 'hero') return `
-      <h2>ספרו לנו על גיבור הסרט</h2><p class="sub">רק כמה פרטים בסיסיים. את הסיפור נבנה בשלב הבא.</p>
-      <div class="wz-sec stack">
-        <div><label class="f">הסרט הוא על</label><div class="seg" style="max-width:320px">${[['m', 'הוא'], ['f', 'היא']].map(([v, l]) => `<button type="button" data-gender="${v}" aria-pressed="${o.hero.gender === v}">${l}</button>`).join('')}</div><p class="f-help">כך נוכל לנסח את השאלות נכון. לזוג, בחרו את מי שנכתוב עליו קודם.</p></div>
-        <div class="grid2">
-          <div><label class="f" for="hName">שם מלא</label><input class="in ${W.err.name ? 'err' : ''}" id="hName" data-bind="hero.name" value="${esc(o.hero.name)}" placeholder="לדוגמה: יוסף כהן" autocomplete="off">${W.err.name ? '<p class="err-msg">נשמח לדעת את שם גיבור הסרט</p>' : ''}</div>
-          <div><label class="f" for="hNick">איך קוראים ${g('{לו|לה}')} במשפחה?</label><input class="in" id="hNick" data-bind="hero.nickname" value="${esc(o.hero.nickname)}" placeholder="סבא יוסי, אמא, דבי"></div>
-          <div><label class="f" for="hYear">שנת לידה <span class="muted">(בערך זה בסדר)</span></label><input class="in" id="hYear" inputmode="numeric" maxlength="4" data-bind="hero.birthYear" value="${esc(o.hero.birthYear)}" placeholder="1946"></div>
-          <div><label class="f" for="hRel">מה הקשר שלך ${g('{אליו|אליה}')}?</label><select class="in" id="hRel" data-bind="hero.relation"><option value="">בחירה</option>${C.relations.map((r) => `<option ${o.hero.relation === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
-        </div>
-        <div><label class="f">${g('{איך הוא|איך היא}')} בשלוש מילים? <span class="muted">(עד 4)</span></label><div class="chips">${C.traits.map((t) => `<button type="button" class="chip" data-trait="${esc(t)}" aria-pressed="${o.hero.traits.includes(t)}">${esc(t)}</button>`).join('')}</div></div>
-        <div><label class="f" for="hAbout">משפט אחד ${g('{שמתאר אותו|שמתאר אותה}')} <span class="muted">(לא חובה)</span></label><input class="in" id="hAbout" data-bind="hero.about" value="${esc(o.hero.about)}" placeholder="${g('{הוא האיש שתמיד יש לו|היא האישה שתמיד יש לה}')} קפה ובדיחה מוכנה"></div>
-      </div>`;
+    if (id === 'hero') return heroStep();
     if (id === 'story') return storyStep();
     if (id === 'photos') return photosStep();
     if (id === 'style') return `
@@ -401,7 +428,7 @@ window.LM = window.LM || {};
     const body = document.getElementById('wzBody'); const o = W.o;
     body.addEventListener('input', (e) => {
       const t = e.target;
-      if (t.dataset.bind) { setPath(t.dataset.bind, t.type === 'checkbox' ? t.checked : t.value); if (t.type === 'checkbox' && t.dataset.bind === 'event.unknownDate') { if (t.checked) o.event.date = ''; return redraw(); } if (W.created) save(); if (t.dataset.bind === 'story.free') { const fc = document.getElementById('freeCount'); if (fc) fc.textContent = t.value.length.toLocaleString('he-IL') + ' תווים'; } }
+      if (t.dataset.bind) { setPath(t.dataset.bind, t.type === 'checkbox' ? t.checked : t.value); if (/^hero\.p[12]\./.test(t.dataset.bind)) syncCouple(); if (t.type === 'checkbox' && t.dataset.bind === 'event.unknownDate') { if (t.checked) o.event.date = ''; return redraw(); } if (W.created) save(); if (t.dataset.bind === 'story.free') { const fc = document.getElementById('freeCount'); if (fc) fc.textContent = t.value.length.toLocaleString('he-IL') + ' תווים'; } }
       if (t.dataset.station) { o.story.stations[t.dataset.station] = t.value; save(); }
       if (t.dataset.humor != null) { o.style.humor = +t.value; save(); redraw(); }
     });
@@ -417,7 +444,7 @@ window.LM = window.LM || {};
       const d = b.dataset;
       if (d.ev) { o.event.type = d.ev; W.err = {}; save(); redraw(); if (d.ev === 'other') setTimeout(() => document.getElementById('evCustom')?.focus(), 30); }
       else if (d.pk) { o.pkg = d.pk; W.err = {}; save(); redraw(); }
-      else if (d.gender) { o.hero.gender = d.gender; save(); redraw(); }
+      else if (d.gender) { setGender(d.gender); save(); redraw(); }
       else if (d.trait) { const tr = o.hero.traits; if (tr.includes(d.trait)) o.hero.traits = tr.filter((x) => x !== d.trait); else if (tr.length < 4) o.hero.traits = [...tr, d.trait]; else return ui.toast('אפשר לבחור עד 4 תכונות', 'err'); save(); redraw(); }
       else if (d.mode) { o.story.mode = d.mode; save(); redraw(); }
       else if (d.open) { W.open = W.open === d.open ? null : d.open; redraw(); if (W.open) setTimeout(() => document.querySelector(`[data-station="${W.open}"]`)?.focus(), 30); }
@@ -451,7 +478,7 @@ window.LM = window.LM || {};
     const o = W.o; W.err = {};
     if (id === 'event') { if (!o.event.type) W.err.event = 1; if (o.event.type === 'other' && !o.event.custom.trim()) W.err.custom = 1; }
     if (id === 'pkg' && !o.pkg) W.err.pkg = 1;
-    if (id === 'hero' && !o.hero.name.trim()) W.err.name = 1;
+    if (id === 'hero') { if (o.hero.gender === 'p') { if (!(o.hero.p1 && (o.hero.p1.name || '').trim())) W.err.p1 = 1; if (!(o.hero.p2 && (o.hero.p2.name || '').trim())) W.err.p2 = 1; } else if (!o.hero.name.trim()) W.err.name = 1; }
     if (id === 'contact') { if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!o.contact.consent) W.err.consent = 1; }
     return !Object.keys(W.err).length;
   }

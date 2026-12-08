@@ -27,7 +27,7 @@ window.LM = window.LM || {};
   U.clone = (o) => JSON.parse(JSON.stringify(o ?? null));
   U.isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   U.merge = (a, b) => { const out = U.isObj(a) ? { ...a } : {}; for (const k of Object.keys(b || {})) out[k] = U.isObj(b[k]) && U.isObj(out[k]) ? U.merge(out[k], b[k]) : b[k]; return out; };
-  U.g = (hero, tpl) => String(tpl).replace(/\{([^|}]*)\|([^}]*)\}/g, (_, m, f) => (hero && hero.gender === 'f' ? f : m));
+  U.g = (hero, tpl) => String(tpl).replace(/\{([^|}]*)\|([^|}]*)(?:\|([^}]*))?\}/g, (_, m, f, pl) => (hero && hero.gender === 'f' ? f : hero && hero.gender === 'p' && pl != null ? pl : m));
   U.vals = (o) => Object.values(o || {}).filter((x) => x && !x.removed);
   U.sortBy = (arr, k, dir = 1) => arr.slice().sort((a, b) => ((a[k] || '') > (b[k] || '') ? dir : (a[k] || '') < (b[k] || '') ? -dir : 0));
   U.code = () => 'LM-' + String(new Date().getFullYear()).slice(2) + Math.random().toString(36).slice(2, 6).toUpperCase();
