@@ -120,7 +120,11 @@ window.LM = window.LM || {};
       try { data.downloads = await window.claude.use('downloads'); } catch (e) {}
       try { data.sample = await window.claude.use('sample'); } catch (e) {}
       if (!data.uid) { data.readyNote = 'noid'; }
-    } else {
+    }
+    // a visitor who may not write to the shared store (link only, or signed out) still gets the whole site:
+    // everything runs and is saved in their own browser
+    if (db && (!data.uid || !data.canWrite)) { db = null; data.readyNote = 'browser'; data.assets = null; }
+    if (!db) {
       data.mode = 'local'; data.db = LocalDB();
       let id = null; try { id = localStorage.getItem('lm-demo-uid'); if (!id) { id = 'c-' + U.id(); localStorage.setItem('lm-demo-uid', id); } } catch (e) { id = 'c-session'; }
       data.uid = id; data.isStudio = true; data.canWrite = true;
