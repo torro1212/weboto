@@ -251,6 +251,57 @@ window.LM = window.LM || {};
     },
   };
 
+  /* ---------------- login with a one-time code (SMS / email) ----------------
+   * provider 'server': POST {endpoint}/otp/send {channel:'sms'|'email', to} → {ok}
+   *                    POST {endpoint}/otp/verify {to, code}            → {ok, token}
+   * The server holds the ActiveTrail key, sends the SMS / email, and checks the code. Nothing secret lives here.
+   * provider 'mock' (until a server is connected): the code is made here and shown on screen; nothing is sent. */
+  U.normPhone = (p) => String(p || '').replace(/[^\d]/g, '').replace(/^972/, '0');
+  U.isMobile = (p) => /^05\d{8}$/.test(U.normPhone(p));
+  U.isMail = (m) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(m || '').trim());
+  const authKey = 'lm-session';
+  LM.auth = {
+    provider: 'mock', endpoint: '',
+    _codes: {}, last: null,
+    async send({ channel, to }) {
+      if (this.provider === 'server') {
+        const r = await fetch(this.endpoint + '/otp/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel, to }) });
+        if (!r.ok) throw new Error('send'); return { ok: true };
+      }
+      await new Promise((r) => setTimeout(r, 400));
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      this._codes[to] = { code, exp: Date.now() + 10 * 60000, tries: 0 }; this.last = { to, channel, code };
+      return { ok: true, mockCode: code };
+    },
+    async verify({ to, code }) {
+      code = String(code || '').replace(/\D/g, '');
+      if (this.provider === 'server') {
+        const r = await fetch(this.endpoint + '/otp/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to, code }) });
+        const j = r.ok ? await r.json() : {}; return { ok: !!j.ok, token: j.token || null };
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      const c = this._codes[to];
+      if (!c || Date.now() > c.exp) return { ok: false, reason: 'expired' };
+      if (++c.tries > 5) return { ok: false, reason: 'tries' };
+      if (c.code !== code) return { ok: false, reason: 'wrong' };
+      delete this._codes[to]; return { ok: true, token: null };
+    },
+    session() { try { const s = JSON.parse(localStorage.getItem(authKey) || 'null'); return s && s.to && Date.now() - new Date(s.at).getTime() < 30 * 86400000 ? s : null; } catch (e) { return this._mem || null; } },
+    setSession(s) { this._mem = s; try { localStorage.setItem(authKey, JSON.stringify(s)); } catch (e) {} },
+    logout() { this._mem = null; try { localStorage.removeItem(authKey); } catch (e) {} },
+  };
+  // a code box used by the wizard and the login page: returns HTML; wire with LM.auth.bindBox
+  LM.auth.box = (st) => {
+    const esc = U.esc; const mail = st.channel === 'email';
+    return `<div class="otp">
+      <p class="sub" style="margin:0 0 12px">שלחנו קוד בן 6 ספרות ${mail ? 'למייל' : 'ב־SMS ל־'} <b class="ltr" dir="ltr">${esc(st.to)}</b></p>
+      <input class="in otp-in ltr ${st.err ? 'err' : ''}" id="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" value="${esc(st.code || '')}" aria-label="קוד אימות">
+      ${st.err ? `<p class="err-msg">${esc(st.err)}</p>` : ''}
+      ${st.mock ? `<p class="small muted otp-mock">שליחת SMS ומייל עוד לא חוברה. הקוד: <b class="ltr">${esc(st.mock)}</b></p>` : ''}
+      <div class="otp-links"><button type="button" class="link" data-otp="resend">שליחה שוב</button>${st.alt ? `<button type="button" class="link" data-otp="alt">${mail ? 'קבלה ב־SMS' : 'קבלה במייל'}</button>` : ''}<button type="button" class="link" data-otp="change">שינוי פרטים</button></div>
+    </div>`;
+  };
+
   /* ---------------- notifications (mock outbox; nothing leaves the browser) ---------------- */
   LM.notify = {
     compose(kind, order, cfg) {

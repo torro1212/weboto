@@ -570,3 +570,10 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
 .pay-card .sum-sec{padding:12px 0}
 .pay-total{font:600 24px var(--display)}
 .pay-note{display:flex;gap:8px;align-items:center;margin:10px 0 0}
+
+/* one-time code login */
+.otp-in{font:600 28px/1 var(--body);letter-spacing:.45em;text-align:center;max-width:260px;padding:12px 10px}
+.otp-links{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+.otp-mock{margin-top:10px;background:var(--cream,#f6f1e7);padding:8px 10px;border-radius:8px}
+.login-wrap{padding-block:48px 80px;max-width:460px}
+.login-card h1{font-size:clamp(26px,5vw,34px);margin-bottom:6px}

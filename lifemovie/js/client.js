@@ -181,6 +181,7 @@ window.LM = window.LM || {};
     else if (oid) {
       if (!ex) { if (!S.mineLoaded) { app().innerHTML = `<div class="loading"><div class="spin dark"></div><p>טוענים את ההזמנה…</p></div>`; return; } location.hash = '#my'; return; }
       if (ex.status !== 'draft' && !edit) { location.hash = '#track-' + oid; return; }
+      if (edit && !ownedBy(ex)) { location.hash = '#track-' + oid; return; }
       if (edit && (ex.status === 'draft' || !ex.payment || ex.payment.status !== 'paid')) { location.hash = ex.status === 'draft' ? '#draft-' + oid : '#track-' + oid; return; } // building the film opens only after payment
       W.o = U.merge(blank(), U.clone(ex)); W.created = true; W.step = edit ? (POST.includes(step) ? step : S_EVENT) : PRE.includes(step) ? step : Math.min(ex.step || 0, 2);
     } else if (!W.o || W.created || W.o.status !== 'draft' || W.edit) {
@@ -249,7 +250,8 @@ window.LM = window.LM || {};
     window.scrollTo({ top: 0 });
     ui.centerTab(document.querySelector('.wz-steps .on'));
   }
-  const nextLabel = (id) => ({ story: 'המשך לתמונות', photos: 'המשך לסגנון', contact: 'לתשלום' }[id] || 'המשך');
+  const nextLabel = (id) => (id === 'contact' ? (verified(W.o) ? 'לתשלום' : W.otp ? 'אימות והמשך' : 'שליחת קוד אימות') : { story: 'המשך לתמונות', photos: 'המשך לסגנון' }[id] || 'המשך');
+  const verified = (o) => { const v = o.contact && o.contact.verified; return !!(v && (v.to === U.normPhone(o.contact.phone) || (v.to === String(o.contact.email || '').trim().toLowerCase() && o.contact.email))); };
   function stepDone(i) {
     const o = W.o; const id = STEPS[i].id;
     if (id === 'event') return !!o.event.type; if (id === 'pkg') return !!o.pkg; if (id === 'hero') return !!o.hero.name;
@@ -339,6 +341,7 @@ window.LM = window.LM || {};
       <div class="st-sec"><h3>חשוב שיופיע <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sNotes" data-bind="style.notes" value="${esc(o.style.notes)}" placeholder="רגע, אדם או מקום"></div>
       <div class="st-sec"><h3>חשוב שלא יופיע <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sAvoid" data-bind="style.avoid" value="${esc(o.style.avoid)}" placeholder="נושאים רגישים"></div>
       <div class="st-sec"><h3>משפט לסיום <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sEnd" data-bind="style.ending" value="${esc(o.style.ending)}" placeholder="${g('{אבא, תודה שאתה תמיד שם בשבילנו|אמא, תודה שאת תמיד שם בשבילנו|תודה שאתם תמיד שם בשבילנו}')}"></div>`;
+    if (id === 'contact' && W.otp) return `<h2>הזינו את הקוד</h2>${LM.auth.box({ ...W.otp, alt: W.otp.channel === 'email' ? U.isMobile(o.contact.phone) : U.isMail(o.contact.email) })}`;
     if (id === 'contact') return `
       <h2>לאן לשלוח עדכונים?</h2><p class="sub">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
       <div class="wz-sec grid2 contact-grid">
@@ -460,6 +463,8 @@ window.LM = window.LM || {};
     top.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(+b.dataset.go)));
     top.querySelector('[data-prev]')?.addEventListener('click', () => { const steps = W.edit ? POST : PRE; go(steps[steps.indexOf(W.step) - 1]); });
     top.querySelector('[data-next]')?.addEventListener('click', next);
+    body.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.otp; if (k === 'change') { W.otp = null; return redraw(); } sendCode(k === 'alt' ? (W.otp.channel === 'email' ? 'sms' : 'email') : W.otp.channel); }));
+    body.querySelector('#otpCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; if (W.otp) W.otp.code = v; if (v.length === 6) checkCode(); });
     top.querySelector('[data-paybar]')?.addEventListener('click', (e) => pay(e.currentTarget));
   }
   const redraw = () => { const y = window.scrollY; renderWizard(); window.scrollTo({ top: y }); };
@@ -471,10 +476,28 @@ window.LM = window.LM || {};
     if (id === 'contact') { if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!o.contact.consent) W.err.consent = 1; }
     return !Object.keys(W.err).length;
   }
+  async function sendCode(channel) {
+    const o = W.o; const to = channel === 'email' ? String(o.contact.email).trim().toLowerCase() : U.normPhone(o.contact.phone);
+    const btn = document.querySelector('[data-next]'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> שולחים קוד…'; }
+    try { const r = await LM.auth.send({ channel, to }); W.otp = { channel, to, mock: r.mockCode || '', code: '', err: '' }; }
+    catch (e) { console.error(e); ui.toast('שליחת הקוד נכשלה, נסו שוב', 'err'); }
+    redraw(); setTimeout(() => document.getElementById('otpCode')?.focus(), 50);
+  }
+  async function checkCode() {
+    const o = W.o; const code = (document.getElementById('otpCode') || {}).value || '';
+    if (!/^\d{6}$/.test(code.trim())) { W.otp.err = 'הקוד הוא 6 ספרות'; return redraw(); }
+    const r = await LM.auth.verify({ to: W.otp.to, code });
+    if (!r.ok) { W.otp.err = r.reason === 'expired' ? 'הקוד פג תוקף. שלחו קוד חדש' : r.reason === 'tries' ? 'יותר מדי ניסיונות. שלחו קוד חדש' : 'הקוד לא נכון'; W.otp.code = code; return redraw(); }
+    o.contact.verified = { to: W.otp.to, via: W.otp.channel, at: U.now() };
+    LM.auth.setSession({ to: W.otp.to, via: W.otp.channel, at: U.now(), token: r.token || null });
+    W.otp = null; await save(['contact'], true); go(PRE[PRE.indexOf(W.step) + 1]);
+  }
   async function next() {
     const id = STEPS[W.step].id;
+    if (id === 'contact' && !W.edit && W.otp) return checkCode();
     if (!validate(id)) { redraw(); setTimeout(() => (document.querySelector('.err, .err-msg') || {}).scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 30); return; }
     if (W.edit) { const i = POST.indexOf(W.step); if (i === POST.length - 1) return finish(); return go(POST[i + 1]); }
+    if (id === 'contact' && !verified(W.o)) return sendCode('sms');
     const i = PRE.indexOf(W.step); if (i < PRE.length - 1) go(PRE[i + 1]);
   }
   async function go(i) {
@@ -482,7 +505,7 @@ window.LM = window.LM || {};
     if (!W.edit && !PRE.includes(i)) return;
     if (W.edit && !POST.includes(i)) return;
     if (!W.created && !W.edit) { if (i > 0 && !validate('pkg')) return redraw(); }
-    W.step = i; W.o.step = Math.max(W.o.step || 0, i); W.sel.clear(); W.filter = 'all';
+    W.step = i; W.o.step = Math.max(W.o.step || 0, i); W.sel.clear(); W.filter = 'all'; W.otp = null;
     await save(null, true);
     renderWizard();
   }
@@ -554,7 +577,7 @@ window.LM = window.LM || {};
   async function pay(btn) {
     const o = W.o;
     if (!LM.pkg(o.pkg, S.cfg)) { W.step = 0; validate('pkg'); renderWizard(); return; }
-    if (!validate('contact')) { W.step = 1; renderWizard(); return; }
+    if (!validate('contact') || !verified(o)) { W.step = 1; renderWizard(); return; }
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span> מעבירים לתשלום…';
     try {
       await save(null, true);
@@ -572,17 +595,63 @@ window.LM = window.LM || {};
 
   /* ---------- my orders ---------- */
   LM.client.mine = () => {
-    const list = U.sortBy(S.mine, 'updatedAt', -1);
+    const list = U.sortBy(S.mine.filter((o) => o.status === 'draft' || ownedBy(o)), 'updatedAt', -1);
     app().innerHTML = header() + `<main class="wrap" style="padding-block:34px 80px;max-width:820px">
       <div class="row between" style="margin-bottom:18px"><h1 style="font-size:clamp(30px,5vw,40px)">ההזמנות שלי</h1><a class="btn sm gold" href="#start">${ic('plus', 's')} סרט חדש</a></div>
       ${!S.mineLoaded ? '<div class="loading" style="min-height:30vh"><div class="spin dark"></div></div>' : !list.length ? `<div class="card empty"><div class="ic">${ic('film', 'l')}</div><h3>עוד אין כאן סרטים</h3><p style="margin:6px 0 16px">כשתתחילו הזמנה היא תישמר כאן, ותוכלו להמשיך מכל מכשיר.</p><a class="btn gold" href="#start">מתחילים את הסרט</a></div>` :
       `<div class="mine">${list.map((o) => { const ph = U.vals(o.photos)[0]; const draft = o.status === 'draft'; return `<a class="card" href="${draft ? '#draft-' + esc(o.id) : '#track-' + esc(o.id)}">
         ${ph ? ui.img(ph.url, '', 'thumb') : `<span class="thumb" style="display:grid;place-items:center;color:var(--goldT)">${ic('film', 'l')}</span>`}
         <span class="grow"><b style="display:block;font-size:17px">${esc(o.hero && o.hero.name || 'סרט חדש')}</b><span class="small muted">${esc((C.events.find((e) => e.id === (o.event && o.event.type)) || {}).label || 'אירוע')}${o.event && o.event.date ? ' · ' + U.fmtShort(o.event.date) : ''} · ${U.ltr(o.code)}</span></span>
-        <span style="text-align:left">${draft ? `<span class="badge mute">טיוטה · שלב ${(o.step || 0) + 1}/8</span><br><span class="small" style="color:var(--goldT);font-weight:600">המשך מילוי ←</span>` : `<span class="badge ${C.status[o.status].tone}">${esc(C.status[o.status].client)}</span>`}${U.vals(o.requests).some((r) => r.status === 'open') ? '<br><span class="badge warn" style="margin-top:4px">יש בקשה מהסטודיו</span>' : ''}</span></a>`; }).join('')}</div>`}
+        <span style="text-align:left">${draft ? `<span class="badge mute">טיוטה · שלב ${Math.min(o.step || 0, 2) + 1}/3</span><br><span class="small" style="color:var(--goldT);font-weight:600">המשך מילוי ←</span>` : `<span class="badge ${C.status[o.status].tone}">${esc(C.status[o.status].client)}</span>`}${U.vals(o.requests).some((r) => r.status === 'open') ? '<br><span class="badge warn" style="margin-top:4px">יש בקשה מהסטודיו</span>' : ''}</span></a>`; }).join('')}</div>`}
       ${LM.data.mode === 'cloud' ? `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בחשבון שלך ומסונכרנות בין מכשירים.</p>` : `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בדפדפן הזה.</p>`}
+      ${LM.auth.session() ? `<p class="small muted" style="margin-top:8px">מחוברים כ־<span class="ltr" dir="ltr">${esc(LM.auth.session().to)}</span> · <button type="button" class="link" data-logout>התנתקות</button></p>` : ''}
     </main>` + footer();
     bindScrollLinks();
+    app().querySelector('[data-logout]')?.addEventListener('click', () => { LM.auth.logout(); location.hash = '#home'; });
+  };
+  // an order belongs to whoever proved the phone or email it was ordered with
+  const ownedBy = (o) => { const s = LM.auth.session(); if (!s || !o.contact) return false; return s.to === U.normPhone(o.contact.phone) || s.to === String(o.contact.email || '').trim().toLowerCase(); };
+  LM.client.ownedBy = ownedBy;
+
+  /* ---------- login: a one-time code by SMS or email ---------- */
+  const L = { to: '', otp: null, err: '' };
+  LM.client.login = (target) => {
+    const paint = () => {
+      app().innerHTML = header() + `<main class="wrap login-wrap"><section class="card login-card">
+        <h1>כניסה לאזור האישי</h1>
+        ${L.otp ? LM.auth.box({ ...L.otp, alt: false }) + `<button class="btn block" data-lgo style="margin-top:14px">כניסה</button>` : `
+          <p class="sub">נשלח אליכם קוד חד־פעמי. בלי סיסמה.</p>
+          <label class="f" for="lgTo">טלפון נייד או מייל</label>
+          <input class="in ltr ${L.err ? 'err' : ''}" id="lgTo" value="${esc(L.to)}" placeholder="050-0000000" autocomplete="username" inputmode="email">
+          ${L.err ? `<p class="err-msg">${esc(L.err)}</p>` : ''}
+          <button class="btn block" data-lsend style="margin-top:14px">שליחת קוד</button>`}
+      </section></main>` + footer();
+      const box = app();
+      box.querySelector('[data-lsend]')?.addEventListener('click', send);
+      box.querySelector('#lgTo')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+      box.querySelector('#lgTo')?.addEventListener('input', (e) => { L.to = e.target.value; });
+      box.querySelector('[data-lgo]')?.addEventListener('click', check);
+      box.querySelector('#otpCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; L.otp.code = v; if (v.length === 6) check(); });
+      box.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.otp === 'change') { L.otp = null; return paint(); } send(); }));
+      (box.querySelector('#otpCode') || box.querySelector('#lgTo'))?.focus();
+    };
+    const send = async () => {
+      const raw = L.otp ? L.otp.to : ((app().querySelector('#lgTo') || {}).value || '').trim(); L.to = raw;
+      const mail = raw.includes('@');
+      if (mail ? !U.isMail(raw) : !U.isMobile(raw)) { L.err = 'מספר נייד (050-1234567) או כתובת מייל'; return paint(); }
+      const to = mail ? raw.toLowerCase() : U.normPhone(raw); L.err = '';
+      try { const r = await LM.auth.send({ channel: mail ? 'email' : 'sms', to }); L.otp = { channel: mail ? 'email' : 'sms', to, mock: r.mockCode || '', code: '', err: '' }; }
+      catch (e) { ui.toast('שליחת הקוד נכשלה, נסו שוב', 'err'); }
+      paint();
+    };
+    const check = async () => {
+      const code = (app().querySelector('#otpCode') || {}).value || '';
+      const r = await LM.auth.verify({ to: L.otp.to, code });
+      if (!r.ok) { L.otp.err = r.reason === 'expired' ? 'הקוד פג תוקף. שלחו קוד חדש' : r.reason === 'tries' ? 'יותר מדי ניסיונות. שלחו קוד חדש' : 'הקוד לא נכון'; L.otp.code = code; return paint(); }
+      LM.auth.setSession({ to: L.otp.to, via: L.otp.channel, at: U.now(), token: r.token || null }); L.otp = null; L.to = '';
+      location.hash = '#' + (target || 'my'); if (location.hash === '#' + (target || 'my')) LM.client.route();
+    };
+    paint();
   };
 
   /* ---------- tracking ---------- */
@@ -590,6 +659,7 @@ window.LM = window.LM || {};
     const o = S.mine.find((x) => x.id === oid);
     if (!o) { app().innerHTML = header() + `<div class="loading">${S.mineLoaded ? `<div class="empty"><h3>ההזמנה לא נמצאה</h3><p>ייתכן שהיא שייכת לחשבון אחר.</p><a class="btn" href="#my" style="margin-top:14px">ההזמנות שלי</a></div>` : '<div class="spin dark"></div>'}</div>`; return; }
     if (o.status === 'draft') { location.hash = '#draft-' + o.id; return; }
+    if (!ownedBy(o)) { app().innerHTML = header() + `<div class="loading"><div class="empty"><h3>ההזמנה לא שייכת לחשבון הזה</h3><p>התחברו עם הטלפון או המייל שאיתם הוזמן הסרט.</p><button class="btn" data-relog style="margin-top:14px">כניסה עם פרטים אחרים</button></div></div>`; app().querySelector('[data-relog]').onclick = () => { LM.auth.logout(); LM.client.login('track-' + oid); }; return; }
     const si = C.stepIndex(o.status); const c = LM.completeness(o); const ev = C.events.find((e) => e.id === (o.event && o.event.type));
     const reqs = U.sortBy(U.vals(o.requests), 'at', -1); const open = reqs.filter((r) => r.status === 'open');
     const versions = U.sortBy(U.vals(o.delivery && o.delivery.versions), 'n', -1); const cur = o.delivery && o.delivery.versions && o.delivery.versions[o.delivery.current];

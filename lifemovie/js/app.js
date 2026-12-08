@@ -19,11 +19,14 @@
     }
     if (h === 'start') { if (!canOrder()) return; return LM.client.wizard(null); }
     if (h.startsWith('draft-')) { if (!canOrder()) return; return LM.client.wizard(h.slice(6)); }
+    // the personal area needs a login with a one-time code (SMS / email)
+    if ((h === 'my' || h.startsWith('track-') || h.startsWith('edit-')) && !LM.auth.session()) return LM.client.login(h);
     if (h.startsWith('edit-')) { const m = h.match(/^edit-(.+)-(\d)$/); if (m) return LM.client.wizard(m[1], +m[2], true); }
     if (h === 'my') return LM.client.mine();
     if (h.startsWith('track-')) return LM.client.track(h.slice(6));
     return LM.client.home();
   }
+  LM.client.route = route;
   function canOrder() {
     if (LM.data.mode === 'cloud' && !LM.data.uid) { // anyone signed in with the link may order; the data rules keep each order private to its customer
       app().innerHTML = `<div class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h3>כדי להזמין צריך להתחבר</h3><p class="muted" style="margin:8px 0 16px">התחברו לחשבון Claude ופתחו שוב את הקישור.</p><a class="btn" href="#home">חזרה לדף הבית</a></div></div>`;

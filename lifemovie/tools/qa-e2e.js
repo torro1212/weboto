@@ -53,6 +53,12 @@ const f = (n) => path.join(FIX, n);
   ok('validation: phone + consent', (await txt(A)).includes('מספר נייד ישראלי') && (await txt(A)).includes('נדרש אישור'));
   await A.fill('#cPhone', '052-1234567'); await A.fill('#cMail', 'maya@example.com'); await A.click('[data-chan="both"]'); await A.check('[data-bind="contact.consent"]');
   await next();
+  await A.waitForSelector('#otpCode', { timeout: 4000 }).catch(() => {});
+  ok('login: code step after details', !!(await A.$('#otpCode')) && (await txt(A)).includes('0521234567'));
+  await A.fill('#otpCode', '000000'); await A.waitForTimeout(600);
+  ok('login: wrong code rejected', (await txt(A)).includes('הקוד לא נכון'));
+  await A.fill('#otpCode', await A.evaluate(() => LM.auth.last.code)); await A.waitForTimeout(900);
+  ok('login: right code goes on to payment', (await txt(A)).includes('סך הכול לתשלום'));
   ok('payment step shows total', (await txt(A)).includes('1,390'));
   await A.reload(); await A.waitForTimeout(800);
   ok('reload resumes draft at payment', (await txt(A)).includes('סך הכול לתשלום') && (await txt(A)).includes('מאיה שמעוני'));
@@ -218,6 +224,21 @@ const f = (n) => path.join(FIX, n);
   // privacy: client cannot open another customer's order
   await A.goto(BASE + '#track-ord-r4ch'); await A.waitForTimeout(400);
   ok('client cannot open other customer order', (await txt(A)).includes('ההזמנה לא נמצאה'));
+  // login with a one-time code
+  await A.evaluate(() => LM.auth.logout()); await A.goto(BASE + '#my'); await A.waitForTimeout(700);
+  ok('my orders needs login', (await txt(A)).includes('כניסה לאזור האישי') && !(await txt(A)).includes('רות שמעוני'));
+  await A.fill('#lgTo', '12'); await A.click('[data-lsend]'); await A.waitForTimeout(300);
+  ok('login: invalid phone/email rejected', (await txt(A)).includes('מספר נייד'));
+  await A.fill('#lgTo', '053-9999999'); await A.click('[data-lsend]'); await A.waitForSelector('#otpCode', { timeout: 4000 });
+  await A.fill('#otpCode', await A.evaluate(() => LM.auth.last.code)); await A.waitForTimeout(900);
+  ok('other phone: order not listed', (await A.evaluate(() => location.hash)) === '#my' && !(await txt(A)).includes('רות שמעוני'));
+  await A.goto(BASE + '#track-' + oid); await A.waitForTimeout(600);
+  ok('other phone: tracking refused', (await txt(A)).includes('לא שייכת לחשבון הזה'));
+  await A.click('[data-relog]'); await A.waitForTimeout(300);
+  await A.fill('#lgTo', 'maya@example.com'); await A.click('[data-lsend]'); await A.waitForSelector('#otpCode', { timeout: 4000 });
+  ok('login by email', (await txt(A)).includes('למייל'));
+  await A.fill('#otpCode', await A.evaluate(() => LM.auth.last.code)); await A.waitForTimeout(900);
+  ok('email login opens the order', (await A.evaluate(() => location.hash)) === '#track-' + oid && (await txt(A)).includes('עדכונים מהסטודיו'), (await A.evaluate(() => location.hash)) + ' ' + (await txt(A)).slice(0, 80));
   // horizontal overflow on all main views, 360px
   await A.setViewportSize({ width: 360, height: 780 }); await B.setViewportSize({ width: 360, height: 780 });
   const views = ['#home', '#my', '#track-' + oid, '#start'];
