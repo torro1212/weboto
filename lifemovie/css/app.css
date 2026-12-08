@@ -428,3 +428,31 @@ section.band.cta-band{background:var(--navy)}section.band.cta-band h2{font-weigh
 .home-hero h1.title-img img{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0,#000 8%,#000 86%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0,#000 8%,#000 86%,transparent 100%);mask-composite:intersect}
 .mood{padding:14px 16px!important;text-align:start;min-height:76px;display:flex;align-items:center}.mood div{padding:0}.mood b{font-size:16.5px;margin-bottom:2px}.mood span{font-size:13.5px;line-height:1.4}
 @media(min-width:700px){.mood-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* wizard on phones: no sideways scrolling, event step fits one screen */
+html,body{overflow-x:hidden;overscroll-behavior-x:none}
+.wz-stepno{display:none}
+@media(max-width:639px){
+  .wz-steps{display:none}
+  .wz-top .wrap{min-height:50px;gap:10px}.wz-top img{height:26px}
+  .wz-stepno{display:block;font-size:13.5px;font-weight:600;color:var(--ink)}
+  .wz-save{font-size:12px}
+  .wz-body{padding-top:16px}
+  .wz-body h2{font-size:24px}.wz-body .sub{font-size:14.5px;margin-top:4px}
+  .wz-sec{margin-top:16px}
+  .ev-grid{gap:8px}
+  .ev-grid .card-pick{min-height:0;padding:10px 12px}
+  .ev-grid .card-pick b{font-size:15.5px}
+  .ev-grid .card-pick span{display:block;font-size:12.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ev-grid~.grid2{grid-template-columns:1fr 1fr;gap:10px}
+  .ev-grid~.grid2 .f{font-size:13.5px;margin-bottom:4px}
+  .ev-grid~.grid2 .check{font-size:13px;margin-top:6px!important}
+  .wz-bar{padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+}
+@media(max-width:639px){
+  .wz-top>.wrap:last-child{display:none}
+  .ev-grid .card-pick{padding:9px 12px}
+  .ev-grid~.grid2 .in{min-height:44px;padding:8px 10px}
+  .wz-body{padding-top:14px}
+}
+.wz{min-height:100dvh}
+@media(max-width:639px){.wz-body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}}

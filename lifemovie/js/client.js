@@ -229,6 +229,7 @@ window.LM = window.LM || {};
     <div class="wz">
       <div class="wz-top"><div class="wrap">
         <a href="${W.edit ? '#track-' + o.id : '#home'}" aria-label="יציאה">${W.edit ? `<span class="row small" style="text-decoration:none">${ic('right', 's')} חזרה למעקב</span>` : '<img src="media/brand/logo.png" alt="LifeMovie">'}</a>
+        <span class="wz-stepno">שלב ${pos + 1} מתוך ${steps.length} · ${STEPS[W.step].label}</span>
         <span id="wzSave" class="wz-save"></span>
       </div>
       <div class="prog"><i style="width:${pct}%"></i></div>

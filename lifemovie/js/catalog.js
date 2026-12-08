@@ -4,7 +4,7 @@ window.LM = window.LM || {};
   const C = {};
 
   C.events = [
-    { id: 'birthday', label: 'יום הולדת', hint: 'ימי הולדת עגולים: 60, 70, 80, 90' },
+    { id: 'birthday', label: 'יום הולדת', hint: 'גיל עגול: 60, 70, 80, 90' },
     { id: 'anniversary', label: 'יום נישואין', hint: 'סיפור של זוג לאורך השנים' },
     { id: 'retirement', label: 'פרישה', hint: 'מחווה לדרך מקצועית' },
     { id: 'family', label: 'אירוע משפחתי', hint: 'כנס משפחה, איחוד, חג' },
