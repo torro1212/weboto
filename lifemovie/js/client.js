@@ -45,7 +45,7 @@ window.LM = window.LM || {};
     ui.$$('.film video').forEach((o) => o.pause());
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  const DAPHNA = { len: '4:30' };
+  const DAPHNA = { len: '5:18' };
   const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
