@@ -318,18 +318,14 @@ window.LM = window.LM || {};
     if (id === 'story') return storyStep();
     if (id === 'photos') return photosStep();
     if (id === 'style') return `
-      <h2>איך הסרט ירגיש?</h2><p class="sub">בחירות מהירות. אם לא בטוחים, ברירת המחדל שלנו עובדת מצוין.</p>
-      <div class="wz-sec"><h3 style="margin-bottom:10px">אווירה</h3><div class="mood-grid">${C.moods.map((m) => `<button type="button" class="card-pick mood" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}"><div><b>${m.label}</b><span>${m.desc}</span></div></button>`).join('')}</div>${W.err.mood ? '<p class="err-msg">בחרו אווירה</p>' : ''}</div>
-      <div class="wz-sec"><h3 style="margin-bottom:10px">קריינות</h3><div class="chips">${C.narration.map((n) => `<button type="button" class="chip" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${o.style.narration === 'family' ? '<p class="f-help">נשלח לכם קובץ טקסט והנחיות להקלטה בטלפון, אחרי שהתסריט יאושר.</p>' : ''}</div>
-      <div class="wz-sec"><h3 style="margin-bottom:10px">מוזיקה</h3><div class="chips">${C.music.map((n) => `<button type="button" class="chip" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${n.label}</button>`).join('')}</div>
-        ${o.style.music === 'special' ? `<input class="in" style="margin-top:10px" data-bind="style.song" value="${esc(o.style.song)}" placeholder="שם השיר והאמן">` : ''}</div>
-      <div class="wz-sec"><h3 style="margin-bottom:4px">כמה הומור?</h3><input type="range" min="0" max="3" step="1" value="${o.style.humor}" data-humor aria-label="רמת הומור"><div class="humor-lbls">${C.humor.map((h, i) => `<span ${i === +o.style.humor ? 'style="color:var(--ink);font-weight:700"' : ''}>${h}</span>`).join('')}</div></div>
-      <div class="wz-sec"><h3 style="margin-bottom:10px">מה לשלב בסרט</h3><div class="chips">${C.elements.map((n) => `<button type="button" class="chip" data-el="${n.id}" aria-pressed="${o.style.elements.includes(n.id)}">${n.label}</button>`).join('')}</div></div>
-      <div class="wz-sec grid2">
-        <div><label class="f" for="sNotes">חשוב שיופיע</label><textarea class="in" id="sNotes" data-bind="style.notes" placeholder="משפט, רגע, אדם, מקום">${esc(o.style.notes)}</textarea></div>
-        <div><label class="f" for="sAvoid">חשוב שלא יופיע</label><textarea class="in" id="sAvoid" data-bind="style.avoid" placeholder="נושאים רגישים, אנשים, תקופות">${esc(o.style.avoid)}</textarea></div>
-      </div>
-      <div class="wz-sec"><label class="f" for="sEnd">משפט לסיום הסרט <span class="muted">(לא חובה)</span></label><input class="in" id="sEnd" data-bind="style.ending" value="${esc(o.style.ending)}" placeholder="${g('{אבא, תודה שאתה תמיד שם בשבילנו|אמא, תודה שאת תמיד שם בשבילנו}')}"></div>`;
+      <h2>איך הסרט ירגיש?</h2>
+      <div class="st-sec"><h3>אווירה</h3><div class="pick-grid">${C.moods.map((m) => `<button type="button" class="pick" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}">${m.label}</button>`).join('')}</div>${W.err.mood ? '<p class="err-msg">בחרו אווירה</p>' : ''}</div>
+      <div class="st-sec"><h3>מוזיקה</h3><div class="pick-grid">${C.music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${n.label}</button>`).join('')}</div>
+        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" value="${esc(o.style.song)}" placeholder="שם השיר והאמן">` : ''}</div>
+      <div class="st-sec"><h3>הומור</h3><div class="pick-grid four">${C.humor.map((h, i) => `<button type="button" class="pick" data-hum="${i}" aria-pressed="${i === +o.style.humor}">${h}</button>`).join('')}</div></div>
+      <div class="st-sec"><h3>חשוב שיופיע <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sNotes" data-bind="style.notes" value="${esc(o.style.notes)}" placeholder="רגע, אדם או מקום"></div>
+      <div class="st-sec"><h3>חשוב שלא יופיע <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sAvoid" data-bind="style.avoid" value="${esc(o.style.avoid)}" placeholder="נושאים רגישים"></div>
+      <div class="st-sec"><h3>משפט לסיום <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sEnd" data-bind="style.ending" value="${esc(o.style.ending)}" placeholder="${g('{אבא, תודה שאתה תמיד שם בשבילנו|אמא, תודה שאת תמיד שם בשבילנו|תודה שאתם תמיד שם בשבילנו}')}"></div>`;
     if (id === 'contact') return `
       <h2>לאן לשלוח עדכונים?</h2><p class="sub">נעדכן רק כשיש משהו חשוב: אישור, בקשת השלמה, והסרט עצמו.</p>
       <div class="wz-sec grid2">
@@ -373,22 +369,17 @@ window.LM = window.LM || {};
 
   function photosStep() {
     const o = W.o; const all = U.vals(o.photos).sort((a, b) => (a.addedAt > b.addedAt ? 1 : -1));
-    const list = W.filter === 'all' ? all : W.filter === 'none' ? all.filter((p) => !p.cat) : all.filter((p) => p.cat === W.filter);
-    const counts = {}; all.forEach((p) => (counts[p.cat || 'none'] = (counts[p.cat || 'none'] || 0) + 1));
     const c = LM.completeness(o); const pk = LM.pkg(o.pkg || 'classic', S.cfg);
-    const sel = W.sel.size;
-    return `<h2>התמונות</h2><p class="sub">בחרו כמה תמונות בבת אחת, ואחר כך סמנו קבוצה ושייכו אותה לתקופה. מומלץ ${c.minPhotos}–${pk.photos} תמונות.</p>
-    <div class="wz-sec"><label class="drop" for="phIn" id="drop"><span class="ic">${ic('upload', 'l')}</span><b>בחירת תמונות מהגלריה</b><span class="muted small">אפשר לבחור הרבה בבת אחת · JPG, PNG, HEIC</span></label>
+    const known = new Set(C.photoCats.map((x) => x.id));
+    const of = (id) => all.filter((p) => (id === 'other' ? !p.cat || p.cat === 'other' || !known.has(p.cat) : p.cat === id));
+    return `<h2>התמונות</h2><p class="sub">לחצו "הוספה" ליד כל תקופה ובחרו תמונות מהגלריה. מומלץ ${c.minPhotos}–${pk.photos}.</p>
     <input type="file" id="phIn" class="sr" accept="image/*" multiple>
-    <div class="row between" style="margin-top:12px"><span class="small"><b>${all.length}</b> תמונות${all.length ? ` · ${all.filter((p) => p.cat).length} משויכות` : ''}</span><div class="meter ${all.length >= c.minPhotos ? 'ok' : ''}" style="width:140px"><i style="width:${Math.min(100, (all.length / c.minPhotos) * 100)}%"></i></div></div></div>
-    ${all.length ? `<div class="ph-tools">
-      ${sel ? `<div class="selbar"><b>${sel} נבחרו · שייכו ל:</b><div class="chips">${C.photoCats.map((ct) => `<button type="button" class="chip" data-assign="${ct.id}">${ct.label}</button>`).join('')}</div><button type="button" class="btn sm light" data-clearsel>ביטול</button><button type="button" class="btn sm light" data-delsel>${ic('trash', 's')} הסרה</button></div>`
-        : `<div class="row between"><span class="small muted">טיפ: הקישו על תמונות כדי לבחור כמה יחד</span><button type="button" class="link" data-selall>בחירת הכול${W.filter !== 'all' ? ' בתצוגה' : ''}</button></div>`}
-      <div class="chips" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${[['all', 'הכול', all.length], ['none', 'ללא שיוך', counts.none || 0]].concat(C.photoCats.filter((ct) => counts[ct.id]).map((ct) => [ct.id, ct.label, counts[ct.id]])).map(([v, l, n]) => `<button type="button" class="chip ${W.filter === v ? 'on' : ''}" data-filter="${v}" style="flex:none">${l} <span class="cnt">${n}</span></button>`).join('')}</div>
-    </div>
-    <div class="ph-grid" id="phGrid">${list.map((p) => `<button type="button" class="ph ${W.sel.has(p.id) ? 'on' : ''}" data-ph="${p.id}" aria-pressed="${W.sel.has(p.id)}" aria-label="תמונה ${esc(p.name)}">${ui.img(p.url, '')}<span class="sel">${W.sel.has(p.id) ? ic('check', 's') : ''}</span><span class="tag ${p.cat ? '' : 'none'}">${p.cat ? esc((C.photoCats.find((x) => x.id === p.cat) || {}).label || '') : 'ללא שיוך'}</span></button>`).join('')}<span id="upSlots"></span></div>
-    ${!list.length ? '<p class="empty">אין תמונות בסינון הזה</p>' : ''}` : '<div class="ph-grid" id="phGrid"><span id="upSlots"></span></div>'}
-    <div class="wz-sec notice">${ic('shield', 's')}<span>התמונות נשמרות באחסון פרטי ומוצגות רק לכם ולצוות ההפקה. </span></div>`;
+    <div class="ph-total"><b>${all.length}</b> תמונות<div class="meter ${all.length >= c.minPhotos ? 'ok' : ''}"><i style="width:${Math.min(100, (all.length / c.minPhotos) * 100)}%"></i></div></div>
+    <div class="per-list">${C.photoCats.map((ct) => { const ps = of(ct.id); return `
+      <section class="per"><div class="per-h"><b>${ct.id === 'other' ? 'תמונות נוספות' : esc(ct.label)}</b>${ps.length ? `<span>${ps.length}</span>` : ''}<label class="ph-add" for="phIn" data-addto="${ct.id}" aria-label="הוספת תמונות: ${esc(ct.label)}">${ic('plus', 's')} הוספה</label></div>
+        <div class="per-row">${ps.map((p) => `<div class="ph" data-ph="${p.id}">${ui.img(p.url, '')}<button type="button" class="ph-x" data-rm="${p.id}" aria-label="הסרת התמונה">${ic('x', 's')}</button></div>`).join('')}<span id="upSlots-${ct.id}" class="slot-end"></span></div>
+      </section>`; }).join('')}</div>
+    <p class="ph-note">${ic('shield', 's')} התמונות נשמרות באחסון פרטי ומוצגות רק לכם ולצוות ההפקה.</p>`;
   }
 
   function summaryStep() {
@@ -440,7 +431,8 @@ window.LM = window.LM || {};
       if (t.id === 'docIn') { handleDoc(t.files && t.files[0]); t.value = ''; }
     });
     body.addEventListener('click', (e) => {
-      const b = e.target.closest('button,[data-ph]'); if (!b) return;
+      const add = e.target.closest('[data-addto]'); if (add) { W.upCat = add.dataset.addto; return; }
+      const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
       if (d.ev) { o.event.type = d.ev; W.err = {}; save(); redraw(); if (d.ev === 'other') setTimeout(() => document.getElementById('evCustom')?.focus(), 30); }
       else if (d.pk) { o.pkg = d.pk; W.err = {}; save(); redraw(); }
@@ -450,11 +442,11 @@ window.LM = window.LM || {};
       else if (d.open) { W.open = W.open === d.open ? null : d.open; redraw(); if (W.open) setTimeout(() => document.querySelector(`[data-station="${W.open}"]`)?.focus(), 30); }
       else if (d.nextq) { W.qi[d.nextq] = (W.qi[d.nextq] || 0) + 1; redraw(); }
       else if (d.mood) { o.style.mood = d.mood; W.err = {}; save(); redraw(); }
-      else if (d.narr) { o.style.narration = d.narr; save(); redraw(); }
+      else if (d.hum != null) { o.style.humor = +d.hum; save(); redraw(); }
       else if (d.music) { o.style.music = d.music; save(); redraw(); }
       else if (d.el) { const el = o.style.elements; o.style.elements = el.includes(d.el) ? el.filter((x) => x !== d.el) : [...el, d.el]; save(); redraw(); }
       else if (d.chan) { o.contact.channel = d.chan; save(); redraw(); }
-      else if (d.ph) { W.sel.has(d.ph) ? W.sel.delete(d.ph) : W.sel.add(d.ph); redraw(); }
+      else if (d.rm) { if (o.photos[d.rm]) { o.photos[d.rm].removed = true; LM.data.patch(LM.data.uid, o.id, { photos: { [d.rm]: { removed: true } } }); redraw(); ui.toast('התמונה הוסרה'); } }
       else if (d.filter) { W.filter = d.filter; redraw(); }
       else if (d.selall != null) { const all = U.vals(o.photos).filter((p) => W.filter === 'all' || (W.filter === 'none' ? !p.cat : p.cat === W.filter)); all.forEach((p) => W.sel.add(p.id)); redraw(); }
       else if (d.clearsel != null) { W.sel.clear(); redraw(); }
@@ -499,12 +491,12 @@ window.LM = window.LM || {};
   async function upload(files) {
     if (!files.length) return;
     if (!W.created) await save(null, true);
-    const slots = document.getElementById('upSlots');
+    const cat = W.upCat || 'other'; W.upCat = '';
+    const slots = document.getElementById('upSlots-' + cat);
     const big = files.filter((f) => f.size > 40 * 1024 * 1024); if (big.length) ui.toast(`${big.length} קבצים גדולים מדי (מעל 40MB) דולגו`, 'err');
     const list = files.filter((f) => f.size <= 40 * 1024 * 1024 && (f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)));
     let done = 0, failed = 0;
     const ph = list.map(() => { const el = document.createElement('div'); el.className = 'ph up'; el.innerHTML = '<span class="spin dark"></span>'; slots && slots.before(el); return el; });
-    const cat = W.filter !== 'all' && W.filter !== 'none' ? W.filter : '';
     const work = async (f, i) => {
       try {
         const r = await LM.storage.putImage(f);
@@ -516,7 +508,7 @@ window.LM = window.LM || {};
       } catch (e) { console.error(e); failed++; ph[i].innerHTML = '<span class="tiny" style="color:var(--bad);padding:6px">לא נתמך</span>'; }
     };
     for (let i = 0; i < list.length; i += 3) await Promise.all(list.slice(i, i + 3).map((f, k) => work(f, i + k)));
-    if (done) ui.toast(`${done} תמונות הועלו${cat ? '' : '. עכשיו סמנו ושייכו לתקופות'}`);
+    if (done) ui.toast(`${done} תמונות נוספו`);
     if (failed) ui.toast(`${failed} תמונות לא נקלטו. נסו JPG או PNG`, 'err');
     redraw();
   }

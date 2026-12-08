@@ -94,29 +94,21 @@ const f = (n) => path.join(FIX, n);
   await A.setInputFiles('#phIn', ['portrait-before.jpg', 'party-before.jpg', 'car-before.jpg', 'farm-before.jpg', 'walk-before.jpg', 'extra1.jpg', 'extra2.jpg'].map(f));
   await A.waitForFunction(() => document.querySelectorAll('.ph[data-ph]').length >= 7, null, { timeout: 15000 }).catch(() => {});
   ok('multi-photo upload (7)', (await A.$$('.ph[data-ph]')).length === 7);
-  const ph = await A.$$('.ph[data-ph]');
-  for (const i of [0, 1]) await (await A.$$('.ph[data-ph]'))[i].click();
-  ok('selection bar shows count', (await txt(A)).includes('2 נבחרו'));
-  await A.click('[data-assign="childhood"]'); await A.waitForTimeout(250);
-  await A.click('[data-selall]'); await A.waitForTimeout(150);
-  // deselect the two already assigned, then assign the rest to love
-  const tags = await A.$$eval('.ph[data-ph] .tag', (els) => els.map((e) => e.textContent));
-  ok('group assignment applied', tags.filter((t) => t === 'ילדות ובית').length === 2, tags.join(','));
-  await A.click('[data-assign="love"]'); await A.waitForTimeout(250);
-  await A.click('[data-filter="love"]'); await A.waitForTimeout(150);
-  ok('filter by category', (await A.$$('.ph[data-ph]')).length === 7);
-  await A.click('[data-filter="all"]');
-  await (await A.$$('.ph[data-ph]'))[6].click(); await A.click('[data-delsel]'); await A.waitForTimeout(200);
-  ok('remove photo', (await A.$$('.ph[data-ph]')).length === 6);
+  ok('photos without a period go to "תמונות נוספות"', (await A.$$('.per:last-child .ph[data-ph]')).length === 7);
+  { const [fc] = await Promise.all([A.waitForEvent('filechooser'), A.click('[data-addto="childhood"]')]); await fc.setFiles([f('extra1.jpg'), f('extra2.jpg')]); }
+  await A.waitForFunction(() => document.querySelectorAll('.ph[data-ph]').length >= 9, null, { timeout: 15000 }).catch(() => {});
+  ok('"+" on a period adds straight into it', (await A.$$('.per:first-child .ph[data-ph]')).length === 2);
+  await A.click('.per:last-child .ph-x'); await A.waitForTimeout(250);
+  ok('remove photo with ✕', (await A.$$('.ph[data-ph]')).length === 8);
   await shot(A, 'qa-photos');
-  void ph;
   await next();
   await next();
   ok('validation: mood required? (optional, proceeds)', true);
   // back to style and pick
   await A.click('[data-prev]'); await A.waitForTimeout(200);
   await A.click('[data-mood="nostalgic"]'); await A.click('[data-music="special"]'); await A.fill('[data-bind="style.song"]', 'ירושלים של זהב');
-  await A.$eval('[data-humor]', (el) => { el.value = 2; el.dispatchEvent(new Event('input', { bubbles: true })); }); await A.waitForTimeout(150);
+  await A.click('[data-hum="2"]'); await A.waitForTimeout(150);
+  ok('style: no narration / elements sections', !(await A.$('[data-narr]')) && !(await A.$('[data-el]')));
   await A.fill('#sNotes', 'הריקוד בחתונה של הנכד');
   await next();
   // contact
@@ -148,12 +140,12 @@ const f = (n) => path.join(FIX, n);
   ok('order file: hero/contact/status', t.includes('רות שמעוני') && t.includes('052-1234567') && t.includes('ממתין לחומרים'));
   await B.click('[data-tab="materials"]'); await B.waitForTimeout(300);
   t = await txt(B);
-  ok('materials grouped by station', t.includes('ילדות ובית') && t.includes('אהבה וזוגיות') && (await B.$$('[data-lb]')).length === 6);
+  ok('materials grouped by station', t.includes('ילדות ובית') && (await B.$$('[data-lb]')).length === 8);
   ok('story & doc visible to studio', t.includes('רותי נולדה בחיפה') && t.includes('story.docx'));
   // client completes request by uploading on tracking page
   await A.setInputFiles('input[data-rqup]', [f('extra3.jpg')]); await A.waitForTimeout(1500);
   await B.waitForTimeout(400);
-  ok('client upload appears in studio live', (await B.$$('[data-lb]')).length === 7);
+  ok('client upload appears in studio live', (await B.$$('[data-lb]')).length === 9);
   await A.click('[data-alldone]'); await A.waitForTimeout(500);
   await B.goto(BASE + '#studio-order-' + oid); await B.waitForTimeout(500);
   ok('client "done" moves status to new', (await B.$eval('#stSel', (s) => s.value)) === 'new');
