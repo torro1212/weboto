@@ -269,14 +269,11 @@ window.LM = window.LM || {};
       ${W.err.event ? '<p class="err-msg">בחרו סוג אירוע כדי להמשיך</p>' : ''}
       ${dateNote()}`;
     if (id === 'pkg') {
-      const pr = LM.pricing(o, S.cfg);
-      return `<h2>איזו חבילה מתאימה?</h2><p class="sub">אפשר לשדרג גם אחר כך. המחירים כוללים מע״מ.</p>
+      return `<h2>איזו חבילה מתאימה?</h2><p class="sub">המחירים כוללים מע״מ. אפשר לשדרג גם אחר כך.</p>
       <div class="wz-sec pk-pick">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
-        <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small">${esc(p.tagline)} · ${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
+        <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>עד ${p.days} ימי עבודה</li></ul></button>`; }).join('')}</div>
-      ${W.err.pkg ? '<p class="err-msg">בחרו חבילה כדי להמשיך</p>' : ''}
-      <div class="wz-sec"><h3 style="margin-bottom:10px">תוספות <span class="muted small" style="font-weight:400">(לא חובה)</span></h3><div class="extras">${C.extras.map((e) => { const price = S.cfg.extraPrices && S.cfg.extraPrices[e.id] != null ? +S.cfg.extraPrices[e.id] : e.price; return `<label class="extra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${e.label}</b><span>${e.desc}</span></span><b>+${U.money(price)}</b></label>`; }).join('')}</div>
-      <div class="total-line"><span>סך הכול</span><b id="pkTotal">${U.money(pr.total)}</b></div></div>`;
+      ${W.err.pkg ? '<p class="err-msg">בחרו חבילה כדי להמשיך</p>' : ''}`;
     }
     if (id === 'hero') return `
       <h2>ספרו לנו על גיבור הסרט</h2><p class="sub">רק כמה פרטים בסיסיים. את הסיפור נבנה בשלב הבא.</p>

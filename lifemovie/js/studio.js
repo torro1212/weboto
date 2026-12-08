@@ -380,7 +380,6 @@ window.LM = window.LM || {};
       <div class="two">
         <section class="card"><h3 style="margin-bottom:4px">חבילות ומחירים</h3><p class="tiny muted" style="margin-bottom:12px">נתוני דמו. השינוי מתעדכן מיד באתר הלקוחות.</p>
           ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">ימי עבודה</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div></div>`; }).join('')}
-          <h4 style="margin:14px 0 8px">תוספות</h4>${C.extras.map((e) => `<div class="row" style="margin-bottom:8px"><span class="grow">${esc(e.label)}</span><input class="in" inputmode="numeric" data-ep="${e.id}" value="${cfg.extraPrices && cfg.extraPrices[e.id] != null ? cfg.extraPrices[e.id] : e.price}" style="width:110px"></div>`).join('')}
         </section>
         <div class="stack" style="margin:0">
           <section class="card"><h3 style="margin-bottom:12px">אוטומציות</h3>
