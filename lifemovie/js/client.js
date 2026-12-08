@@ -306,7 +306,7 @@ window.LM = window.LM || {};
         <div><label class="f" for="evVenue">איפה? <span class="muted">(לא חובה)</span></label><input class="in" id="evVenue" data-bind="event.venue" value="${esc(o.event.venue)}" placeholder="אולם, בית, מסעדה"></div>
       </div>
       ${W.err.event ? '<p class="err-msg">בחרו סוג אירוע כדי להמשיך</p>' : ''}
-      ${dateNote()}`;
+`;
     if (id === 'pkg') {
       return `<h2>איזו חבילה מתאימה?</h2><p class="sub">המחירים כוללים מע״מ. אפשר לשדרג גם אחר כך.</p>
       <div class="wz-sec pk-pick">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
@@ -338,12 +338,6 @@ window.LM = window.LM || {};
       <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" ${o.contact.consent ? 'checked' : ''}><span>אני מאשר/ת שימוש בתמונות ובמידע רק להפקת הסרט. הם יימחקו ${S.cfg.retentionDays || 60} יום אחרי המסירה. ${W.err.consent ? '<b style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>`;
     if (id === 'summary') return summaryStep();
     return '';
-  }
-  function dateNote() {
-    const o = W.o; if (!o.event.date) return '';
-    const d = U.daysUntil(o.event.date); const pk = LM.pkg(o.pkg || 'classic', S.cfg);
-    if (d != null && d < Math.ceil(pk.days * 7 / 5) + 3) return `<div class="wz-sec notice warn">${ic('clock', 's')}<span>האירוע בעוד ${d} ימים. זה אפשרי, ומומלץ להוסיף הפקה מזורזת בשלב הבא.</span></div>`;
-    return `<div class="wz-sec notice">${ic('cal', 's')}<span>מעולה, יש מספיק זמן. הסרט יימסר לפחות 3 ימים לפני האירוע.</span></div>`;
   }
 
   function storyStep() {
