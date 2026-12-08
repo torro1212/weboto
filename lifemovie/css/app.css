@@ -541,3 +541,19 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
 }
 @media(max-width:639px){.contact-grid{margin-top:8px}.contact-grid~.wz-sec{margin-top:8px}.seg-chan{padding:3px}.seg-chan button{min-height:34px}}
 .bond .f{font-size:13.5px;margin-bottom:3px}.bond .in.sm{max-width:420px}
+/* style step: small pills */
+.pick-grid,.pick-grid.four{display:flex;flex-wrap:wrap;gap:6px}
+.pick,.pick-grid.four .pick{min-height:32px;padding:4px 12px;border-radius:999px;font-size:13.5px;font-weight:500}
+.st-sec{margin-top:13px}.st-sec h3{font-size:14px;margin-bottom:6px}
+.st-sec .in.sm{min-height:38px;padding:6px 12px;font-size:14.5px}
+/* several heroes */
+.hp-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.hp-h h4{margin:0}
+.hp-h .link{font-size:13px;color:var(--bad);display:inline-flex;gap:3px;align-items:center}
+.add-hero{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px;border:1.5px dashed #cdbf9d;border-radius:12px;background:transparent;color:var(--navy);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
+.add-hero:hover{background:#fff6e2}
+.st-title{font-size:16px;font-weight:600;margin:0 0 6px}
+.per-hero{margin-top:8px}.per-hero .f{font-size:13.5px;margin-bottom:3px}
+.per-hero textarea.in{min-height:64px;font-size:15px;padding:8px 12px;line-height:1.5}
+.hero-person .f{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hero-person{padding:8px 12px 10px}.hero-person .hp-h{margin-bottom:6px;min-height:22px}.hero-person h4{font-size:13.5px}
+.hero-person .grid2{gap:6px 8px}

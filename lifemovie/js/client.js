@@ -254,22 +254,23 @@ window.LM = window.LM || {};
   }
 
   const g = (t) => U.g(W.o.hero, t);
-  const heroName = () => { const H = W.o.hero; if (H.gender === 'p') return H.nickname || [H.p1, H.p2].map((x) => ((x && x.name) || '').split(' ')[0]).filter(Boolean).join(' ו') || 'הם'; return H.nickname || H.name.split(' ')[0] || g('{הוא|היא}'); };
+  const heroName = () => { const H = W.o.hero; if (H.gender === 'p') return H.nickname || joinHe(heroes().map((x) => (x.name || '').split(' ')[0]).filter(Boolean)) || 'הם'; return H.nickname || H.name.split(' ')[0] || g('{הוא|היא}'); };
   // hero step: הוא / היא / הם — each choice keeps its own details; "הם" asks for two people
   function heroStep() {
     const o = W.o, H = o.hero, P = H.gender === 'p';
-    const person = (k, i) => { const x = H[k] || {}; return `
-        <div class="hero-person"><h4>${i === 1 ? 'גיבור/ת הסרט הראשון/ה' : 'גיבור/ת הסרט השני/ה'}</h4><div class="grid2">
-          <div><label class="f" for="${k}Name">שם מלא</label><input class="in ${W.err[k] ? 'err' : ''}" id="${k}Name" data-bind="hero.${k}.name" value="${esc(x.name || '')}" placeholder="${i === 1 ? 'לדוגמה: יוסף כהן' : 'לדוגמה: רחל כהן'}" autocomplete="off">${W.err[k] ? '<p class="err-msg">נשמח לדעת את השם</p>' : ''}</div>
-          <div><label class="f" for="${k}Nick">איך קוראים לו/לה במשפחה?</label><input class="in" id="${k}Nick" data-bind="hero.${k}.nickname" value="${esc(x.nickname || '')}" placeholder="${i === 1 ? 'סבא יוסי' : 'סבתא רחלי'}"></div>
-          <div><label class="f" for="${k}Year">שנת לידה <span class="muted">(בערך)</span></label><input class="in" id="${k}Year" inputmode="numeric" maxlength="4" data-bind="hero.${k}.birthYear" value="${esc(x.birthYear || '')}" placeholder="${i === 1 ? '1946' : '1948'}"></div>
-        </div></div>`; };
+    const ppl = P ? heroes() : [];
+    const person = (x, i) => `
+        <div class="hero-person"><div class="hp-h"><h4>גיבור/ת ${i + 1}</h4>${i >= 2 ? `<button type="button" class="link" data-rmhero="${i}">${ic('x', 's')} הסרה</button>` : ''}</div><div class="grid2">
+          <div><label class="f" for="p${i + 1}Name">שם מלא</label><input class="in ${W.err['pp' + i] ? 'err' : ''}" id="p${i + 1}Name" data-bind="hero.people.${i}.name" value="${esc(x.name || '')}" placeholder="שם מלא" autocomplete="off">${W.err['pp' + i] ? '<p class="err-msg">נשמח לדעת את השם</p>' : ''}</div>
+          <div><label class="f" for="p${i + 1}Nick">איך קוראים לו/לה במשפחה?</label><input class="in" id="p${i + 1}Nick" data-bind="hero.people.${i}.nickname" value="${esc(x.nickname || '')}" placeholder="כינוי במשפחה"></div>
+          <div><label class="f" for="p${i + 1}Year">שנת לידה <span class="muted">(בערך)</span></label><input class="in" id="p${i + 1}Year" inputmode="numeric" maxlength="4" data-bind="hero.people.${i}.birthYear" value="${esc(x.birthYear || '')}" placeholder="שנת לידה"></div>
+        </div></div>`;
     const ph = { m: ['לדוגמה: יוסף כהן', 'סבא יוסי, אבא, יוסי'], f: ['לדוגמה: דבורה כץ', 'סבתא דבי, אמא, דבי'] }[H.gender] || ['', ''];
     return `
       <h2>ספרו לנו על גיבור הסרט</h2><p class="sub">רק כמה פרטים בסיסיים. את הסיפור נבנה בשלב הבא.</p>
       <div class="wz-sec stack">
         <div><label class="f">הסרט הוא על</label><div class="seg seg-sm" role="group">${[['m', 'הוא'], ['f', 'היא'], ['p', 'הם']].map(([v, l]) => `<button type="button" data-gender="${v}" aria-pressed="${H.gender === v}">${l}</button>`).join('')}</div></div>
-        ${P ? person('p1', 1) + person('p2', 2) + `<div class="bond"><label class="f" for="hBond">מה הקשר ביניהם?</label><input class="in sm" id="hBond" data-bind="hero.bond" value="${esc(H.bond || '')}" placeholder="לדוגמה: זוג נשוי 50 שנה, אחים, חברים" maxlength="80"></div>` : `<div class="grid2">
+        ${P ? ppl.map(person).join('') + (ppl.length < 8 ? `<button type="button" class="add-hero" data-addhero>${ic('plus', 's')} הוספת גיבור/ה</button>` : '') + `<div class="bond"><label class="f" for="hBond">מה הקשר ביניהם?</label><input class="in sm" id="hBond" data-bind="hero.bond" value="${esc(H.bond || '')}" placeholder="לדוגמה: זוג נשוי 50 שנה, אחים, חברים" maxlength="80"></div>` : `<div class="grid2">
           <div><label class="f" for="hName">שם מלא</label><input class="in ${W.err.name ? 'err' : ''}" id="hName" data-bind="hero.name" value="${esc(H.name)}" placeholder="${ph[0]}" autocomplete="off">${W.err.name ? '<p class="err-msg">נשמח לדעת את שם גיבור הסרט</p>' : ''}</div>
           <div><label class="f" for="hNick">איך קוראים ${g('{לו|לה}')} במשפחה?</label><input class="in" id="hNick" data-bind="hero.nickname" value="${esc(H.nickname)}" placeholder="${ph[1]}"></div>
           <div><label class="f" for="hYear">שנת לידה <span class="muted">(בערך זה בסדר)</span></label><input class="in" id="hYear" inputmode="numeric" maxlength="4" data-bind="hero.birthYear" value="${esc(H.birthYear)}" placeholder="1946"></div>
@@ -278,12 +279,19 @@ window.LM = window.LM || {};
         <div><label class="f" for="hAbout">משפט אחד ${g('{שמתאר אותו|שמתאר אותה|שמתאר אותם}')} <span class="muted">(לא חובה)</span></label><input class="in" id="hAbout" data-bind="hero.about" value="${esc(H.about)}" placeholder="${g('{הוא האיש שתמיד יש לו|היא האישה שתמיד יש לה|הם הזוג שתמיד יש אצלם}')} קפה ובדיחה מוכנה"></div>
       </div>`;
   }
-  // couple: the order-wide name/nickname/year are derived from the two people
+  // several heroes: stored as hero.people (2+); the order-wide name/nickname/year are derived from them
+  function heroes() {
+    const H = W.o.hero;
+    if (!Array.isArray(H.people)) H.people = [H.p1, H.p2].filter(Boolean);
+    while (H.people.length < 2) H.people.push({ name: '', nickname: '', birthYear: '' });
+    return H.people;
+  }
+  const joinHe = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' ו' + xs.at(-1));
   function syncCouple() {
-    const H = W.o.hero, a = H.p1 || {}, b = H.p2 || {};
-    H.name = [a.name, b.name].map((x) => (x || '').trim()).filter(Boolean).join(' ו');
-    H.nickname = a.nickname && b.nickname ? a.nickname.trim() + ' ו' + b.nickname.trim() : '';
-    H.birthYear = a.birthYear || b.birthYear || '';
+    const H = W.o.hero, ps = heroes();
+    H.name = joinHe(ps.map((x) => (x.name || '').trim()).filter(Boolean));
+    H.nickname = ps.every((x) => (x.nickname || '').trim()) ? joinHe(ps.map((x) => x.nickname.trim())) : '';
+    H.birthYear = (ps.find((x) => x.birthYear) || {}).birthYear || '';
   }
   function setGender(k) {
     const H = W.o.hero; if (H.gender === k) return;
@@ -291,7 +299,7 @@ window.LM = window.LM || {};
     H.drafts[H.gender] = { name: H.name, nickname: H.nickname, birthYear: H.birthYear, about: H.about };
     const d = H.drafts[k] || {};
     H.gender = k; H.name = d.name || ''; H.nickname = d.nickname || ''; H.birthYear = d.birthYear || ''; H.about = d.about || '';
-    if (k === 'p') { H.p1 = H.p1 || { name: '', nickname: '', birthYear: '' }; H.p2 = H.p2 || { name: '', nickname: '', birthYear: '' }; syncCouple(); }
+    if (k === 'p') { heroes(); syncCouple(); }
     W.err = {};
   }
   function body(id) {
@@ -342,15 +350,18 @@ window.LM = window.LM || {};
 
   function storyStep() {
     const o = W.o, s = o.story;
-    const qs = (st) => { const i = W.qi[st.id] || 0; return g(st.q[i % st.q.length]); };
-    return `<h2>הסיפור של ${esc(heroName())}</h2><p class="sub">אין צורך לכתוב יפה. כתבו כמו שהייתם מספרים לחבר. השאלות המנחות כאן כדי לעזור להיזכר.</p>
+    const P = o.hero.gender === 'p', ppl = P ? heroes() : [];
+    const qs = (st) => { const L = P && st.qp ? st.qp : st.q; const i = W.qi[st.id] || 0; return g(L[i % L.length]); };
+    const per = P ? `<div class="wz-sec"><h3 class="st-title">קצת על כל אחד</h3><p class="f-help" style="margin:0 0 8px">כמה משפטים: מאיפה, במה עסק/ה, מה מיוחד בו/בה.</p>${ppl.map((x, i) => `<div class="per-hero"><label class="f" for="sp${i}">${esc((x.nickname || x.name || 'גיבור/ת ' + (i + 1)).trim())}</label><textarea class="in" id="sp${i}" data-bind="story.people.${i}" rows="2" placeholder="למשל: ${['נולד בחיפה, נהג אוטובוס 40 שנה, מלך המנגל', 'מורה לאנגלית, אוהבת לטייל ולבשל'][i] || 'כמה מילים עליו/עליה'}">${esc((s.people || {})[i] || '')}</textarea></div>`).join('')}</div>` : '';
+    return `<h2>הסיפור של ${esc(heroName())}</h2><p class="sub">${P ? 'קודם כמה מילים על כל אחד, ואחר כך הסיפור המשותף.' : 'אין צורך לכתוב יפה. כתבו כמו שהייתם מספרים לחבר.'}</p>
+    ${per}${P ? '<h3 class="st-title" style="margin-top:20px">הסיפור המשותף</h3>' : ''}
     <div class="wz-sec seg" role="tablist">${[['stations', 'לפי תחנות חיים'], ['free', 'הכול בתיבה אחת'], ['doc', 'העלאת מסמך']].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${s.mode === v}">${l}</button>`).join('')}</div>
     ${s.mode === 'stations' ? `<div class="wz-sec">${C.stations.map((st) => { const t = s.stations[st.id] || ''; const open = W.open === st.id; return `
       <div class="station"><button type="button" data-open="${st.id}" aria-expanded="${open}"><span class="ic">${ic(st.icon)}</span><b>${st.label}</b><span class="st-state ${t.trim().length > 20 ? 'badge ok' : 'muted'}">${t.trim().length > 20 ? '✓ נכתב' : 'לא חובה'}</span>${ic(open ? 'up' : 'down', 's')}</button>
       ${open ? `<div class="st-body"><div class="qbox">${ic('spark', 's')}<span class="grow">${esc(qs(st))}</span><button type="button" class="link" data-nextq="${st.id}">שאלה אחרת</button></div>
       <textarea class="in" data-station="${st.id}" placeholder="כתבו כאן, אפילו בנקודות">${esc(t)}</textarea></div>` : ''}</div>`; }).join('')}
       <p class="f-help" style="margin-top:12px">לא חייבים למלא הכול. שתיים־שלוש תחנות עם קצת פרטים כבר מספיקות לסרט מצוין.</p></div>` : ''}
-    ${s.mode === 'free' ? `<div class="wz-sec"><div class="qbox">${ic('spark', 's')}<span class="grow">רעיונות: ${esc(g('איפה {נולד|נולדה}? איך {הכיר|הכירה} את בן או בת הזוג? מה {עשה|עשתה} רוב השנים? איזה סיפור מצחיק מספרים {עליו|עליה}? מה הכי חשוב {לו|לה}?'))}</span></div>
+    ${s.mode === 'free' ? `<div class="wz-sec"><div class="qbox">${ic('spark', 's')}<span class="grow">רעיונות: ${esc(g('איפה {נולד|נולדה|הם נפגשו}? {איך הכיר את בן או בת הזוג|איך הכירה את בן או בת הזוג|מה עשו יחד לאורך השנים}? {מה עשה רוב השנים|מה עשתה רוב השנים|אילו רגעים משותפים הכי זכורים}? איזה סיפור מצחיק מספרים {עליו|עליה|עליהם}? מה הכי חשוב {לו|לה|להם}?'))}</span></div>
       <textarea class="in" data-bind="story.free" style="min-height:300px" placeholder="ספרו את הסיפור מההתחלה, בקצב שלכם">${esc(s.free)}</textarea><p class="f-help" id="freeCount">${(s.free || '').length.toLocaleString('he-IL')} תווים</p></div>` : ''}
     ${s.mode === 'doc' ? `<div class="wz-sec">
       <label class="drop" for="docIn"><span class="ic">${ic('doc', 'l')}</span><b>${s.doc ? 'החלפת המסמך' : 'בחירת מסמך'}</b><span class="muted small">Word, PDF או טקסט · עד 5MB</span></label>
@@ -413,7 +424,7 @@ window.LM = window.LM || {};
     const body = document.getElementById('wzBody'); const o = W.o;
     body.addEventListener('input', (e) => {
       const t = e.target;
-      if (t.dataset.bind) { setPath(t.dataset.bind, t.type === 'checkbox' ? t.checked : t.value); if (/^hero\.p[12]\./.test(t.dataset.bind)) syncCouple(); if (t.type === 'checkbox' && t.dataset.bind === 'event.unknownDate') { if (t.checked) o.event.date = ''; return redraw(); } if (W.created) save(); if (t.dataset.bind === 'story.free') { const fc = document.getElementById('freeCount'); if (fc) fc.textContent = t.value.length.toLocaleString('he-IL') + ' תווים'; } }
+      if (t.dataset.bind) { setPath(t.dataset.bind, t.type === 'checkbox' ? t.checked : t.value); if (/^hero\.people\./.test(t.dataset.bind)) syncCouple(); if (t.type === 'checkbox' && t.dataset.bind === 'event.unknownDate') { if (t.checked) o.event.date = ''; return redraw(); } if (W.created) save(); if (t.dataset.bind === 'story.free') { const fc = document.getElementById('freeCount'); if (fc) fc.textContent = t.value.length.toLocaleString('he-IL') + ' תווים'; } }
       if (t.dataset.station) { o.story.stations[t.dataset.station] = t.value; save(); }
       if (t.dataset.humor != null) { o.style.humor = +t.value; save(); redraw(); }
     });
@@ -431,6 +442,8 @@ window.LM = window.LM || {};
       if (d.ev) { o.event.type = d.ev; W.err = {}; save(); redraw(); if (d.ev === 'other') setTimeout(() => document.getElementById('evCustom')?.focus(), 30); }
       else if (d.pk) { o.pkg = d.pk; W.err = {}; save(); redraw(); }
       else if (d.gender) { setGender(d.gender); save(); redraw(); }
+      else if (d.addhero != null) { heroes().push({ name: '', nickname: '', birthYear: '' }); save(); redraw(); setTimeout(() => document.getElementById('p' + heroes().length + 'Name')?.focus(), 30); }
+      else if (d.rmhero != null) { heroes().splice(+d.rmhero, 1); const sp = o.story.people; if (sp) { const arr = heroes().map((_, i) => sp[i >= +d.rmhero ? i + 1 : i] || ''); o.story.people = Object.assign({}, arr); } W.err = {}; syncCouple(); save(); redraw(); }
       else if (d.trait) { const tr = o.hero.traits; if (tr.includes(d.trait)) o.hero.traits = tr.filter((x) => x !== d.trait); else if (tr.length < 4) o.hero.traits = [...tr, d.trait]; else return ui.toast('אפשר לבחור עד 4 תכונות', 'err'); save(); redraw(); }
       else if (d.mode) { o.story.mode = d.mode; save(); redraw(); }
       else if (d.open) { W.open = W.open === d.open ? null : d.open; redraw(); if (W.open) setTimeout(() => document.querySelector(`[data-station="${W.open}"]`)?.focus(), 30); }
@@ -464,7 +477,7 @@ window.LM = window.LM || {};
     const o = W.o; W.err = {};
     if (id === 'event') { if (!o.event.type) W.err.event = 1; if (o.event.type === 'other' && !o.event.custom.trim()) W.err.custom = 1; }
     if (id === 'pkg' && !o.pkg) W.err.pkg = 1;
-    if (id === 'hero') { if (o.hero.gender === 'p') { if (!(o.hero.p1 && (o.hero.p1.name || '').trim())) W.err.p1 = 1; if (!(o.hero.p2 && (o.hero.p2.name || '').trim())) W.err.p2 = 1; } else if (!o.hero.name.trim()) W.err.name = 1; }
+    if (id === 'hero') { if (o.hero.gender === 'p') heroes().forEach((x, i) => { if (!(x.name || '').trim()) W.err['pp' + i] = 1; }); else if (!o.hero.name.trim()) W.err.name = 1; }
     if (id === 'contact') { if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!o.contact.consent) W.err.consent = 1; }
     return !Object.keys(W.err).length;
   }

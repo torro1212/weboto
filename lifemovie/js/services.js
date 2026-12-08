@@ -251,7 +251,7 @@ window.LM = window.LM || {};
     const pk = LM.pkg(o.pkg) || { photos: 40 };
     const minPhotos = Math.min(20, Math.round(pk.photos * 0.35));
     const st = (o.story && o.story.stations) || {};
-    const storyLen = ((o.story && o.story.free) || '').length + Object.values(st).join(' ').length + ((o.story && o.story.doc && o.story.doc.text) || '').length;
+    const storyLen = ((o.story && o.story.free) || '').length + Object.values(st).join(' ').length + Object.values((o.story && o.story.people) || {}).join(' ').length + ((o.story && o.story.doc && o.story.doc.text) || '').length;
     const hasDoc = !!(o.story && o.story.doc && o.story.doc.name);
     const filled = C.stations.filter((s) => (st[s.id] || '').trim().length > 20).map((s) => s.id);
     const catsWithPhotos = new Set(photos.map((p) => p.cat).filter((c) => c && c !== 'other'));
