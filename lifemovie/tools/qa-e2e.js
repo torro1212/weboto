@@ -27,7 +27,7 @@ const f = (n) => path.join(FIX, n);
   ok('sample film loads', dur > 150, 'duration ' + dur);
   ok('only one video playing', (await A.$$eval('video', (vs) => vs.filter((v) => !v.paused).length)) === 1);
   await A.goto(BASE + '#home'); await A.waitForTimeout(400);
-  ok('films row: Yossi + Daphna', (await A.$$('.film')).length === 2);
+  ok('films row: Yossi + Daphna + Maya', (await A.$$('.film')).length === 3);
   await A.click('.film[data-film="daphna"] .th'); await A.waitForTimeout(1500);
   const dd = await A.$eval('.film[data-film="daphna"] video', (v) => new Promise((r) => { if (v.readyState >= 1) r([v.duration, v.currentSrc]); else v.onloadedmetadata = () => r([v.duration, v.currentSrc]); setTimeout(() => r([-1, v.currentSrc]), 4000); }));
   ok('Daphna film plays in place (no popup)', !(await A.$('.modal')) && /daphna-(720|1080)/.test(dd[1]) && dd[0] > 200, 'dur ' + dd[0]);

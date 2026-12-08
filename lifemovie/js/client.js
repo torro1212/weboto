@@ -45,7 +45,7 @@ window.LM = window.LM || {};
     ui.$$('.film video').forEach((o) => o.pause());
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  const DAPHNA = { len: '5:18' }, MAYA = { len: '__MAYALEN__' };
+  const DAPHNA = { len: '5:18' }, MAYA = { len: '3:53' };
   const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
   const mayaSrc = () => yossiSrc().replace('yossi/yossi-', 'maya/maya-');
   // muted preview loop: only when visible, never on data-saver or reduced motion
