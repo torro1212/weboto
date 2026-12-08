@@ -520,3 +520,23 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}
 .per-h .ph-add svg{width:15px;height:15px}
 .per-row:not(:has(.ph)){display:none}
 .per-row{margin-top:8px}
+/* iOS date inputs: never wider than their box */
+input[type=date].in{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-align:right}
+input[type=date].in::-webkit-date-and-time-value{text-align:right;margin:0}
+input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
+.wz-sec,.grid2>div{min-width:0}
+/* contact step fits one phone screen */
+@media(max-width:639px){
+  .contact-grid{grid-template-columns:1fr 1fr;gap:10px}
+  .contact-grid>div:nth-child(n+3){grid-column:1/-1}
+  .contact-grid .f,.c-date .f{font-size:13.5px;margin-bottom:3px}
+  .contact-grid .in,.c-date .in{min-height:42px;padding:8px 12px}
+  .seg-chan button{min-height:36px}
+  .wz-body .check{font-size:13px;line-height:1.4}
+}
+@media(max-width:639px){
+  .contact-grid{gap:8px 10px;margin-top:12px}
+  .contact-grid~.wz-sec{margin-top:10px}
+  .wz-body .check input{width:20px;height:20px}
+}
+@media(max-width:639px){.contact-grid{margin-top:8px}.contact-grid~.wz-sec{margin-top:8px}.seg-chan{padding:3px}.seg-chan button{min-height:34px}}

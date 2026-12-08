@@ -327,15 +327,15 @@ window.LM = window.LM || {};
       <div class="st-sec"><h3>חשוב שלא יופיע <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sAvoid" data-bind="style.avoid" value="${esc(o.style.avoid)}" placeholder="נושאים רגישים"></div>
       <div class="st-sec"><h3>משפט לסיום <span class="muted">(לא חובה)</span></h3><input class="in sm" id="sEnd" data-bind="style.ending" value="${esc(o.style.ending)}" placeholder="${g('{אבא, תודה שאתה תמיד שם בשבילנו|אמא, תודה שאת תמיד שם בשבילנו|תודה שאתם תמיד שם בשבילנו}')}"></div>`;
     if (id === 'contact') return `
-      <h2>לאן לשלוח עדכונים?</h2><p class="sub">נעדכן רק כשיש משהו חשוב: אישור, בקשת השלמה, והסרט עצמו.</p>
-      <div class="wz-sec grid2">
+      <h2>לאן לשלוח עדכונים?</h2><p class="sub">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
+      <div class="wz-sec grid2 contact-grid">
         <div><label class="f" for="cName">שם מלא</label><input class="in ${W.err.cname ? 'err' : ''}" id="cName" data-bind="contact.name" value="${esc(o.contact.name)}" autocomplete="name">${W.err.cname ? '<p class="err-msg">נשמח לשם שלך</p>' : ''}</div>
         <div><label class="f" for="cPhone">טלפון נייד</label><input class="in ltr ${W.err.phone ? 'err' : ''}" id="cPhone" type="tel" inputmode="tel" data-bind="contact.phone" value="${esc(o.contact.phone)}" placeholder="050-0000000" autocomplete="tel">${W.err.phone ? '<p class="err-msg">מספר נייד ישראלי, לדוגמה 050-1234567</p>' : ''}</div>
         <div><label class="f" for="cMail">אימייל <span class="muted">(לקבלה)</span></label><input class="in ltr ${W.err.email ? 'err' : ''}" id="cMail" type="email" data-bind="contact.email" value="${esc(o.contact.email)}" placeholder="name@example.com" autocomplete="email">${W.err.email ? '<p class="err-msg">כתובת אימייל לא תקינה</p>' : ''}</div>
-        <div><label class="f">איך נוח לקבל עדכונים?</label><div class="seg">${[['whatsapp', 'וואטסאפ'], ['email', 'אימייל'], ['both', 'שניהם']].map(([v, l]) => `<button type="button" data-chan="${v}" aria-pressed="${o.contact.channel === v}">${l}</button>`).join('')}</div></div>
+        <div><label class="f">איך נוח לקבל עדכונים?</label><div class="seg seg-chan">${[['whatsapp', 'וואטסאפ'], ['email', 'אימייל'], ['both', 'שניהם']].map(([v, l]) => `<button type="button" data-chan="${v}" aria-pressed="${o.contact.channel === v}">${l}</button>`).join('')}</div></div>
       </div>
-      ${!o.event.date && !o.event.unknownDate ? `<div class="wz-sec"><label class="f" for="cDate">תאריך האירוע</label><input class="in" type="date" id="cDate" data-bind="event.date" value="${esc(o.event.date)}" min="${U.todayStr()}"></div>` : ''}
-      <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" ${o.contact.consent ? 'checked' : ''}><span>אני מאשר/ת ש־LifeMovie תשתמש בתמונות ובמידע רק לצורך הפקת הסרט, ותמחק אותם ${S.cfg.retentionDays || 60} יום אחרי המסירה. ${W.err.consent ? '<b style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>`;
+      ${!o.event.date && !o.event.unknownDate ? `<div class="wz-sec c-date"><label class="f" for="cDate">תאריך האירוע</label><input class="in" type="date" id="cDate" data-bind="event.date" value="${esc(o.event.date)}" min="${U.todayStr()}"></div>` : ''}
+      <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" ${o.contact.consent ? 'checked' : ''}><span>אני מאשר/ת שימוש בתמונות ובמידע רק להפקת הסרט. הם יימחקו ${S.cfg.retentionDays || 60} יום אחרי המסירה. ${W.err.consent ? '<b style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>`;
     if (id === 'summary') return summaryStep();
     return '';
   }
