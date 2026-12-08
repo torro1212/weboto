@@ -104,7 +104,7 @@ window.LM = window.LM || {};
 
   // auto-message templates (simulated sends). {name} {hero} {code} {link}
   C.templates = {
-    paid: 'היי {name}, תודה שבחרתם ב־LifeMovie! ההזמנה {code} לסרט של {hero} התקבלה. אפשר לעקוב ולהשלים חומרים כאן: {link}',
+    paid: 'היי {name}, תודה שבחרתם ב־LifeMovie! ההזמנה {code} התקבלה. ממשיכים לבנות את הסרט כאן: {link}',
     materials: 'היי {name}, כדי שהסרט של {hero} יהיה מושלם חסרים לנו כמה פרטים קטנים. ריכזנו הכול כאן: {link}',
     script: 'עדכון מהסטודיו: התחלנו לכתוב את התסריט לסרט של {hero}. אין צורך לעשות דבר כרגע.',
     production: 'הסרט של {hero} נכנס להפקה! נעדכן כשהגרסה הראשונה תהיה מוכנה.',

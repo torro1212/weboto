@@ -103,7 +103,7 @@ window.LM = window.LM || {};
 
     // 6 — abandoned draft (follow-up opportunity)
     base('ord-m1kh', 'demo-c6', {
-      created: 3, status: 'draft', step: 3, pkg: 'classic',
+      created: 3, status: 'draft', step: 1, pkg: 'classic',
       event: { type: 'family', date: U.addDays(T, 40) },
       hero: { name: 'מיכאל וסוזן', gender: 'm', relation: 'בן או בת' },
       contact: { name: 'דנה', phone: '050-0000006', channel: 'whatsapp' },

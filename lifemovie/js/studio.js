@@ -43,7 +43,7 @@ window.LM = window.LM || {};
       if (o.status === 'materials') { const r = openReqs(o); const age = r.length ? Math.round((Date.now() - new Date(r[0].at)) / 86400000) : 0; if (age >= 2 && (!o.lastReminderAt || (Date.now() - new Date(o.lastReminderAt)) / 86400000 > 2)) t.push({ o, pr: 3, tone: 'warn', ic: 'bell', title: `ממתין לחומרים ${age} ימים · ${heroOf(o)}`, sub: 'אפשר לשלוח תזכורת אוטומטית', act: 'שליחת תזכורת', remind: true }); }
       if (o.clientUpdatedAt && (!o.studioSeenAt || o.clientUpdatedAt > o.studioSeenAt) && ['new', 'materials', 'script', 'production'].includes(o.status)) t.push({ o, pr: 2, tone: 'blue', ic: 'upload', title: `הלקוח עדכן חומרים · ${heroOf(o)}`, sub: U.fmtTime(o.clientUpdatedAt), act: 'צפייה', go: 'materials' });
     });
-    S.all.filter((o) => o.status === 'draft' && (Date.now() - new Date(o.updatedAt || o.createdAt)) / 86400000 >= 1 && !o.lastReminderAt).forEach((o) => t.push({ o, pr: 4, tone: 'mute', ic: 'clock', title: `הזמנה שלא הושלמה · ${heroOf(o)}`, sub: `נעצרה בשלב ${(o.step || 0) + 1} מתוך 8 · ${o.contact && o.contact.name ? esc(o.contact.name) : ''}`, act: 'תזכורת', remind: true }));
+    S.all.filter((o) => o.status === 'draft' && (Date.now() - new Date(o.updatedAt || o.createdAt)) / 86400000 >= 1 && !o.lastReminderAt).forEach((o) => t.push({ o, pr: 4, tone: 'mute', ic: 'clock', title: `הזמנה שלא הושלמה · ${heroOf(o)}`, sub: `נעצרה בשלב ${Math.min(o.step || 0, 2) + 1} מתוך 3 (לפני תשלום) · ${o.contact && o.contact.name ? esc(o.contact.name) : ''}`, act: 'תזכורת', remind: true }));
     return t.sort((a, b) => a.pr - b.pr);
   }
   LM.studio = {};

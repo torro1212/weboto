@@ -565,3 +565,8 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
 .hp-ph.has{border:2px solid var(--gold);padding:0}.hp-ph img{width:100%;height:100%;object-fit:cover}
 .hp-ph:hover{background:#fff6e2}
 .hp-av{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-inline-end:8px}
+
+/* payment step: one compact card, the pay button lives in the bottom bar */
+.pay-card .sum-sec{padding:12px 0}
+.pay-total{font:600 24px var(--display)}
+.pay-note{display:flex;gap:8px;align-items:center;margin:10px 0 0}

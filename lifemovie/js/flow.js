@@ -35,18 +35,25 @@ window.LM = window.LM || {};
   flow.pay = (o, cfg, res) => {
     const price = LM.pricing(o, cfg);
     const patch = {
-      status: 'new', paidAt: U.now(), deadline: flow.deadline(o, cfg),
+      status: 'materials', paidAt: U.now(), deadline: flow.deadline(o, cfg),
       pricing: price,
       payment: { status: res.status || 'paid', amount: price.total, ref: res.ref, receipt: res.receipt || null, method: res.method, at: res.at },
       timeline: { ...ev('paid', res.status === 'pending' ? `ההזמנה נשלחה · ממתין לתשלום ${U.money(price.total)}` : `תשלום התקבל: ${U.money(price.total)}`, 'system'), ...ev('created', 'ההזמנה נפתחה בסטודיו', 'system') },
       outbox: cfgOn(cfg, 'notify') ? LM.notify.messages('paid', o, cfg) : {},
     };
+    return patch;
+  };
+
+  // the client finished the build steps after paying: hand over, ask only for what is still missing
+  flow.materialsDone = (o, cfg) => {
+    const patch = flow.clientDone(o);
+    patch.status = 'new'; patch.deadline = flow.deadline(o, cfg);
     if (cfgOn(cfg, 'autoRequests')) {
       const reqs = flow.autoRequests(o);
       if (Object.keys(reqs).length) {
-        patch.requests = reqs; patch.status = 'materials';
+        patch.requests = { ...(patch.requests || {}), ...reqs }; patch.status = 'materials';
         Object.assign(patch.timeline, ev('auto-request', `זוהו ${Object.keys(reqs).length} השלמות חסרות ונשלחה בקשה אוטומטית`, 'system'));
-        if (cfgOn(cfg, 'notify')) Object.assign(patch.outbox, LM.notify.messages('materials', o, cfg));
+        if (cfgOn(cfg, 'notify')) patch.outbox = LM.notify.messages('materials', o, cfg);
       }
     }
     return patch;

@@ -212,7 +212,7 @@ window.LM = window.LM || {};
     provider: 'link',
     async charge({ amount }) {
       await new Promise((r) => setTimeout(r, 600));
-      return { ok: true, status: 'pending', ref: 'LM-' + Math.random().toString(36).slice(2, 7).toUpperCase(), amount, method: 'קישור לתשלום', at: U.now() };
+      return { ok: true, status: 'paid', ref: 'LM-' + Math.random().toString(36).slice(2, 7).toUpperCase(), amount, method: 'קישור לתשלום', at: U.now() };
     },
   };
 
