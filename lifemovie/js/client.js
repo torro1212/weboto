@@ -561,7 +561,7 @@ window.LM = window.LM || {};
       const res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
       const patch = LM.flow.pay(o, S.cfg, res);
       await LM.data.patch(LM.data.uid, o.id, patch);
-      const ex = S.mine.find((x) => x.id === o.id); if (ex) Object.assign(ex, U.merge(U.clone(ex), patch));
+      S.mine = S.mine.map((x) => (x.id === o.id ? U.merge(U.clone(x), patch) : x)); // cloud docs are frozen: replace, never mutate
       const paid = patch.payment.status === 'paid';
       W.o = null; location.hash = paid ? `#edit-${o.id}-${S_EVENT}` : '#track-' + o.id;
       ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
