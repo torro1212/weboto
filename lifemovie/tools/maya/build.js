@@ -36,7 +36,7 @@ fs.writeFileSync(path.join(WORK, 'list.txt'), list);
 const FILM = path.join(WORK, 'film.mp4'), SOFT = path.join(WORK, 'film-soft.mp4');
 sh(`ffmpeg -y -v error -f concat -safe 0 -i ${path.join(WORK, 'list.txt')} -c copy ${FILM}`);
 // soft dissolves at every hard cut (edit.json "dissolves"), length-preserving
-sh(`${PY} -I ${path.join(__dirname, '..', 'yossi', 'soften.py')} ${FILM} ${SOFT} ${path.join(__dirname, 'edit.json')}`);
+sh(`${PY} -I ${path.join(__dirname, 'dip.py')} ${FILM} ${SOFT} ${path.join(__dirname, 'edit.json')}`);
 // closing photo album (../yossi/montage.js with album.json) after the last shot: film fades to black, the album fades up
 const FILM_D = dur(SOFT), BLACK = path.join(WORK, 'black.png'), MONT = path.join(WORK, 'montage.mp4'), BODY = path.join(WORK, 'body.mp4');
 if (!process.env.REUSE_MONT || !fs.existsSync(MONT)) {
