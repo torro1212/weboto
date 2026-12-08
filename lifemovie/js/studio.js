@@ -312,7 +312,7 @@ window.LM = window.LM || {};
       if (d.delorder != null) { if (await ui.confirm('למחוק את ההזמנה?', 'ההזמנה תימחק משני הצדדים. מתאים להזמנות בדיקה.', 'מחיקה', true)) { await LM.data.deleteOrder(o); ui.toast('ההזמנה נמחקה'); location.hash = '#studio-orders'; } }
       if (d.lb) { const p = o.photos[d.lb]; const m = ui.modal(`<div class="mh"><h3>${esc(p.name || 'תמונה')}</h3><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div>${ui.img(p.url, '', '')}<div class="grid2" style="margin-top:12px"><div><label class="f" for="lbCat">תחנה</label><select class="in" id="lbCat"><option value="">ללא שיוך</option>${C.photoCats.map((ct) => `<option value="${ct.id}" ${p.cat === ct.id ? 'selected' : ''}>${ct.label}</option>`).join('')}</select></div><div><label class="f" for="lbNote">הערה</label><input class="in" id="lbNote" value="${esc(p.note || '')}"></div></div><div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost sm" id="lbDl">${ic('download', 's')} הורדה</button><button class="btn sm" id="lbSave">שמירה</button></div>`, { wide: true });
         m.el.querySelector('#lbSave').onclick = async () => { await patch(o, { photos: { [p.id]: { cat: m.el.querySelector('#lbCat').value, note: m.el.querySelector('#lbNote').value } } }); m.close(); ui.toast('נשמר'); };
-        m.el.querySelector('#lbDl').onclick = () => LM.files.save(p.name || 'photo.jpg', U.safeUrl(p.url)).catch(() => ui.toast('ההורדה נחסמה', 'err'));
+        m.el.querySelector('#lbDl').onclick = () => LM.files.save(p.name || 'photo.jpg', p.url).catch(() => ui.toast('ההורדה נחסמה', 'err'));
       }
       if (d.zip != null) zipAll(o, b);
       if (d.copystory != null) { const st = (o.story && o.story.stations) || {}; ui.copy(C.stations.filter((s0) => st[s0.id]).map((s0) => `## ${s0.label}\n${st[s0.id]}`).join('\n\n') + (o.story && o.story.free ? '\n\n' + o.story.free : '') + (o.story && o.story.doc && o.story.doc.text ? '\n\n' + o.story.doc.text : '')); }
@@ -357,7 +357,7 @@ window.LM = window.LM || {};
       if (!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
       const zip = new window.JSZip(); const photos = U.vals(o.photos); let i = 0;
       for (const p of photos) {
-        const u = U.safeUrl(p.url); if (!u) continue;
+        const u = await U.fileUrl(p.url).catch(() => ''); if (!u) continue;
         const folder = ((C.photoCats.find((x) => x.id === p.cat) || {}).label || 'ללא שיוך');
         const blob = await (await fetch(u)).blob();
         zip.folder(folder).file(`${String(++i).padStart(3, '0')}-${(p.name || 'photo').replace(/[\\/:*?"<>|]/g, '_')}${/\.(jpe?g|png|webp)$/i.test(p.name || '') ? '' : '.jpg'}`, blob);

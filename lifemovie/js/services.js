@@ -31,7 +31,26 @@ window.LM = window.LM || {};
   U.vals = (o) => Object.values(o || {}).filter((x) => x && !x.removed);
   U.sortBy = (arr, k, dir = 1) => arr.slice().sort((a, b) => ((a[k] || '') > (b[k] || '') ? dir : (a[k] || '') < (b[k] || '') ? -dir : 0));
   U.code = () => 'LM-' + String(new Date().getFullYear()).slice(2) + Math.random().toString(36).slice(2, 6).toUpperCase();
-  U.safeUrl = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/_blob\//.test(u) || /^media\//.test(u) || /^data:image\//.test(u) || /^data:video\//.test(u) || /^blob:/.test(u)) ? u : '');
+  // photos of visitors who may not upload files are kept as database docs: "lmdb:clients/<uid>/img/<id>"
+  const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  const imgCache = {}, imgWait = {};
+  const DBIMG = /^lmdb:(clients\/[\w-]+\/img\/[\w-]+)$/;
+  U.dbImgLoad = (path) => {
+    if (imgCache[path]) return Promise.resolve(imgCache[path]);
+    if (!imgWait[path]) imgWait[path] = (async () => {
+      const s = await LM.data.db.doc(path).get(); const d = s.exists && s.data().data;
+      if (!(typeof d === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(d))) throw new Error('noimg');
+      imgCache[path] = d;
+      document.querySelectorAll('img').forEach((i) => { if (i.getAttribute('src') === GIF + '#' + path) i.src = d; });
+      return d;
+    })().catch((e) => { delete imgWait[path]; throw e; });
+    return imgWait[path];
+  };
+  U.dbImgPut = (path, data) => { imgCache[path] = data; };
+  // async form for downloads / zip: always the real bytes
+  U.fileUrl = async (u) => { const m = typeof u === 'string' && u.match(DBIMG); return m ? U.dbImgLoad(m[1]) : U.safeUrl(u); };
+  U.safeUrl = (u) => { const m = typeof u === 'string' && u.match(DBIMG); if (m) { if (imgCache[m[1]]) return imgCache[m[1]]; if (LM.data && LM.data.db) U.dbImgLoad(m[1]).catch(() => {}); return GIF + '#' + m[1]; } return safeUrl0(u); };
+  const safeUrl0 = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/_blob\//.test(u) || /^media\//.test(u) || /^data:image\//.test(u) || /^data:video\//.test(u) || /^blob:/.test(u)) ? u : '');
   LM.U = U;
 
   /* ---------------- local store (fallback + QA). Same surface as the artifact db subset we use. ---------------- */
@@ -175,10 +194,22 @@ window.LM = window.LM || {};
   LM.storage = {
     async putImage(file) {
       if (LM.data.mode === 'cloud') {
-        if (!LM.data.assets) throw new Error('noassets');
-        const { blob, w, h } = await downscale(file, 2400, 0.88);
-        const r = await LM.data.assets.upload(blob);
-        return { url: '/_blob/' + r.id, assetId: r.id, w, h, size: r.sizeBytes };
+        if (LM.data.assets && !LM.data.noUpload) {
+          try {
+            const { blob, w, h } = await downscale(file, 2400, 0.88);
+            const r = await LM.data.assets.upload(blob);
+            return { url: '/_blob/' + r.id, assetId: r.id, w, h, size: r.sizeBytes };
+          } catch (e) { if (!LM.data.uid) throw e; LM.data.noUpload = true; } // file uploads are for Contributors and up: fall back below
+        }
+        if (!LM.data.uid) throw new Error('noassets');
+        // anyone with the link: keep the photo as a doc of its own under the customer's private path
+        const path = `clients/${LM.data.uid}/img/${U.id('i')}`;
+        for (const [side, q] of [[1600, 0.82], [1200, 0.75], [900, 0.7]]) {
+          const { cv, w, h } = await downscale(file, side, q);
+          const data = cv.toDataURL('image/jpeg', q);
+          try { await LM.data.db.doc(path).set({ data, at: U.now(), name: String(file.name || '').slice(0, 80) }); U.dbImgPut(path, data); return { url: 'lmdb:' + path, w, h, size: file.size }; }
+          catch (e) { if (side === 900) throw e; } // too big for one doc: try smaller
+        }
       }
       const { cv, w, h } = await downscale(file, 900, 0.78); // local demo: small copies to fit browser storage
       return { url: cv.toDataURL('image/jpeg', 0.78), w, h, size: file.size };
@@ -198,7 +229,7 @@ window.LM = window.LM || {};
   LM.files = {
     async save(filename, blobOrUrl) {
       let blob = blobOrUrl;
-      if (typeof blobOrUrl === 'string') { const r = await fetch(blobOrUrl); blob = await r.blob(); }
+      if (typeof blobOrUrl === 'string') { const r = await fetch(await U.fileUrl(blobOrUrl)); blob = await r.blob(); }
       if (LM.data.downloads) { await LM.data.downloads.save({ filename, data: blob }); return true; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
       return true;

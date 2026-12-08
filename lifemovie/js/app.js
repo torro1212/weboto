@@ -25,8 +25,8 @@
     return LM.client.home();
   }
   function canOrder() {
-    if (LM.data.mode === 'cloud' && (!LM.data.canWrite || !LM.data.uid)) {
-      app().innerHTML = `<div class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h3>אין הרשאה לבצע הזמנה בקישור הזה</h3><p class="muted" style="margin:8px 0 16px">כדי להזמין בדמו המשותף צריך הרשאת "Contributor" (בעל/ת האתר יכול/ה להעניק אותה בתפריט השיתוף) ולהיות מחובר/ת לחשבון.</p><a class="btn" href="#home">חזרה לדף הבית</a></div></div>`;
+    if (LM.data.mode === 'cloud' && !LM.data.uid) { // anyone signed in with the link may order; the data rules keep each order private to its customer
+      app().innerHTML = `<div class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h3>כדי להזמין צריך להתחבר</h3><p class="muted" style="margin:8px 0 16px">התחברו לחשבון Claude ופתחו שוב את הקישור.</p><a class="btn" href="#home">חזרה לדף הבית</a></div></div>`;
       return false;
     }
     return true;
