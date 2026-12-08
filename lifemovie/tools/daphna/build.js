@@ -37,7 +37,14 @@ const FILM = path.join(WORK, 'film.mp4'), SOFT = path.join(WORK, 'film-soft.mp4'
 sh(`ffmpeg -y -v error -f concat -safe 0 -i ${path.join(WORK, 'list.txt')} -c copy ${FILM}`);
 // soft dissolves at every hard cut (edit.json "dissolves"), length-preserving
 sh(`${PY} -I ${path.join(__dirname, '..', 'yossi', 'soften.py')} ${FILM} ${SOFT} ${path.join(__dirname, 'edit.json')}`);
-const FILM_D = dur(SOFT), INTRO = 2.6, END = 4.0, TOTAL = INTRO + FILM_D + END;
+// closing photo album (../yossi/montage.js with album.json) after the last shot: film fades to black, the album fades up
+const FILM_D = dur(SOFT), BLACK = path.join(WORK, 'black.png'), MONT = path.join(WORK, 'montage.mp4'), BODY = path.join(WORK, 'body.mp4');
+if (!process.env.REUSE_MONT || !fs.existsSync(MONT)) {
+  sh(`ffmpeg -y -v error -f lavfi -i color=black:s=1920x1080 -frames:v 1 ${BLACK}`);
+  execSync(`node ${path.join(__dirname, '..', 'yossi', 'montage.js')} ${BLACK} ${MONT} ${path.join(__dirname, 'album.json')}`, { stdio: 'inherit' });
+}
+sh(`ffmpeg -y -v error -i ${SOFT} -i ${MONT} -filter_complex "[0:v]fade=t=out:st=${(FILM_D - 0.8).toFixed(2)}:d=0.8,setsar=1,fps=24[a];[1:v]setsar=1,fps=24[b];[a][b]concat=n=2:v=1:a=0[v]" -map "[v]" -r 24 -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p ${BODY}`);
+const BODY_D = dur(BODY), INTRO = 2.6, END = 4.0, TOTAL = INTRO + BODY_D + END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, f)).toString('base64');
 
@@ -75,11 +82,15 @@ const logo = b64('media/brand/logo-light.png');
   await shot(`<div class="card"><div><img src="${logo}" style="width:420px"><div class="k">מציגה</div></div></div>`, path.join(WORK, 'intro.png'), true);
   await shot(`<div class="card"><div><h2>הסיפור שלכם<br>הוא הסרט הבא</h2><p>ספרו לנו על מי שאתם אוהבים. אנחנו נהפוך את זה לסרט.</p></div></div>`, path.join(WORK, 'end.png'), true);
   await b.close();
-  console.log('subs', subs.length, 'film', FILM_D.toFixed(2), 'total', TOTAL.toFixed(2));
+  console.log('subs', subs.length, 'film', FILM_D.toFixed(2), 'album', (BODY_D - FILM_D).toFixed(2), 'total', TOTAL.toFixed(2));
 
   // ---- audio: score + narration (tempo-adjusted phrases) with ducking ----
   const music = path.join(WORK, 'music.wav');
-  sh(`${PY} ${path.join(__dirname, '..', 'music.py')} ${TOTAL.toFixed(2)} ${music}`);
+  sh(`${PY} ${path.join(__dirname, '..', 'music.py')} ${TOTAL.toFixed(2)} ${path.join(WORK, 'score.wav')}`);
+  // the album gets its own upbeat cue: the score fades out as the album fades up, the cue runs to the end card
+  const CUE0 = INTRO + FILM_D - 0.6, cue = path.join(WORK, 'album-cue.wav');
+  sh(`${PY} ${path.join(__dirname, '..', 'music-album.py')} ${(TOTAL - CUE0).toFixed(2)} ${cue} 3.4`);
+  sh(`ffmpeg -y -v error -i ${path.join(WORK, 'score.wav')} -i ${cue} -filter_complex "[0:a]afade=t=out:st=${CUE0.toFixed(2)}:d=2.0[s];[1:a]volume=0.95,afade=t=in:d=1.2,adelay=${Math.round(CUE0 * 1000)}|${Math.round(CUE0 * 1000)}[c];[s][c]amix=inputs=2:normalize=0:duration=first[a]" -map "[a]" -c:a pcm_s16le ${music}`);
   const nF = cues.map((c, k) => { const ms = Math.round(c.at * 1000); return `[r${k}]atrim=${c.a.toFixed(3)}:${c.b.toFixed(3)},asetpts=PTS-STARTPTS,atempo=${TEMPO},afade=t=in:d=0.02,afade=t=out:st=${((c.b - c.a) / TEMPO - 0.05).toFixed(3)}:d=0.05,aresample=44100,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[n${k}]`; }).join(';');
   const split = `[1:a]asplit=${cues.length}${cues.map((_, k) => `[r${k}]`).join('')}`;
   fs.writeFileSync(path.join(WORK, 'agraph.txt'), `${split};[0:a]volume=0.6[m];${nF};${cues.map((c, k) => `[n${k}]`).join('')}amix=inputs=${cues.length}:normalize=0,highpass=f=80,acompressor=threshold=0.25:ratio=3:attack=5:release=120,volume=1.15,apad[v];[v]asplit[v1][v2];[m][v1]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=500[md];[md][v2]amix=inputs=2:normalize=0,alimiter=limit=0.9[a]`);
@@ -88,11 +99,11 @@ const logo = b64('media/brand/logo-light.png');
   // ---- video master: intro + film + end, overlays ----
   const all = [...ov, ...subs];
   const inputs = all.map((o) => `-loop 1 -t ${o.d.toFixed(2)} -i ${o.png}`).join(' ');
-  let g = `[0:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=out:st=${INTRO - 0.5}:d=0.5[i];[1:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.6,fade=t=out:st=${(FILM_D - 0.8).toFixed(2)}:d=0.8[s];[2:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.6[e];[i][s][e]concat=n=3:v=1:a=0[b0]`;
+  let g = `[0:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=out:st=${INTRO - 0.5}:d=0.5[i];[1:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.6,fade=t=out:st=${(BODY_D - 0.8).toFixed(2)}:d=0.8[s];[2:v]scale=1920:1080,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.6[e];[i][s][e]concat=n=3:v=1:a=0[b0]`;
   all.forEach((o, k) => { const fd = o.kind ? 0.35 : 0.12; g += `;[${k + 3}:v]format=rgba,fade=t=in:st=0:d=${fd}:alpha=1,fade=t=out:st=${(o.d - fd).toFixed(2)}:d=${fd}:alpha=1,setpts=PTS-STARTPTS+${o.at.toFixed(3)}/TB[o${k}];[b${k}][o${k}]overlay=0:0:eof_action=pass:enable='between(t,${o.at.toFixed(3)},${(o.at + o.d).toFixed(3)})'[b${k + 1}]`; });
   fs.writeFileSync(path.join(WORK, 'graph.txt'), g);
   const master = path.join(WORK, 'master.mp4');
-  sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${SOFT}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
+  sh(`ffmpeg -y -v error -loop 1 -t ${INTRO} -i ${path.join(WORK, 'intro.png')} -i "${BODY}" -loop 1 -t ${END} -i ${path.join(WORK, 'end.png')} ${inputs} -i ${path.join(WORK, 'mix.wav')} -filter_complex_script ${path.join(WORK, 'graph.txt')} -map "[b${all.length}]" -map ${all.length + 3}:a -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k -t ${TOTAL.toFixed(2)} ${master}`);
   console.log('master done');
   // brand outro (media/brand/outro.mp4) after the end card: video dissolve + audio crossfade
   const OUTRO = path.join(ROOT, 'media/brand/outro.mp4'), masterO = path.join(WORK, 'master-outro.mp4');
@@ -101,8 +112,8 @@ const logo = b64('media/brand/logo-light.png');
   // ---- web encodes: two-pass, ~28MB (1080) / ~19MB (720), under the 32MB asset limit ----
   const enc = (args, out) => sh(`ffmpeg -y -v error ${args} -movflags +faststart ${path.join(OUT, out)}`);
   const two = (vf, vb, ab, out) => { const pl = path.join(WORK, 'x264-' + out); sh(`ffmpeg -y -v error -i ${masterO} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 1 -passlogfile ${pl} -an -f mp4 /dev/null`); enc(`-i ${masterO} ${vf} -c:v libx264 -preset slow -tune film -b:v ${vb} -pass 2 -passlogfile ${pl} -pix_fmt yuv420p -c:a aac -b:a ${ab}`, out); };
-  two('', '820k', '112k', 'daphna-1080.mp4');
-  two('-vf scale=1280:720', '540k', '96k', 'daphna-720.mp4');
+  two('', '680k', '96k', 'daphna-1080.mp4');
+  two('-vf scale=1280:720', '480k', '80k', 'daphna-720.mp4');
   sh(`ffmpeg -y -v error -ss 163.5 -i "${SRC}" -frames:v 1 -vf scale=1280:-2 -q:v 3 ${path.join(OUT, 'poster.jpg')}`);
   fs.writeFileSync(path.join(OUT, 'meta.json'), JSON.stringify({ intro: INTRO, total: +TOTAL.toFixed(2) }));
   console.log('done', fs.readdirSync(OUT).map((f) => f + ':' + Math.round(fs.statSync(path.join(OUT, f)).size / 1024) + 'K').join(' '));

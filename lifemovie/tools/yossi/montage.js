@@ -1,20 +1,23 @@
 // Closing photo montage for the Yossi demo film: "from the family album".
 // Each photo enters with a different animation, settles with a slow zoom, then joins a pile of memories.
-//   node montage.js <lastFilmFrame.png> <out.mp4>
+//   node montage.js <lastFilmFrame.png> <out.mp4> [config.json]
+// config.json (optional, for another film): { album, photos: [[file-prefix, caption, big?]], title, sub, end, slot }
 // Frames are rendered deterministically in Chromium (render(t) per frame) and piped to ffmpeg.
 const { chromium } = require('../node_modules/playwright');
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const [, , LAST, OUT] = process.argv;
+const [, , LAST, OUT, CFGF] = process.argv;
+const CFG = CFGF ? JSON.parse(fs.readFileSync(CFGF, 'utf8')) : {};
 const FPS = 24, W = 1920, H = 1080;
-const ALBUM = path.join(__dirname, 'album');
-const PHOTOS = [
+const ALBUM = CFG.album ? path.resolve(path.dirname(CFGF), CFG.album) : path.join(__dirname, 'album');
+const PHOTOS = (CFG.photos || [
   ['01', '1969 · הרדיו של אבא'], ['07', 'יוסי הצעיר'], ['02', '1976 · האוטובוס הראשון'], ['03', '1978 · הדייט בבית הקפה'],
   ['08', 'יוסי ורונית'], ['04', '1980 · החתונה'], ['09', 'החתן והכלה'], ['05', '1983 · נועה נולדה'], ['10', 'רונית ונועה'],
   ['11', 'בבית'], ['18', 'היום הראשון בבית הספר'], ['20', 'משחקים בסלון'], ['19', 'ארוחת שישי'], ['06', 'יום בים'],
   ['12', 'בחוף'], ['15', 'יוצאים לטיול'], ['13', 'טיול בהרים'], ['17', 'שניים על השביל'], ['14', 'על המנגל'], ['16', 'שקיעה ביחד'],
   ['21', '', 1], // finale: the young driver, full size, no frame
-].map(([n, cap, big]) => ({ file: fs.readdirSync(ALBUM).find((f) => f.startsWith(n + '_')), cap, big: !!big }));
-const T_IN = 1.2, T_TITLE = [0.9, 3.4], T0 = 3.0, SLOT = 2.4, T_END = 5.6;
+]).map(([n, cap, big]) => ({ file: fs.readdirSync(ALBUM).find((f) => f.startsWith(n + '_')), cap, big: !!big }));
+const T_IN = 1.2, T_TITLE = [0.9, 3.4], T0 = 3.0, SLOT = CFG.slot || 2.4, T_END = 5.6;
+const TXT = { title: CFG.title || 'מהאלבום המשפחתי', sub: CFG.sub || 'יוסי · 1956–2026', end: CFG.end || 'שבעים שנה. אלבום אחד של אהבה.' };
 const DUR = T0 + (PHOTOS.length - 1) * SLOT + 0.6 + T_END;
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '../node_modules/@fontsource', f)).toString('base64');
 const b64 = (f, t = 'image/jpeg') => `data:${t};base64,` + fs.readFileSync(f).toString('base64');
@@ -43,8 +46,8 @@ const html = `<!DOCTYPE html><html><head><style>
 <div class="leak" id="l1" style="background:radial-gradient(circle,#ffcf85,transparent 65%)"></div>
 <div class="leak" id="l2" style="background:radial-gradient(circle,#ff9e6b,transparent 65%)"></div>
 <div id="stage"></div><div id="vig"></div>
-<div id="title"><div><h1>מהאלבום המשפחתי</h1><p>יוסי · 1956–2026</p></div></div>
-<div id="endt">שבעים שנה. אלבום אחד של אהבה.</div>
+<div id="title"><div><h1>${TXT.title}</h1><p>${TXT.sub}</p></div></div>
+<div id="endt">${TXT.end}</div>
 <img id="last" src="${b64(LAST, 'image/png')}"><div id="dark"></div></div>
 <script>
 const P = ${JSON.stringify(PHOTOS.map((p) => ({ cap: p.cap, big: p.big, src: b64(path.join(ALBUM, p.file)) })))};
@@ -55,7 +58,7 @@ let seed=7;const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
 const els=P.map((p,i)=>{const d=document.createElement('div');d.className='ph'+(p.big?' big':'');d.innerHTML='<div class="im"><img src="'+p.src+'"></div><div class="cap">'+p.cap+'</div>';stage.appendChild(d);
   return {d,img:d.querySelector('img'),im:d.querySelector('.im'),rot:(rnd()*2-1)*4,dx:(rnd()*2-1)*60,dy:(rnd()*2-1)*20,
   pile:{x:(i%2?1:-1)*(560+rnd()*90),y:(rnd()*2-1)*170,r:(rnd()*2-1)*14},kb:i%2?1:-1};});
-Promise.all(els.map(e=>e.img.decode())).then(()=>{els.forEach(e=>{const r=e.img.naturalWidth/e.img.naturalHeight;const big=e.d.classList.contains('big');let h=big?Math.min(860,1500/r):Math.min(700,1180/r);e.im.style.width=h*r+'px';e.im.style.height=h+'px';e.w=h*r+44;e.h=h+22+92;});window.ready=true;});
+Promise.all(els.map(e=>e.img.decode())).then(()=>{els.forEach(e=>{const r=e.img.naturalWidth/e.img.naturalHeight;const big=e.d.classList.contains('big');let h=big?Math.min(860,1500/r):Math.min(700,1180/r,e.img.naturalHeight*1.5);e.im.style.width=h*r+'px';e.im.style.height=h+'px';e.w=h*r+44;e.h=h+22+92;});window.ready=true;});
 // grain
 const g=document.getElementById('grain').getContext('2d');const gi=g.createImageData(960,540);
 const clamp=(x)=>Math.max(0,Math.min(1,x));const eo=(x)=>1-Math.pow(1-x,3);const ei=(x)=>x*x*(3-2*x);
