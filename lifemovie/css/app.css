@@ -540,3 +540,4 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
   .wz-body .check input{width:20px;height:20px}
 }
 @media(max-width:639px){.contact-grid{margin-top:8px}.contact-grid~.wz-sec{margin-top:8px}.seg-chan{padding:3px}.seg-chan button{min-height:34px}}
+.bond .f{font-size:13.5px;margin-bottom:3px}.bond .in.sm{max-width:420px}

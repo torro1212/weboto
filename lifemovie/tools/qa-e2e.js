@@ -66,6 +66,8 @@ const f = (n) => path.join(FIX, n);
   await A.click('[data-gender="p"]'); await next();
   ok('הם: both names required', (await A.$$('.hero-person .err-msg')).length === 2);
   await A.fill('#p1Name', 'יוסף לוי'); await A.fill('#p2Name', 'רות לוי');
+  ok('הם: relationship text box', (await A.getAttribute('#hBond', 'type')) !== 'select' && (await A.$eval('#hBond', (e) => e.tagName)) === 'INPUT');
+  await A.fill('#hBond', 'זוג נשוי 50 שנה');
   await A.click('[data-gender="f"]'); await A.click('[data-gender="p"]');
   ok('הם: names kept after switching', (await A.inputValue('#p2Name')) === 'רות לוי');
   await A.click('[data-gender="f"]');
