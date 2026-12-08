@@ -45,8 +45,9 @@ window.LM = window.LM || {};
     ui.$$('.film video').forEach((o) => o.pause());
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  const DAPHNA = { len: '5:18' };
+  const DAPHNA = { len: '5:18' }, MAYA = { len: '__MAYALEN__' };
   const daphnaSrc = () => yossiSrc().replace('yossi/yossi-', 'daphna/daphna-');
+  const mayaSrc = () => yossiSrc().replace('yossi/yossi-', 'maya/maya-');
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
     const v = ui.$('video.trailer'); if (!v) return;
@@ -92,7 +93,7 @@ window.LM = window.LM || {};
       <section class="band" id="films"><div class="wrap">
         <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>צפו בסרטים שהפקנו. לחצו לצפייה כאן, עם קול.</p></div>
         <div class="films">
-          ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg']].map(([id, h, ev, len, poster]) => `
+          ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg'], ['maya', 'מאיה וגדעון, על אותו התדר', 'חתונת זהב', MAYA.len, 'media/demo/maya/poster.jpg']].map(([id, h, ev, len, poster]) => `
           <article class="film" data-film="${id}">
             <div class="th" role="button" tabindex="0" aria-label="ניגון: ${h}"><img src="${poster}" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span><span class="ev">${ev}</span></div>
             <div class="tx"><b>${h}</b></div>
@@ -137,7 +138,7 @@ window.LM = window.LM || {};
     const playFilm = (card) => {
       const th = card.querySelector('.th'); let v = th.querySelector('video');
       if (!v) {
-        const id = card.dataset.film, src = id === 'daphna' ? daphnaSrc() : yossiSrc();
+        const id = card.dataset.film, src = id === 'daphna' ? daphnaSrc() : id === 'maya' ? mayaSrc() : yossiSrc();
         v = document.createElement('video'); v.controls = true; v.playsInline = true; v.preload = 'auto'; v.poster = th.querySelector('img').src; v.src = src;
         th.classList.add('playing'); th.removeAttribute('role'); th.removeAttribute('tabindex'); th.innerHTML = ''; th.appendChild(v);
         v.addEventListener('play', () => ui.$$('video').forEach((o) => { if (o !== v && !o.paused) { if (o.classList.contains('trailer') && !o.dataset.full) o.dataset.hold = '1'; o.pause(); } }));
