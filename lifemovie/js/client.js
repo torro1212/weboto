@@ -260,17 +260,17 @@ window.LM = window.LM || {};
     const o = W.o, H = o.hero, P = H.gender === 'p';
     const ppl = P ? heroes() : [];
     const person = (x, i) => `
-        <div class="hero-person"><div class="hp-h"><h4>גיבור/ת ${i + 1}</h4>${i >= 2 ? `<button type="button" class="link" data-rmhero="${i}">${ic('x', 's')} הסרה</button>` : ''}</div><div class="grid2">
+        <div class="hero-person"><label class="hp-ph ${x.photo ? 'has' : ''}" for="hpIn" data-hpfor="${i}" aria-label="${x.photo ? 'החלפת התמונה' : 'הוספת תמונה'} של גיבור/ת ${i + 1}">${x.photo ? ui.img(x.photo.url, '') : `${ic('photo', 's')}<span>תמונה</span>`}</label><div class="hp-main"><div class="hp-h"><h4>גיבור/ת ${i + 1}</h4>${i >= 2 ? `<button type="button" class="link" data-rmhero="${i}">${ic('x', 's')} הסרה</button>` : ''}</div><div class="grid2">
           <div><label class="f" for="p${i + 1}Name">שם מלא</label><input class="in ${W.err['pp' + i] ? 'err' : ''}" id="p${i + 1}Name" data-bind="hero.people.${i}.name" value="${esc(x.name || '')}" placeholder="שם מלא" autocomplete="off">${W.err['pp' + i] ? '<p class="err-msg">נשמח לדעת את השם</p>' : ''}</div>
           <div><label class="f" for="p${i + 1}Nick">איך קוראים לו/לה במשפחה?</label><input class="in" id="p${i + 1}Nick" data-bind="hero.people.${i}.nickname" value="${esc(x.nickname || '')}" placeholder="כינוי במשפחה"></div>
           <div><label class="f" for="p${i + 1}Year">שנת לידה <span class="muted">(בערך)</span></label><input class="in" id="p${i + 1}Year" inputmode="numeric" maxlength="4" data-bind="hero.people.${i}.birthYear" value="${esc(x.birthYear || '')}" placeholder="שנת לידה"></div>
-        </div></div>`;
+        </div></div></div>`;
     const ph = { m: ['לדוגמה: יוסף כהן', 'סבא יוסי, אבא, יוסי'], f: ['לדוגמה: דבורה כץ', 'סבתא דבי, אמא, דבי'] }[H.gender] || ['', ''];
     return `
       <h2>ספרו לנו על גיבור הסרט</h2><p class="sub">רק כמה פרטים בסיסיים. את הסיפור נבנה בשלב הבא.</p>
       <div class="wz-sec stack">
         <div><label class="f">הסרט הוא על</label><div class="seg seg-sm" role="group">${[['m', 'הוא'], ['f', 'היא'], ['p', 'הם']].map(([v, l]) => `<button type="button" data-gender="${v}" aria-pressed="${H.gender === v}">${l}</button>`).join('')}</div></div>
-        ${P ? ppl.map(person).join('') + (ppl.length < 8 ? `<button type="button" class="add-hero" data-addhero>${ic('plus', 's')} הוספת גיבור/ה</button>` : '') + `<div class="bond"><label class="f" for="hBond">מה הקשר ביניהם?</label><input class="in sm" id="hBond" data-bind="hero.bond" value="${esc(H.bond || '')}" placeholder="לדוגמה: זוג נשוי 50 שנה, אחים, חברים" maxlength="80"></div>` : `<div class="grid2">
+        ${P ? '<input type="file" id="hpIn" class="sr" accept="image/*">' + ppl.map(person).join('') + (ppl.length < 8 ? `<button type="button" class="add-hero" data-addhero>${ic('plus', 's')} הוספת גיבור/ה</button>` : '') + `<div class="bond"><label class="f" for="hBond">מה הקשר ביניהם?</label><input class="in sm" id="hBond" data-bind="hero.bond" value="${esc(H.bond || '')}" placeholder="לדוגמה: זוג נשוי 50 שנה, אחים, חברים" maxlength="80"></div>` : `<div class="grid2">
           <div><label class="f" for="hName">שם מלא</label><input class="in ${W.err.name ? 'err' : ''}" id="hName" data-bind="hero.name" value="${esc(H.name)}" placeholder="${ph[0]}" autocomplete="off">${W.err.name ? '<p class="err-msg">נשמח לדעת את שם גיבור הסרט</p>' : ''}</div>
           <div><label class="f" for="hNick">איך קוראים ${g('{לו|לה}')} במשפחה?</label><input class="in" id="hNick" data-bind="hero.nickname" value="${esc(H.nickname)}" placeholder="${ph[1]}"></div>
           <div><label class="f" for="hYear">שנת לידה <span class="muted">(בערך זה בסדר)</span></label><input class="in" id="hYear" inputmode="numeric" maxlength="4" data-bind="hero.birthYear" value="${esc(H.birthYear)}" placeholder="1946"></div>
@@ -433,9 +433,11 @@ window.LM = window.LM || {};
       if (t.dataset.extra) { o.extras = t.checked ? [...new Set([...o.extras, t.dataset.extra])] : o.extras.filter((x) => x !== t.dataset.extra); save(); const el = document.getElementById('pkTotal'); if (el) el.textContent = U.money(LM.pricing(o, S.cfg).total); }
       if (t.id === 'evDate') { redraw(); }
       if (t.id === 'phIn') { upload(Array.from(t.files || [])); t.value = ''; }
+      if (t.id === 'hpIn') { heroPhoto(t.files && t.files[0]); t.value = ''; }
       if (t.id === 'docIn') { handleDoc(t.files && t.files[0]); t.value = ''; }
     });
     body.addEventListener('click', (e) => {
+      const hp = e.target.closest('[data-hpfor]'); if (hp) { W.hpIdx = +hp.dataset.hpfor; return; }
       const add = e.target.closest('[data-addto]'); if (add) { W.upCat = add.dataset.addto; return; }
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
@@ -495,6 +497,15 @@ window.LM = window.LM || {};
     renderWizard();
   }
 
+  async function heroPhoto(f) {
+    const i = W.hpIdx; if (!f || i == null || !heroes()[i]) return;
+    if (f.size > 40 * 1024 * 1024) return ui.toast('הקובץ גדול מדי (מעל 40MB)', 'err');
+    if (!W.created) await save(null, true);
+    const lbl = document.querySelector(`[data-hpfor="${i}"]`); if (lbl) lbl.innerHTML = '<span class="spin dark"></span>';
+    try { const r = await LM.storage.putImage(f); heroes()[i].photo = { url: r.url, assetId: r.assetId || null }; await save(); }
+    catch (e) { console.error(e); ui.toast('התמונה לא נקלטה. נסו JPG או PNG', 'err'); }
+    redraw();
+  }
   async function upload(files) {
     if (!files.length) return;
     if (!W.created) await save(null, true);

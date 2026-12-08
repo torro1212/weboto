@@ -557,3 +557,11 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
 .hero-person .f{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hero-person{padding:8px 12px 10px}.hero-person .hp-h{margin-bottom:6px;min-height:22px}.hero-person h4{font-size:13.5px}
 .hero-person .grid2{gap:6px 8px}
+/* photo per hero */
+.hero-person{display:flex;gap:10px;align-items:flex-start}
+.hp-main{flex:1;min-width:0}
+.hp-ph{flex:none;width:64px;height:64px;margin-top:26px;border-radius:50%;border:1.5px dashed #cdbf9d;background:var(--cream);color:var(--navy);display:grid;place-items:center;align-content:center;gap:1px;cursor:pointer;overflow:hidden;font-size:11.5px;font-weight:600;text-align:center}
+.hp-ph svg{width:18px;height:18px}
+.hp-ph.has{border:2px solid var(--gold);padding:0}.hp-ph img{width:100%;height:100%;object-fit:cover}
+.hp-ph:hover{background:#fff6e2}
+.hp-av{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-inline-end:8px}

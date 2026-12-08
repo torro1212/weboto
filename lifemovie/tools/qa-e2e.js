@@ -68,6 +68,9 @@ const f = (n) => path.join(FIX, n);
   await A.fill('#p1Name', 'יוסף לוי'); await A.fill('#p2Name', 'רות לוי');
   ok('הם: relationship text box', (await A.getAttribute('#hBond', 'type')) !== 'select' && (await A.$eval('#hBond', (e) => e.tagName)) === 'INPUT');
   await A.fill('#hBond', 'זוג נשוי 50 שנה');
+  { const [fc] = await Promise.all([A.waitForEvent('filechooser'), A.click('[data-hpfor="1"]')]); await fc.setFiles(f('portrait-before.jpg')); }
+  await A.waitForSelector('[data-hpfor="1"].has img', { timeout: 8000 }).catch(() => {});
+  ok('הם: photo per hero', !!(await A.$('[data-hpfor="1"].has img')) && !(await A.$('[data-hpfor="0"].has')));
   await A.click('[data-gender="f"]'); await A.click('[data-gender="p"]');
   ok('הם: names kept after switching', (await A.inputValue('#p2Name')) === 'רות לוי');
   await A.click('[data-addhero]'); await A.waitForTimeout(150);
