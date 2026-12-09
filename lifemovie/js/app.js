@@ -22,6 +22,9 @@
     // the personal area needs a login with a one-time code (SMS / email)
     if ((h === 'my' || h.startsWith('track-') || h.startsWith('edit-')) && !LM.auth.session()) return LM.client.login(h);
     if (h.startsWith('edit-')) { const m = h.match(/^edit-(.+)-(\d)$/); if (m) return LM.client.wizard(m[1], +m[2], true); }
+    if (h === 'terms') return LM.client.terms();
+    if (h === 'privacy') return LM.client.privacy();
+    if (h === 'accessibility') return LM.client.accessibility();
     if (h === 'my') return LM.client.mine();
     if (h.startsWith('track-')) return LM.client.track(h.slice(6));
     return LM.client.home();

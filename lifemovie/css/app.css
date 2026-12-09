@@ -578,3 +578,6 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
 .login-wrap{padding-block:48px 80px;max-width:460px}
 .login-card h1{font-size:clamp(26px,5vw,34px);margin-bottom:6px}
 @media(min-width:1100px){.films{grid-template-columns:repeat(3,1fr)}}
+.legal-body h2{font-size:20px;margin:22px 0 8px}.legal-body h2:first-child{margin-top:0}
+.legal-body p,.legal-body li{line-height:1.75}.legal-body ul{padding-inline-start:20px;margin:6px 0 10px}.legal-body li{margin-bottom:4px}
+footer.foot a{color:#d8c08a}
