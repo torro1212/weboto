@@ -477,17 +477,18 @@ window.LM = window.LM || {};
     if (id === 'contact') { if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!o.contact.consent) W.err.consent = 1; }
     return !Object.keys(W.err).length;
   }
+  const sendErr = (e) => (e && e.code === 'wait' ? 'קוד נשלח לפני רגע. אפשר לבקש שוב בעוד חצי דקה' : e && e.code === 'rate' ? 'נשלחו יותר מדי קודים. נסו שוב בעוד שעה' : 'שליחת הקוד נכשלה, נסו שוב');
   async function sendCode(channel) {
     const o = W.o; const to = channel === 'email' ? String(o.contact.email).trim().toLowerCase() : U.normPhone(o.contact.phone);
     const btn = document.querySelector('[data-next]'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> שולחים קוד…'; }
     try { const r = await LM.auth.send({ channel, to }); W.otp = { channel, to, mock: r.mockCode || '', code: '', err: '' }; }
-    catch (e) { console.error(e); ui.toast('שליחת הקוד נכשלה, נסו שוב', 'err'); }
+    catch (e) { console.error(e); ui.toast(sendErr(e), 'err'); }
     redraw(); setTimeout(() => document.getElementById('otpCode')?.focus(), 50);
   }
   async function checkCode() {
     const o = W.o; const code = (document.getElementById('otpCode') || {}).value || '';
     if (!/^\d{6}$/.test(code.trim())) { W.otp.err = 'הקוד הוא 6 ספרות'; return redraw(); }
-    const r = await LM.auth.verify({ to: W.otp.to, code });
+    const r = await LM.auth.verify({ to: W.otp.to, code, order: o.id });
     if (!r.ok) { W.otp.err = r.reason === 'expired' ? 'הקוד פג תוקף. שלחו קוד חדש' : r.reason === 'tries' ? 'יותר מדי ניסיונות. שלחו קוד חדש' : 'הקוד לא נכון'; W.otp.code = code; return redraw(); }
     o.contact.verified = { to: W.otp.to, via: W.otp.channel, at: U.now() };
     LM.auth.setSession({ to: W.otp.to, via: W.otp.channel, at: U.now(), token: r.token || null });
@@ -582,9 +583,13 @@ window.LM = window.LM || {};
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span> מעבירים לתשלום…';
     try {
       await save(null, true);
-      const res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
+      let res;
+      if (LM.data.pay) { // the server records the payment
+        const patch0 = LM.flow.pay(o, S.cfg, { status: 'paid' });
+        res = await LM.data.pay(o.id, patch0);
+      } else res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
       const patch = LM.flow.pay(o, S.cfg, res);
-      await LM.data.patch(LM.data.uid, o.id, patch);
+      if (!LM.data.pay) await LM.data.patch(LM.data.uid, o.id, patch);
       S.mine = S.mine.map((x) => (x.id === o.id ? U.merge(U.clone(x), patch) : x)); // cloud docs are frozen: replace, never mutate
       const paid = patch.payment.status === 'paid';
       W.o = null; location.hash = paid ? `#edit-${o.id}-${S_EVENT}` : '#track-' + o.id;
@@ -642,7 +647,7 @@ window.LM = window.LM || {};
       if (mail ? !U.isMail(raw) : !U.isMobile(raw)) { L.err = 'מספר נייד (050-1234567) או כתובת מייל'; return paint(); }
       const to = mail ? raw.toLowerCase() : U.normPhone(raw); L.err = '';
       try { const r = await LM.auth.send({ channel: mail ? 'email' : 'sms', to }); L.otp = { channel: mail ? 'email' : 'sms', to, mock: r.mockCode || '', code: '', err: '' }; }
-      catch (e) { ui.toast('שליחת הקוד נכשלה, נסו שוב', 'err'); }
+      catch (e) { ui.toast(sendErr(e), 'err'); }
       paint();
     };
     const check = async () => {

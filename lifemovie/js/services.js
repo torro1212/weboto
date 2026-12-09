@@ -95,6 +95,61 @@ window.LM = window.LM || {};
     return { doc, collection: coll, _raw: () => mem, _reset: () => { mem = {}; persist(); } };
   }
 
+  /* ---------------- Cloudflare store: the same surface, over /api (worker/index.js). Changes arrive by polling. ---------------- */
+  const TOK = 'lm-token';
+  const tokGet = () => { try { return localStorage.getItem(TOK) || CloudDB.mem || ''; } catch (e) { return CloudDB.mem || ''; } };
+  const tokSet = (t) => { CloudDB.mem = t || ''; try { if (t) localStorage.setItem(TOK, t); else localStorage.removeItem(TOK); } catch (e) {} };
+  function CloudDB() {
+    async function call(method, url, body) {
+      const r = await fetch('/api/' + url, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) throw { code: j.error || 'unavailable', status: r.status, message: j.error || 'http ' + r.status };
+      return j;
+    }
+    const watchers = new Set(); let timer = null;
+    const kick = () => watchers.forEach((w) => w.poll());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+    function watch(fetcher, next, err) {
+      const w = { last: null, alive: true, busy: false };
+      w.poll = async () => {
+        if (w.busy) return; w.busy = true;
+        try { const [key, val] = await fetcher(); if (w.alive && key !== w.last) { w.last = key; next(val); } }
+        catch (e) { if (w.alive && err) err(e); }
+        finally { w.busy = false; }
+      };
+      watchers.add(w); w.poll();
+      if (!timer) timer = setInterval(() => { if (!document.hidden) kick(); }, 4000);
+      return () => { w.alive = false; watchers.delete(w); };
+    }
+    const after = (p) => p.then((v) => { setTimeout(kick, 0); return v; });
+    const q = (path) => encodeURIComponent(path);
+    const snap = (path, exists, d) => ({ id: path.split('/').pop(), exists: !!exists, data: () => (exists ? U.clone(d) : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
+    const qs = (docs) => ({ docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false }, docChanges: () => [] });
+    function doc(path) {
+      const read = () => call('GET', 'doc?path=' + q(path));
+      return {
+        id: path.split('/').pop(), path,
+        get: async () => { const j = await read(); return snap(path, j.exists, j.data); },
+        set: (d) => after(call('PUT', 'doc?path=' + q(path), { data: d })),
+        update: (d) => after(call('PATCH', 'doc?path=' + q(path), { data: d })),
+        delete: () => after(call('DELETE', 'doc?path=' + q(path))),
+        onSnapshot: (next, err) => watch(async () => { const j = await read(); return [j.exists + ':' + j.updated, snap(path, j.exists, j.data)]; }, next, err),
+        collection: (sub) => coll(path + '/' + sub),
+      };
+    }
+    function coll(path) {
+      const list = async () => (await call('GET', 'list?path=' + q(path))).docs;
+      const toQs = (ds) => qs(ds.map((d) => snap(d.path, true, d.data)));
+      return {
+        path, doc: (id) => doc(path + '/' + (id || U.id())),
+        get: async () => toQs(await list()),
+        onSnapshot: (next, err) => watch(async () => { const ds = await list(); return [ds.map((d) => d.path + ':' + d.updated).join('|'), toQs(ds)]; }, next, err),
+        add: async (d) => { const r = doc(path + '/' + U.id()); await r.set(d); return r; },
+      };
+    }
+    return { doc, collection: coll, call, kick, watch };
+  }
+
   /* ---------------- data facade ---------------- */
   const data = {
     mode: 'local', db: null, uid: null, canWrite: true, isStudio: false, isOwner: false, assets: null, downloads: null, sample: null,
@@ -102,6 +157,12 @@ window.LM = window.LM || {};
   };
 
   data.init = async () => {
+    const devHost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port !== '8787'; // 8787 = wrangler dev
+    if (location.protocol !== 'file:' && !devHost && !(window.claude && typeof window.claude.use === 'function')) {
+      let hello = null;
+      try { const ac = new AbortController(); setTimeout(() => ac.abort(), 4000); const r = await fetch('/api/hello', { signal: ac.signal, cache: 'no-store' }); hello = r.ok ? await r.json() : null; } catch (e) {}
+      if (hello && hello.app === 'lifemovie') return initCloudflare(hello);
+    }
     let db = null, user = null;
     const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.protocol === 'file:';
     const t0 = Date.now();
@@ -132,13 +193,43 @@ window.LM = window.LM || {};
     }
   };
 
+  async function initCloudflare(hello) {
+    const db = CloudDB();
+    data.mode = 'cloud'; data.backend = 'cf'; data.db = db; data.server = hello; data.canWrite = true;
+    let me = null;
+    if (tokGet()) { try { me = await db.call('GET', 'me'); } catch (e) { me = null; } }
+    if (!me || !me.uid) { const a = await db.call('POST', 'anon'); tokSet(a.token); me = { uid: a.uid, to: null, admin: false }; }
+    data.uid = me.uid; data.isStudio = !!me.admin; data.isOwner = !!me.admin;
+    // the login shown on the page follows the server's token
+    const s = LM.auth.session();
+    if (me.to && (!s || s.to !== me.to)) LM.auth.setSession({ to: me.to, via: me.to.includes('@') ? 'email' : 'sms', at: U.now() });
+    if (!me.to && s) LM.auth.setSession(null);
+    LM.auth.provider = 'server'; LM.auth.endpoint = '/api';
+    // the studio reads every order in one request
+    data.watchAll = (cb, err) => db.watch(async () => { const j = await db.call('GET', 'orders'); return [j.docs.map((d) => d.path + ':' + d.updated).join('|'), j.docs.map((d) => d.data)]; }, cb, err);
+    // payment is recorded by the server, never by the page
+    data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.payment; };
+  }
+  // after a login with a code: the account's id and token replace the anonymous ones
+  data.setAccount = (a) => {
+    if (data.backend !== 'cf' || !a || !a.token) return;
+    const wasAdmin = data.isStudio;
+    tokSet(a.token); data.uid = a.uid;
+    if (!!a.admin !== wasAdmin) { setTimeout(() => location.reload(), 30); return; }
+    mineSubs.forEach((m) => { m.unsub && m.unsub(); m.start(); });
+  };
+  data.signOut = () => { tokSet(''); };
+  const mineSubs = [];
+
   const orderPath = (clientId, oid) => `clients/${clientId}/orders/${oid}`;
   data.orderPath = orderPath;
 
   // customer: my orders
   data.watchMine = (cb, err) => {
     if (!data.uid) { cb([]); return () => {}; }
-    return data.db.collection(`clients/${data.uid}/orders`).onSnapshot((s) => cb(s.docs.filter((d) => d.exists).map((d) => d.data())), err);
+    const m = { start: () => { m.unsub = data.db.collection(`clients/${data.uid}/orders`).onSnapshot((s) => cb(s.docs.filter((d) => d.exists).map((d) => d.data())), err); } };
+    m.start(); mineSubs.push(m);
+    return () => { m.unsub && m.unsub(); mineSubs.splice(mineSubs.indexOf(m), 1); };
   };
   data.createOrder = async (o) => {
     o.clientId = data.uid;
@@ -266,18 +357,23 @@ window.LM = window.LM || {};
     async send({ channel, to }) {
       if (this.provider === 'server') {
         const r = await fetch(this.endpoint + '/otp/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel, to }) });
-        if (!r.ok) throw new Error('send'); return { ok: true };
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) { const e = new Error(j.error || 'send'); e.code = j.error || 'send'; throw e; }
+        this.last = { to, channel, code: j.dev || null };
+        return { ok: true, mockCode: j.dev || '' };
       }
       await new Promise((r) => setTimeout(r, 400));
       const code = String(Math.floor(100000 + Math.random() * 900000));
       this._codes[to] = { code, exp: Date.now() + 10 * 60000, tries: 0 }; this.last = { to, channel, code };
       return { ok: true, mockCode: code };
     },
-    async verify({ to, code }) {
+    async verify({ to, code, order }) {
       code = String(code || '').replace(/\D/g, '');
       if (this.provider === 'server') {
-        const r = await fetch(this.endpoint + '/otp/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to, code }) });
-        const j = r.ok ? await r.json() : {}; return { ok: !!j.ok, token: j.token || null };
+        const r = await fetch(this.endpoint + '/otp/verify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: JSON.stringify({ to, code, order: order || null }) });
+        const j = r.ok ? await r.json() : {};
+        if (j.ok) LM.data.setAccount(j);
+        return { ok: !!j.ok, reason: j.reason || (r.ok ? 'wrong' : 'server'), token: j.token || null, verified: j.verified || null };
       }
       await new Promise((r) => setTimeout(r, 300));
       const c = this._codes[to];
@@ -287,8 +383,11 @@ window.LM = window.LM || {};
       delete this._codes[to]; return { ok: true, token: null };
     },
     session() { try { const s = JSON.parse(localStorage.getItem(authKey) || 'null'); return s && s.to && Date.now() - new Date(s.at).getTime() < 30 * 86400000 ? s : null; } catch (e) { return this._mem || null; } },
-    setSession(s) { this._mem = s; try { localStorage.setItem(authKey, JSON.stringify(s)); } catch (e) {} },
-    logout() { this._mem = null; try { localStorage.removeItem(authKey); } catch (e) {} },
+    setSession(s) { this._mem = s; try { if (s) localStorage.setItem(authKey, JSON.stringify(s)); else localStorage.removeItem(authKey); } catch (e) {} },
+    logout() {
+      this._mem = null; try { localStorage.removeItem(authKey); } catch (e) {}
+      if (LM.data.backend === 'cf') { LM.data.signOut(); setTimeout(() => location.reload(), 60); } // a fresh anonymous id
+    },
   };
   // a code box used by the wizard and the login page: returns HTML; wire with LM.auth.bindBox
   LM.auth.box = (st) => {

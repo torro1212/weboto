@@ -9,7 +9,7 @@
     const studio = h.startsWith('studio');
     if (!studio && LM.st && LM.st.unsub) { LM.st.unsub(); LM.st.unsub = null; LM.st.docFor = null; }
     if (studio) {
-      if (!LM.data.isStudio) return noAccess();
+      if (!LM.data.isStudio) return LM.data.backend === 'cf' && !LM.auth.session() ? LM.client.login(h) : noAccess();
       if (h === 'studio') return LM.studio.dash();
       if (h === 'studio-orders') return LM.studio.orders();
       if (h === 'studio-archive') return LM.studio.archive();

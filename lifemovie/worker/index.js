@@ -1,0 +1,290 @@
+/* LifeMovie API on Cloudflare Workers + D1.
+ *
+ * The site keeps its data as JSON documents addressed by path (the same model the page already uses):
+ *   config/main                      prices, automations          read: anyone        write: studio
+ *   clients/<uid>                    customer index               read/write: that customer or studio
+ *   clients/<uid>/orders/<oid>       an order                     read/write: that customer or studio
+ *   clients/<uid>/img/<id>           a customer's photo            read/write: that customer or studio
+ *   studio/<oid>                     internal notes                studio only
+ *
+ * Who is who:
+ *   - every visitor gets an anonymous id (a-…) with a signed token, so a draft order can be saved before login;
+ *   - a one-time code (SMS / email) turns that into the account of that phone or email (u-…), and the drafts move with it;
+ *   - the studio is the list of phones / emails in meta 'admins'.
+ * Fields only the server may set on a customer's order: payment, contact.verified, and the status moves past "new".
+ */
+
+const J = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });
+const bad = (msg, status = 400) => J({ ok: false, error: msg }, status);
+const enc = new TextEncoder();
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uStr = (s) => b64u(enc.encode(s));
+const unb64uStr = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+const sha256 = async (s) => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const rand = (n = 12) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+const now = () => Date.now();
+const iso = () => new Date().toISOString();
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const merge = (a, b) => { const out = isObj(a) ? { ...a } : {}; for (const [k, v] of Object.entries(b || {})) out[k] = isObj(v) && isObj(out[k]) ? merge(out[k], v) : v; return out; };
+const normPhone = (p) => String(p || '').replace(/[^\d]/g, '').replace(/^972/, '0');
+const isMobile = (p) => /^05\d{8}$/.test(p);
+const isMail = (m) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/.test(m);
+const normTo = (to) => { const s = String(to || '').trim(); return s.includes('@') ? s.toLowerCase() : normPhone(s); };
+const PATH_RE = /^[A-Za-z0-9_-]{1,80}(\/[A-Za-z0-9_-]{1,80}){0,5}$/;
+const parentOf = (p) => p.split('/').slice(0, -1).join('/');
+const MAX_DOC = 1_900_000;
+
+/* ---------- small key/value in D1 ---------- */
+async function meta(env, k) { const r = await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first(); return r ? r.v : null; }
+async function setMeta(env, k, v) { await env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run(); }
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, parent TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS docs_parent ON docs(parent)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS otp (dest TEXT PRIMARY KEY, hash TEXT NOT NULL, exp INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS sendlog (dest TEXT NOT NULL, at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS sendlog_dest ON sendlog(dest, at)'),
+  ]);
+  schemaReady = true;
+}
+
+/* ---------- signed tokens (the signing key is made once and kept in D1, never sent anywhere) ---------- */
+let keyCache = null;
+async function signKey(env) {
+  if (keyCache) return keyCache;
+  let raw = await meta(env, 'sign_key');
+  if (!raw) { raw = rand(32); await env.DB.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('sign_key', raw).run(); raw = await meta(env, 'sign_key'); }
+  keyCache = await crypto.subtle.importKey('raw', enc.encode(raw), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  return keyCache;
+}
+async function makeToken(env, claims) {
+  const body = b64uStr(JSON.stringify({ ...claims, iat: now() }));
+  const sig = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode(body)));
+  return body + '.' + sig;
+}
+async function readToken(env, req) {
+  const h = req.headers.get('authorization') || '';
+  const t = h.startsWith('Bearer ') ? h.slice(7) : '';
+  const [body, sig] = t.split('.');
+  if (!body || !sig) return null;
+  const want = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode(body)));
+  if (want.length !== sig.length) return null;
+  let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i);
+  if (diff) return null;
+  try {
+    const c = JSON.parse(unb64uStr(body));
+    const maxAge = c.to ? 30 * 86400000 : 365 * 86400000;
+    if (!c.uid || now() - c.iat > maxAge) return null;
+    return c;
+  } catch (e) { return null; }
+}
+async function admins(env) { try { return JSON.parse((await meta(env, 'admins')) || '[]').map(normTo); } catch (e) { return []; } }
+async function who(env, req) {
+  const c = await readToken(env, req);
+  if (!c) return { uid: null, to: null, admin: false };
+  const admin = !!(c.to && (await admins(env)).includes(c.to));
+  return { uid: c.uid, to: c.to || null, admin };
+}
+const accountUid = async (to) => 'u-' + (await sha256('lm-account:' + to)).slice(0, 22);
+
+/* ---------- access rules ---------- */
+function canRead(me, path) {
+  if (path === 'config' || path.startsWith('config/')) return true;
+  if (me.admin) return true;
+  const s = path.split('/');
+  return s[0] === 'clients' && s.length >= 2 && !!me.uid && s[1] === me.uid;
+}
+function canWrite(me, path) {
+  if (me.admin) return true;
+  const s = path.split('/');
+  if (s[0] !== 'clients' || s.length < 2 || !me.uid || s[1] !== me.uid) return false;
+  return s.length === 2 || (s.length === 4 && (s[2] === 'orders' || s[2] === 'img'));
+}
+const isOrder = (path) => /^clients\/[^/]+\/orders\/[^/]+$/.test(path);
+// a customer may not set payment or proof of the code, and may move the status only draft → … → new
+function guardOrder(prev, next) {
+  const out = { ...next };
+  out.payment = prev ? prev.payment : undefined;
+  if (out.payment === undefined) delete out.payment;
+  const pv = prev && prev.contact && prev.contact.verified;
+  if (out.contact) { out.contact = { ...out.contact }; if (pv) out.contact.verified = pv; else delete out.contact.verified; }
+  const ps = prev ? prev.status : 'draft';
+  const ok = (ps === next.status) || (ps === 'materials' && next.status === 'new') || (!prev && next.status === 'draft');
+  if (!ok) out.status = ps;
+  if (prev) { out.paidAt = prev.paidAt; if (out.paidAt === undefined) delete out.paidAt; }
+  return out;
+}
+
+/* ---------- documents ---------- */
+async function getDoc(env, path) { const r = await env.DB.prepare('SELECT data, updated FROM docs WHERE path=?').bind(path).first(); return r ? { data: JSON.parse(r.data), updated: r.updated } : null; }
+async function putDoc(env, path, data) {
+  const s = JSON.stringify(data);
+  if (s.length > MAX_DOC) { const e = new Error('too_big'); e.status = 413; throw e; }
+  await env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, parent=excluded.parent, updated=excluded.updated').bind(path, parentOf(path), s, now()).run();
+}
+async function listDocs(env, parent) {
+  const r = await env.DB.prepare('SELECT path, data, updated FROM docs WHERE parent=? ORDER BY path').bind(parent).all();
+  return r.results.map((x) => ({ path: x.path, data: JSON.parse(x.data), updated: x.updated }));
+}
+
+async function docRoute(env, req, me, url) {
+  const path = url.searchParams.get('path') || '';
+  if (!PATH_RE.test(path)) return bad('path');
+  if (req.method === 'GET') {
+    if (!canRead(me, path)) return bad('forbidden', 403);
+    const d = await getDoc(env, path);
+    return J({ ok: true, exists: !!d, data: d ? d.data : null, updated: d ? d.updated : 0 });
+  }
+  if (!canWrite(me, path)) return bad('forbidden', 403);
+  if (req.method === 'DELETE') {
+    if (!me.admin && isOrder(path)) { const d = await getDoc(env, path); if (d && d.data.status !== 'draft') return bad('forbidden', 403); }
+    await env.DB.prepare('DELETE FROM docs WHERE path=?').bind(path).run();
+    return J({ ok: true });
+  }
+  const body = await req.json().catch(() => null);
+  if (!body || !isObj(body.data)) return bad('body');
+  const prev = await getDoc(env, path);
+  let next;
+  if (req.method === 'PUT') next = body.data;
+  else if (req.method === 'PATCH') { if (!prev) return bad('missing', 404); next = merge(prev.data, body.data); }
+  else return bad('method', 405);
+  if (!me.admin && isOrder(path)) next = guardOrder(prev && prev.data, next);
+  await putDoc(env, path, next);
+  return J({ ok: true });
+}
+
+async function listRoute(env, me, url) {
+  const parent = url.searchParams.get('path') || '';
+  if (!PATH_RE.test(parent)) return bad('path');
+  if (parent === 'clients' ? !me.admin : !canRead(me, parent + '/x')) return bad('forbidden', 403);
+  return J({ ok: true, docs: await listDocs(env, parent) });
+}
+
+// every order of every customer, for the studio, in one request
+async function allOrders(env, me) {
+  if (!me.admin) return bad('forbidden', 403);
+  const r = await env.DB.prepare("SELECT path, data, updated FROM docs WHERE path LIKE 'clients/%/orders/%' AND parent LIKE 'clients/%/orders'").all();
+  return J({ ok: true, docs: r.results.map((x) => ({ path: x.path, data: JSON.parse(x.data), updated: x.updated })) });
+}
+
+/* ---------- one-time code ---------- */
+async function sendOtp(env, req) {
+  const b = await req.json().catch(() => ({}));
+  const to = normTo(b.to); const channel = to.includes('@') ? 'email' : 'sms';
+  if (channel === 'sms' ? !isMobile(to) : !isMail(to)) return bad('to');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const hour = now() - 3600000;
+  const [byDest, byIp, last] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind(to, hour).first(),
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('ip:' + ip, hour).first(),
+    env.DB.prepare('SELECT sent FROM otp WHERE dest=?').bind(to).first(),
+  ]);
+  if (byDest.n >= 5 || byIp.n >= 20) return bad('rate', 429);
+  if (last && now() - last.sent < 30000) return bad('wait', 429);
+  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash, exp=excluded.exp, tries=0, sent=excluded.sent').bind(to, await sha256(to + ':' + code), now() + 10 * 60000, now()),
+    env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?)').bind(to, now(), 'ip:' + ip, now()),
+    env.DB.prepare('DELETE FROM sendlog WHERE at<?').bind(now() - 86400000),
+  ]);
+  const sent = await deliver(env, channel, to, code);
+  if (sent) return J({ ok: true, channel });
+  if (env.OTP_DEV === '1') return J({ ok: true, channel, dev: code }); // until sending is connected: the page shows the code
+  return bad('send', 502);
+}
+
+// Sends the code by SMS or email. Returns true when it went out.
+// Not connected yet: ActiveTrail goes here (its key saved as a Worker secret, never in this file).
+// Until then nothing is sent, and with OTP_DEV "1" the page shows the code.
+async function deliver(env, channel, to, code) { // eslint-disable-line no-unused-vars
+  return false;
+}
+
+async function verifyOtp(env, req) {
+  const b = await req.json().catch(() => ({}));
+  const to = normTo(b.to); const code = String(b.code || '').replace(/\D/g, '');
+  const row = await env.DB.prepare('SELECT hash, exp, tries FROM otp WHERE dest=?').bind(to).first();
+  if (!row || now() > row.exp) return J({ ok: false, reason: 'expired' });
+  if (row.tries >= 5) return J({ ok: false, reason: 'tries' });
+  if ((await sha256(to + ':' + code)) !== row.hash) { await env.DB.prepare('UPDATE otp SET tries=tries+1 WHERE dest=?').bind(to).run(); return J({ ok: false, reason: row.tries + 1 >= 5 ? 'tries' : 'wrong' }); }
+  await env.DB.prepare('DELETE FROM otp WHERE dest=?').bind(to).run();
+  const uid = await accountUid(to);
+  const via = to.includes('@') ? 'email' : 'sms';
+  // move what this browser saved before the login (draft orders) into the account
+  const prev = await readToken(env, req);
+  if (prev && prev.uid && prev.uid !== uid && prev.uid.startsWith('a-')) {
+    const from = 'clients/' + prev.uid;
+    const rows = (await env.DB.prepare('SELECT path, data FROM docs WHERE path=? OR path LIKE ?').bind(from, from + '/%').all()).results;
+    const st = [];
+    for (const r of rows) {
+      const np = 'clients/' + uid + r.path.slice(from.length);
+      const d = JSON.parse(r.data); if (d && d.clientId === prev.uid) d.clientId = uid; if (r.path === from) d.id = uid;
+      st.push(env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(np, parentOf(np), JSON.stringify(d), now()));
+      st.push(env.DB.prepare('DELETE FROM docs WHERE path=?').bind(r.path));
+    }
+    if (st.length) await env.DB.batch(st);
+  }
+  // proof of the code on the order it was asked for (only the server writes this)
+  const verified = { to, via, at: iso() };
+  if (b.order && /^[A-Za-z0-9_-]{1,80}$/.test(b.order)) {
+    const p = `clients/${uid}/orders/${b.order}`; const d = await getDoc(env, p);
+    if (d) { const c = d.data.contact || {}; if (normPhone(c.phone) === to || String(c.email || '').trim().toLowerCase() === to) await putDoc(env, p, merge(d.data, { contact: { verified } })); }
+  }
+  const token = await makeToken(env, { uid, to });
+  return J({ ok: true, token, uid, to, verified, admin: (await admins(env)).includes(to) });
+}
+
+/* ---------- payment ---------- */
+// Until a provider is connected (PAY_MODE "mock") the order is marked paid without charging anyone.
+async function pay(env, req, me) {
+  const b = await req.json().catch(() => null);
+  if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '') || !isObj(b.patch)) return bad('body');
+  if (!me.uid || !me.to) return bad('login', 401);
+  const path = `clients/${me.uid}/orders/${b.order}`;
+  const d = await getDoc(env, path);
+  if (!d) return bad('missing', 404);
+  const o = d.data;
+  if (o.payment && o.payment.status === 'paid') return bad('paid', 409);
+  const v = o.contact && o.contact.verified;
+  if (!v || v.to !== me.to) return bad('verify', 403);
+  if (env.PAY_MODE !== 'mock') return bad('provider', 501);
+  const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
+  const payment = { status: 'paid', amount, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
+  const patch = { ...b.patch }; delete patch.payment; delete patch.contact;
+  const next = merge(o, { ...patch, status: 'materials', paidAt: iso(), payment });
+  await putDoc(env, path, next);
+  return J({ ok: true, payment });
+}
+
+/* ---------- router ---------- */
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try {
+      await ensureSchema(env);
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const o = req.headers.get('origin');
+        if (o && o !== url.origin) return bad('origin', 403);
+      }
+      const r = url.pathname.slice(5);
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1' && !env.ACTIVETRAIL_KEY });
+      if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); return J({ ok: true, uid, token: await makeToken(env, { uid }) }); }
+      if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
+      if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
+      const me = await who(env, req);
+      if (r === 'me') return J({ ok: true, ...me });
+      if (r === 'doc') return docRoute(env, req, me, url);
+      if (r === 'list') return listRoute(env, me, url);
+      if (r === 'orders') return allOrders(env, me);
+      if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
+      return bad('not_found', 404);
+    } catch (e) {
+      console.error(e);
+      return bad(e.message === 'too_big' ? 'too_big' : 'server', e.status || 500);
+    }
+  },
+};
