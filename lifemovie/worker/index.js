@@ -283,11 +283,48 @@ async function pay(env, req, me) {
   return J({ ok: true, payment });
 }
 
+import MEDIA_SIZES from './media-sizes.json';
+/* ---------- video byte ranges ----------
+   Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
+   So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */
+async function video(req, env) {
+  const range = req.headers.get('range');
+  const res = await env.ASSETS.fetch(new Request(req.url, { method: 'GET', headers: { accept: req.headers.get('accept') || '*/*' } }));
+  if (!res.ok || !res.body) return res;
+  const size = +res.headers.get('content-length') || MEDIA_SIZES[new URL(req.url).pathname] || 0;
+  const h = new Headers(res.headers); h.set('accept-ranges', 'bytes'); h.delete('content-encoding');
+  const m = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m || !size || (m[1] === '' && m[2] === '')) {
+    if (req.method === 'HEAD') return new Response(null, { status: 200, headers: h });
+    if (size && typeof FixedLengthStream === 'function') { h.set('content-length', String(size)); return new Response(res.body.pipeThrough(new FixedLengthStream(size)), { status: 200, headers: h }); }
+    return new Response(res.body, { status: 200, headers: h });
+  }
+  let start, end;
+  if (m[1] === '') { start = Math.max(0, size - +m[2]); end = size - 1; }
+  else { start = +m[1]; end = m[2] === '' ? size - 1 : Math.min(+m[2], size - 1); }
+  if (start >= size || start > end) { res.body.cancel(); h.set('content-range', `bytes */${size}`); h.set('content-length', '0'); return new Response(null, { status: 416, headers: h }); }
+  h.set('content-range', `bytes ${start}-${end}/${size}`); h.set('content-length', String(end - start + 1));
+  if (req.method === 'HEAD') { res.body.cancel(); return new Response(null, { status: 206, headers: h }); }
+  let pos = 0;
+  const cut = new TransformStream({
+    transform(chunk, ctl) {
+      const a = pos, b = pos + chunk.byteLength; pos = b;
+      if (b <= start || a > end) { if (a > end) ctl.terminate(); return; }
+      ctl.enqueue(chunk.subarray(Math.max(0, start - a), Math.min(chunk.byteLength, end - a + 1)));
+      if (b > end) ctl.terminate();
+    },
+  });
+  const body = res.body.pipeThrough(cut);
+  // a fixed-length stream keeps Content-Length on the response (Safari wants it)
+  const fixed = typeof FixedLengthStream === 'function' ? body.pipeThrough(new FixedLengthStream(end - start + 1)) : body;
+  return new Response(fixed, { status: 206, headers: h });
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith('/api/')) return url.pathname.endsWith('.mp4') ? video(req, env) : env.ASSETS.fetch(req);
     try {
       await ensureSchema(env);
       if (req.method !== 'GET' && req.method !== 'HEAD') {
