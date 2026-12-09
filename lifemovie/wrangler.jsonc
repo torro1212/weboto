@@ -1,6 +1,7 @@
 // LifeMovie on Cloudflare: the site's files are served as static assets; /api/* runs worker/index.js.
 // Deployed by Cloudflare's GitHub integration (Workers Builds): root directory "lifemovie", deploy command "npx wrangler deploy".
 {
+  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "lifemovie",
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
