@@ -33,13 +33,13 @@ window.LM = window.LM || {};
   const playYossi = (at) => {
     const hv = ui.$('.screen video'); const wasTrailer = hv && !hv.dataset.full && !hv.paused;
     if (hv) { hv.dataset.hold = '1'; hv.pause(); }
-    ui.video(yossiSrc(), 'יוסי, הנהג של החיים', at, 'media/demo/yossi/poster.jpg', () => { if (hv) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
+    ui.video(yossiSrc(), 'יוסי, הנהג של החיים', at, 'media/demo/yossi/poster.jpg', () => { if (hv && !hv.dataset.user) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
   };
   // the hero screen turns into the film player in place (no popup, trailer stops)
   const playHero = () => {
     const scr = ui.$('.screen'); const v = scr && scr.querySelector('video'); if (!v) return playYossi();
     if (!v.dataset.full) {
-      v.dataset.full = '1'; v.pause(); v.loop = false; v.muted = false; v.controls = true; v.removeAttribute('aria-hidden');
+      v.dataset.full = '1'; v.pause(); ui.$('[data-trpause]')?.remove(); v.loop = false; v.muted = false; v.controls = true; v.removeAttribute('aria-hidden');
       v.poster = 'media/demo/yossi/poster.jpg'; v.src = yossiSrc(); scr.classList.add('playing');
       scr.removeAttribute('role'); scr.removeAttribute('tabindex');
     }
@@ -52,6 +52,13 @@ window.LM = window.LM || {};
   // muted preview loop: only when visible, never on data-saver or reduced motion
   function trailer() {
     const v = ui.$('video.trailer'); if (!v) return;
+    const pb = ui.$('[data-trpause]');
+    if (pb) pb.addEventListener('click', () => {
+      const stop = pb.getAttribute('aria-pressed') !== 'true';
+      pb.setAttribute('aria-pressed', String(stop)); pb.innerHTML = ic(stop ? 'play' : 'pause', 's');
+      pb.setAttribute('aria-label', stop ? 'הפעלת הווידאו ברקע' : 'עצירת הווידאו המתנגן ברקע');
+      if (stop) { v.dataset.hold = '1'; v.dataset.user = '1'; v.pause(); } else { delete v.dataset.hold; delete v.dataset.user; v.preload = 'auto'; v.play().catch(() => {}); }
+    });
     const c = navigator.connection; if ((c && c.saveData) || matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); return; }
     if (!('IntersectionObserver' in window)) { v.play().catch(() => {}); return; }
     const io = new IntersectionObserver(([en]) => { if (!document.body.contains(v) || v.dataset.full) return io.disconnect(); if (v.dataset.hold) return; if (en.isIntersecting) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause(); }, { threshold: 0.25 });
@@ -71,10 +78,11 @@ window.LM = window.LM || {};
           <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>
         </div>
         <div class="hero-media">
-          <div class="screen" data-play role="button" tabindex="0" aria-label="ניגון הסרט: יוסי, הנהג של החיים">
+          <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון הסרט: </span>
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <div class="cap"><span><b>יוסי, הנהג של החיים</b></span><span>4:10</span></div>
           </div>
+          <button type="button" class="tr-pause" data-trpause aria-pressed="false" aria-label="עצירת הווידאו המתנגן ברקע">${ic('pause', 's')}</button></div>
         </div>
       </div>
       <div class="wrap"><ul class="checks">
@@ -96,7 +104,7 @@ window.LM = window.LM || {};
         <div class="films">
           ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg'], ['maya', 'מאיה וגדעון, על אותו התדר', 'חתונת זהב', MAYA.len, 'media/demo/maya/poster.jpg']].map(([id, h, ev, len, poster]) => `
           <article class="film" data-film="${id}">
-            <div class="th" role="button" tabindex="0" aria-label="ניגון: ${h}"><img src="${poster}" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span><span class="ev">${ev}</span></div>
+            <div class="th" role="button" tabindex="0"><span class="sr-only">ניגון: ${h}, </span><img src="${poster}" alt="" loading="lazy" width="1280" height="720"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span><span class="ev">${ev}</span></div>
             <div class="tx"><b>${h}</b></div>
           </article>`).join('')}
         </div>
@@ -235,14 +243,14 @@ window.LM = window.LM || {};
     const pct = ((pos + 1) / steps.length) * 100;
     app().innerHTML = `
     <div class="wz">
-      <div class="wz-top"><div class="wrap">
+      <header class="wz-top"><div class="wrap">
         <a href="${W.edit ? '#track-' + o.id : '#home'}" aria-label="יציאה">${W.edit ? `<span class="row small" style="text-decoration:none">${ic('right', 's')} חזרה למעקב</span>` : '<img src="media/brand/logo.png" alt="LifeMovie">'}</a>
         <span class="wz-stepno">שלב ${pos + 1} מתוך ${steps.length} · ${STEPS[W.step].label}</span>
         <span id="wzSave" class="wz-save"></span>
       </div>
       <div class="prog"><i style="width:${pct}%"></i></div>
-      <div class="wrap"><div class="wz-steps" role="tablist">${steps.map((i) => `<button type="button" data-go="${i}" class="${i === W.step ? 'on' : i < W.step || stepDone(i) ? 'done' : ''}" ${!W.created && i > 0 && !W.edit ? 'disabled' : ''}>${stepDone(i) && i !== W.step ? '✓ ' : ''}${STEPS[i].label}</button>`).join('')}</div></div></div>
-      <div class="wz-body" id="wzBody">${body(st.id)}</div>
+      <div class="wrap"><nav class="wz-steps" aria-label="שלבי ההזמנה">${steps.map((i) => `<button type="button" data-go="${i}" ${i === W.step ? 'aria-current="step"' : ''} class="${i === W.step ? 'on' : i < W.step || stepDone(i) ? 'done' : ''}" ${!W.created && i > 0 && !W.edit ? 'disabled' : ''}>${stepDone(i) && i !== W.step ? '✓ ' : ''}${STEPS[i].label}</button>`).join('')}</nav></div></header>
+      <main class="wz-body" id="wzBody"><h1 class="sr-only">הזמנת סרט · ${STEPS[W.step].label}</h1>${body(st.id)}</main>
       <div class="wz-bar"><div class="in-bar">
         ${pos > 0 ? `<button class="btn ghost" data-prev>${ic('right', 's')} הקודם</button>` : ''}
         ${st.id === 'summary' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) || !o.contact.phone ? 'disabled' : ''}>לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}</button>` : `<button class="btn next" data-next>${W.edit && pos === steps.length - 1 ? (o.materialsSubmittedAt ? 'שמירה וחזרה למעקב' : 'שליחה לסטודיו') : nextLabel(st.id)} ${ic('left', 's')}</button>`}
@@ -809,11 +817,11 @@ window.LM = window.LM || {};
       <h2>4. ביטול עסקה</h2>
       <p>הביטול כפוף לחוק הגנת הצרכן, התשמ"א-1981, ולתקנות הגנת הצרכן (ביטול עסקה), התשע"א-2010:</p>
       <ul>
-        <li>ניתן לבטל את ההזמנה בתוך 14 ימים ממועד ביצועה, בהודעה בכתב ${b.contact === 'דרך האזור האישי באתר' ? 'דרך האזור האישי באתר' : 'ל' + b.contact}.</li>
-        <li>אם הביטול נעשה לפני תחילת העבודה על הסרט, יוחזר מלוא הסכום בניכוי דמי ביטול של 5% מהמחיר או 100 ₪, הנמוך מביניהם.</li>
-        <li>אם העבודה כבר החלה (כתיבת תסריט, שחזור תמונות או עריכה), יוחזר הסכום בניכוי דמי הביטול ובניכוי התמורה היחסית לשירות שכבר ניתן.</li>
+        <li>ניתן לבטל את ההזמנה בתוך 14 ימים ממועד ביצועה, ובלבד שהביטול נעשה לפחות יומיים שאינם ימי מנוחה לפני תחילת העבודה על הסרט. ההודעה נמסרת בכתב ${b.contact === 'דרך האזור האישי באתר' ? 'דרך האזור האישי באתר' : 'ל' + b.contact}.</li>
+        <li>בביטול כזה יוחזר הסכום ששולם בניכוי דמי ביטול של 5% מהמחיר או 100 ₪, הנמוך מביניהם.</li>
+        <li>אם העבודה כבר החלה (כתיבת תסריט, שחזור תמונות או עריכה), העסק יאפשר ביטול גם אז: יוחזר הסכום בניכוי דמי הביטול ובניכוי התמורה היחסית לעבודה שכבר בוצעה.</li>
         <li>סרט שהופק ונמסר הוא מוצר שנוצר במיוחד עבור הלקוח, ולאחר מסירתו לא ניתן לבטל את העסקה, למעט במקרה של פגם או אי-התאמה לתיאור.</li>
-        <li>אדם עם מוגבלות, אזרח ותיק (מעל 65) או עולה חדש (עד 5 שנים מהעלייה) רשאי לבטל בתוך 4 חודשים, אם העסקה כללה שיחה בין הלקוח לעסק, ובתנאי שהשירות טרם ניתן במלואו.</li>
+        <li>אדם עם מוגבלות, אזרח ותיק (מעל 65) או עולה חדש (עד 5 שנים מהעלייה) רשאי לבטל בתוך 4 חודשים, אם העסקה כללה שיחה בין הלקוח לעסק (כולל התכתבות בצ'אט או בוואטסאפ), ובתנאי שהשירות טרם ניתן במלואו.</li>
         <li>ההחזר יבוצע לאמצעי התשלום המקורי בתוך 14 ימים מקבלת הודעת הביטול.</li>
       </ul>
       <h2>5. תיקונים</h2>
@@ -902,9 +910,11 @@ window.LM = window.LM || {};
         <li>טקסט חלופי לתמונות בעלות משמעות.</li>
         <li>ניגודיות צבעים מספקת בין טקסט לרקע, וגופן שניתן להגדלה עד 200% בלי לאבד תוכן.</li>
         <li>האתר מותאם לטלפונים ולמסכים בכל גודל.</li>
-        <li>אין תוכן מהבהב, וסרטונים אינם מתנגנים עם קול באופן אוטומטי.</li>
+        <li>אין תוכן מהבהב, וסרטונים אינם מתנגנים עם קול באופן אוטומטי. לסרטון שמתנגן ללא קול בעמוד הבית יש כפתור עצירה, והוא לא מתנגן כלל כשבמכשיר מוגדרת הפחתת תנועה.</li>
         <li>התחברות באמצעות קוד חד-פעמי, בלי צורך לזכור סיסמה.</li>
       </ul>
+      <h2>איך נבדק האתר</h2>
+      <p>עמודי האתר ותהליך ההזמנה נבדקו בכלי הבדיקה האוטומטי axe מול דרישות WCAG 2.1 ברמה AA, במחשב ובטלפון, ובבדיקה ידנית של ניווט במקלדת ושל תצוגה ברוחב 320 פיקסלים (שווה ערך להגדלה של 400%).</p>
       <h2>מגבלות ידועות</h2>
       <ul>
         <li>בסרטי הדוגמה הכתוביות צרובות בתמונה ואינן ניתנות להגדלה, ואין תיאור קולי של התמונה.</li>

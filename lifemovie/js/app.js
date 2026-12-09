@@ -29,6 +29,13 @@
     if (h.startsWith('track-')) return LM.client.track(h.slice(6));
     return LM.client.home();
   }
+  // any label.f that sits right before a field without its own label gets wired to it (screen readers)
+  let lblSeq = 0;
+  const wireLabels = () => document.querySelectorAll('label.f:not([for])').forEach((l) => {
+    const f = l.nextElementSibling; if (!f || !/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
+    if (!f.id) f.id = 'lf-' + (++lblSeq); l.htmlFor = f.id;
+  });
+  new MutationObserver(wireLabels).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   LM.client.route = route;
   function canOrder() {
     if (LM.data.mode === 'cloud' && !LM.data.uid) { // anyone signed in with the link may order; the data rules keep each order private to its customer

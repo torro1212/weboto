@@ -7,7 +7,7 @@ LAYOUT: mobile-first single column; customer wizard is one calm column with a st
 */
 :root{
   color-scheme:light;
-  --navy:#0E1B3D;--navy2:#172A57;--navy3:#22396f;--ink:#152039;--ink2:#3d475e;--mute:#6b7184;
+  --navy:#0E1B3D;--navy2:#172A57;--navy3:#22396f;--ink:#152039;--ink2:#3d475e;--mute:#5a6073;
   --gold:#D9A53F;--gold2:#EBC46C;--goldT:#9A6D17;--paper:#fff;--ivory:#F7F3EA;--ivory2:#EFE8D8;--line:#E4DDCD;--line2:#ECE7DC;
   --ok:#23704F;--okBg:#E5F3EC;--warn:#9A5B06;--warnBg:#FBF0DC;--bad:#B42318;--badBg:#FDECEA;--blue:#2A5BB0;--blueBg:#E7EEFB;
   --r:14px;--r2:20px;--sh:0 1px 2px rgba(14,27,61,.06),0 6px 24px rgba(14,27,61,.07);--sh2:0 20px 60px rgba(14,27,61,.22);
@@ -581,3 +581,8 @@ input[type=date].in::-webkit-calendar-picker-indicator{margin:0}
 .legal-body h2{font-size:20px;margin:22px 0 8px}.legal-body h2:first-child{margin-top:0}
 .legal-body p,.legal-body li{line-height:1.75}.legal-body ul{padding-inline-start:20px;margin:6px 0 10px}.legal-body li{margin-bottom:4px}
 footer.foot a{color:#d8c08a}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+a:focus-visible,button:focus-visible,[role=button]:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.scr-wrap{position:relative;z-index:2}
+.tr-pause{position:absolute;top:10px;inset-inline-start:10px;z-index:3;width:36px;height:36px;border-radius:50%;border:0;background:rgba(10,20,48,.72);color:#fff;display:grid;place-items:center;cursor:pointer}
+.tr-pause svg{width:16px;height:16px}
