@@ -196,11 +196,35 @@ async function sendOtp(env, req) {
   return bad('send', 502);
 }
 
-// Sends the code by SMS or email. Returns true when it went out.
-// Not connected yet: ActiveTrail goes here (its key saved as a Worker secret, never in this file).
-// Until then nothing is sent, and with OTP_DEV "1" the page shows the code.
-async function deliver(env, channel, to, code) { // eslint-disable-line no-unused-vars
-  return false;
+// Sends the code by SMS or email through Brevo. Returns true when Brevo accepted it.
+// The key is the Worker secret BREVO_API_KEY (set in the Cloudflare dashboard, never in this file).
+// Sender: BREVO_SENDER_EMAIL / meta 'mail_from' (a verified Brevo sender) and BREVO_SMS_SENDER (up to 11 letters).
+async function deliver(env, channel, to, code) {
+  if (!env.BREVO_API_KEY) return false;
+  const text = `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
+  const headers = { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
+  try {
+    if (channel === 'sms') {
+      const r = await fetch('https://api.brevo.com/v3/transactionalSMS/sms', {
+        method: 'POST', headers,
+        body: JSON.stringify({ type: 'transactional', sender: env.BREVO_SMS_SENDER || 'LifeMovie', recipient: '972' + to.slice(1), content: text, tag: 'otp' }),
+      });
+      if (!r.ok) console.error('brevo sms', r.status, (await r.text()).slice(0, 300));
+      return r.ok;
+    }
+    const from = env.BREVO_SENDER_EMAIL || (await meta(env, 'mail_from'));
+    if (!from) return false;
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        sender: { name: 'LifeMovie', email: from }, to: [{ email: to }], subject: `קוד הכניסה שלך: ${code}`, tags: ['otp'],
+        textContent: text,
+        htmlContent: `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;color:#0E1B3D"><p>קוד הכניסה שלך ל-LifeMovie:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">הקוד בתוקף ל-10 דקות. אם לא ביקשת קוד, אפשר להתעלם מהמייל.</p></div>`,
+      }),
+    });
+    if (!r.ok) console.error('brevo email', r.status, (await r.text()).slice(0, 300));
+    return r.ok;
+  } catch (e) { console.error('deliver', e); return false; }
 }
 
 async function verifyOtp(env, req) {
@@ -271,7 +295,7 @@ export default {
         if (o && o !== url.origin) return bad('origin', 403);
       }
       const r = url.pathname.slice(5);
-      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1' && !env.ACTIVETRAIL_KEY });
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', mail: !!env.BREVO_API_KEY });
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); return J({ ok: true, uid, token: await makeToken(env, { uid }) }); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
