@@ -76,7 +76,8 @@ async function readToken(env, req) {
   if (diff) return null;
   try {
     const c = JSON.parse(unb64uStr(body));
-    const maxAge = c.to ? 30 * 86400000 : 365 * 86400000;
+    // a login stays while it is used: /api/me renews it, so only 180 days without any visit ask for a new code
+    const maxAge = c.to ? 180 * 86400000 : 365 * 86400000;
     if (!c.uid || now() - c.iat > maxAge) return null;
     return c;
   } catch (e) { return null; }
@@ -347,7 +348,11 @@ export default {
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
       const me = await who(env, req);
-      if (r === 'me') return J({ ok: true, ...me });
+      if (r === 'me') {
+        const c = me.uid ? await readToken(env, req) : null;
+        const fresh = c && c.to && now() - c.iat > 86400000 ? await makeToken(env, { uid: c.uid, to: c.to }) : null; // renew once a day
+        return J({ ok: true, ...me, ...(fresh ? { token: fresh } : {}) });
+      }
       if (r === 'doc') return docRoute(env, req, me, url);
       if (r === 'list') return listRoute(env, me, url);
       if (r === 'orders') return allOrders(env, me);

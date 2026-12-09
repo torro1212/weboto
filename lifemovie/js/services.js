@@ -202,7 +202,8 @@ window.LM = window.LM || {};
     data.uid = me.uid; data.isStudio = !!me.admin; data.isOwner = !!me.admin;
     // the login shown on the page follows the server's token
     const s = LM.auth.session();
-    if (me.to && (!s || s.to !== me.to)) LM.auth.setSession({ to: me.to, via: me.to.includes('@') ? 'email' : 'sms', at: U.now() });
+    if (me.token) tokSet(me.token); // the server renews a login that is in use
+    if (me.to) LM.auth.setSession({ to: me.to, via: me.to.includes('@') ? 'email' : 'sms', at: U.now() });
     if (!me.to && s) LM.auth.setSession(null);
     LM.auth.provider = 'server'; LM.auth.endpoint = '/api';
     // the studio reads every order in one request
@@ -382,7 +383,7 @@ window.LM = window.LM || {};
       if (c.code !== code) return { ok: false, reason: 'wrong' };
       delete this._codes[to]; return { ok: true, token: null };
     },
-    session() { try { const s = JSON.parse(localStorage.getItem(authKey) || 'null'); return s && s.to && Date.now() - new Date(s.at).getTime() < 30 * 86400000 ? s : null; } catch (e) { return this._mem || null; } },
+    session() { try { const s = JSON.parse(localStorage.getItem(authKey) || 'null'); return s && s.to && Date.now() - new Date(s.at).getTime() < 180 * 86400000 ? s : null; } catch (e) { return this._mem || null; } },
     setSession(s) { this._mem = s; try { if (s) localStorage.setItem(authKey, JSON.stringify(s)); else localStorage.removeItem(authKey); } catch (e) {} },
     logout() {
       this._mem = null; try { localStorage.removeItem(authKey); } catch (e) {}
