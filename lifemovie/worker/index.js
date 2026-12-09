@@ -196,33 +196,43 @@ async function sendOtp(env, req) {
   return bad('send', 502);
 }
 
-// Sends the code by SMS or email through Brevo. Returns true when Brevo accepted it.
-// The key is the Worker secret BREVO_API_KEY (set in the Cloudflare dashboard, never in this file).
-// Sender: BREVO_SENDER_EMAIL / meta 'mail_from' (a verified Brevo sender) and BREVO_SMS_SENDER (up to 11 letters).
+// Sends the code by SMS or email through ActiveTrail (operational messages). Returns true when ActiveTrail accepted it.
+// Per ActiveTrail's API reference (webapi.mymarketing.co.il/api/docs): header "Authorization: <AppIdToken>";
+//   SMS   POST api/smscampaign/OperationalMessage  {details:{name, from_name|sms_sending_profile_id, content}, scheduling:{send_now}, mobiles:[{phone_number}]}
+//   Email POST api/OperationalMessage/Message      {email_package:[{email}], details:{name, subject, user_profile_id, classification}, design:{content, language_type, body_part_format}}
+// Settings: secret ACTIVETRAIL_API_KEY (Cloudflare dashboard, never in this file);
+//   ACTIVETRAIL_SMS_FROM (up to 11 English letters, default "LifeMovie") or ACTIVETRAIL_SMS_PROFILE_ID;
+//   ACTIVETRAIL_EMAIL_PROFILE_ID (sending profile) and ACTIVETRAIL_CLASSIFICATION (required by ActiveTrail for email).
+const AT = 'https://webapi.mymarketing.co.il/api/';
+async function atSetting(env, k) { return env[k] || (await meta(env, k.toLowerCase())) || ''; }
 async function deliver(env, channel, to, code) {
-  if (!env.BREVO_API_KEY) return false;
+  if (!env.ACTIVETRAIL_API_KEY) return false;
   const text = `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
-  const headers = { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
+  const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
   try {
+    let r;
     if (channel === 'sms') {
-      const r = await fetch('https://api.brevo.com/v3/transactionalSMS/sms', {
+      const profile = +(await atSetting(env, 'ACTIVETRAIL_SMS_PROFILE_ID')) || 0;
+      const details = { name: 'LifeMovie login code', content: text, can_unsubscribe: false };
+      if (profile) details.sms_sending_profile_id = profile; else details.from_name = (await atSetting(env, 'ACTIVETRAIL_SMS_FROM')) || 'LifeMovie';
+      r = await fetch(AT + 'smscampaign/OperationalMessage', { method: 'POST', headers, body: JSON.stringify({ details, scheduling: { send_now: true }, mobiles: [{ phone_number: to }] }) });
+    } else {
+      const profile = +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || 0;
+      const classification = await atSetting(env, 'ACTIVETRAIL_CLASSIFICATION');
+      if (!profile || !classification) { console.error('activetrail email: sending profile / classification not set'); return false; }
+      r = await fetch(AT + 'OperationalMessage/Message', {
         method: 'POST', headers,
-        body: JSON.stringify({ type: 'transactional', sender: env.BREVO_SMS_SENDER || 'LifeMovie', recipient: '972' + to.slice(1), content: text, tag: 'otp' }),
+        body: JSON.stringify({
+          email_package: [{ email: to }],
+          details: { name: 'LifeMovie login code', subject: `קוד הכניסה שלך: ${code}`, user_profile_id: profile, classification },
+          design: {
+            content: `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;color:#0E1B3D"><p>קוד הכניסה שלך ל-LifeMovie:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">הקוד בתוקף ל-10 דקות. אם לא ביקשת קוד, אפשר להתעלם מהמייל.</p></div>`,
+            language_type: 'UTF_8', body_part_format: 1, add_print_button: false,
+          },
+        }),
       });
-      if (!r.ok) console.error('brevo sms', r.status, (await r.text()).slice(0, 300));
-      return r.ok;
     }
-    const from = env.BREVO_SENDER_EMAIL || (await meta(env, 'mail_from'));
-    if (!from) return false;
-    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST', headers,
-      body: JSON.stringify({
-        sender: { name: 'LifeMovie', email: from }, to: [{ email: to }], subject: `קוד הכניסה שלך: ${code}`, tags: ['otp'],
-        textContent: text,
-        htmlContent: `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;color:#0E1B3D"><p>קוד הכניסה שלך ל-LifeMovie:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">הקוד בתוקף ל-10 דקות. אם לא ביקשת קוד, אפשר להתעלם מהמייל.</p></div>`,
-      }),
-    });
-    if (!r.ok) console.error('brevo email', r.status, (await r.text()).slice(0, 300));
+    if (!r.ok) console.error('activetrail', channel, r.status, (await r.text()).slice(0, 300));
     return r.ok;
   } catch (e) { console.error('deliver', e); return false; }
 }
@@ -332,7 +342,7 @@ export default {
         if (o && o !== url.origin) return bad('origin', 403);
       }
       const r = url.pathname.slice(5);
-      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', mail: !!env.BREVO_API_KEY });
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', send: !!env.ACTIVETRAIL_API_KEY });
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); return J({ ok: true, uid, token: await makeToken(env, { uid }) }); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
