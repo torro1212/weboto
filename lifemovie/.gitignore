@@ -1,1 +1,3 @@
 .wrangler
+a11y_audit/*
+!a11y_audit/AUDIT_LOG.md
