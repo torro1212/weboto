@@ -10,7 +10,7 @@ window.LM = window.LM || {};
 
   flow.deadline = (o, cfg) => {
     const pk = LM.pkg(o.pkg, cfg) || { days: 14 };
-    const days = Math.max(1, Math.round(pk.days * ((o.extras || []).includes('express') ? 0.6 : 1))); // calendar days
+    const days = Math.max(1, Math.round(pk.days * ((o.extras || []).includes('express') ? 0.5 : 1))); // calendar days
     const byWork = U.addDays(U.todayStr(), days);
     const ev = o.event && o.event.date ? U.addDays(o.event.date, -3) : null;
     return ev && ev < byWork ? ev : byWork; // deliver 3 days before the event when that is sooner

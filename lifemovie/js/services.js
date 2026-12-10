@@ -431,12 +431,20 @@ window.LM = window.LM || {};
     const allowed = C.extrasFor(order);
     const extras = (order.extras || []).map((id) => {
       const e = allowed.find((x) => x.id === id); if (!e) return null;
-      const p = cfg && cfg.extraPrices && cfg.extraPrices[id]; const unit = p != null ? +p : e.price;
-      if (id !== 'minute') return { id, label: e.label, price: unit };
-      const qty = C.extraMinutes(order); // priced per minute
-      return qty ? { id, label: C.minutesLabel(qty), price: unit * qty, qty, unit } : null;
+      const unit = LM.extraUnit(e, order, cfg);
+      if (!e.max) return { id, label: e.label, price: unit };
+      const qty = C.qtyOf(order, id); // counted extras: priced per unit
+      return qty ? { id, label: e.qtyLabel(qty), price: unit * qty, qty, unit } : null;
     }).filter(Boolean);
     return { base, extras, total: base + extras.reduce((a, e) => a + e.price, 0) };
+  };
+  // price of one unit of an extra: the studio's override, a share of the package (pct), or the list price
+  // the customer's words for dream n (older orders kept one text in style.dreamBrief)
+  LM.dreamText = (o, i) => { const d = (o.style && o.style.dreams) || {}; return String(d[i] != null ? d[i] : i === 0 ? (o.style && o.style.dreamBrief) || '' : '').trim(); };
+  LM.extraUnit = (e, order, cfg) => {
+    const p = cfg && cfg.extraPrices && cfg.extraPrices[e.id]; if (p != null) return +p;
+    if (e.pct) { const pk = LM.pkg(order && order.pkg, cfg); return pk ? Math.round(pk.price * e.pct / 100) : 0; }
+    return e.price;
   };
   LM.pkg = (id, cfg) => { const p = C.packages.find((x) => x.id === id); if (!p) return null; const o = cfg && cfg.packages && cfg.packages[id]; return o ? { ...p, ...o } : p; };
 
@@ -575,7 +583,7 @@ ${JSON.stringify(brief)}`;
     add('עריכה', 'עריכה ראשית ותזמון כתוביות');
     if ((o.extras || []).includes('minute') && C.extraMinutes(o)) add('עריכה', `הארכת הסרט: ${C.minutesLabel(C.extraMinutes(o))}`);
     if ((o.extras || []).includes('song')) add('סאונד', 'כתיבה והלחנה של שיר מקורי' + (o.style && o.style.songBrief ? ': ' + o.style.songBrief.slice(0, 80) : ''));
-    if ((o.extras || []).includes('dream')) add('סצנות', 'סצנת החלום שמתגשם' + (o.style && o.style.dreamBrief ? ': ' + o.style.dreamBrief.slice(0, 80) : ' (לברר עם הלקוח מה החלום)'));
+    if ((o.extras || []).includes('dream')) for (let i = 0; i < C.qtyOf(o, 'dream'); i++) { const t = LM.dreamText(o, i); add('סצנות', `סצנת חלום ${i + 1}` + (t ? ': ' + t.slice(0, 80) : ' (לברר עם הלקוח מה החלום)')); }
     if ((o.extras || []).includes('trailer')) add('עריכה', 'גרסת טריילר 30 שניות');
     add('מסירה', 'בקרת איכות: צבע, סאונד, איות');
     add('מסירה', 'יצוא והעלאה ללקוח');

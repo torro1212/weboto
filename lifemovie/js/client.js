@@ -188,7 +188,7 @@ window.LM = window.LM || {};
 
   const blank = () => ({
     id: 'ord-' + U.id(), code: U.code(), status: 'draft', step: 0, createdAt: U.now(), updatedAt: U.now(),
-    event: { type: '', custom: '', date: '', venue: '', unknownDate: false, age: '', memorial: '' }, pkg: '', extras: [], extraMinutes: 0,
+    event: { type: '', custom: '', date: '', venue: '', unknownDate: false, age: '', memorial: '' }, pkg: '', extras: [], extraMinutes: 0, extraQty: {},
     hero: { name: '', nickname: '', gender: 'm', birthYear: '', deathDate: '', relation: '', traits: [], about: '', remember: '' },
     story: { mode: 'stations', stations: {}, free: '', doc: null }, photos: {},
     style: { mood: '', narration: '', music: 'piano', song: '', humor: 1, elements: ['restore', 'timeline', 'subtitles'], notes: '', avoid: '', ending: '' },
@@ -227,7 +227,7 @@ window.LM = window.LM || {};
     const run = async () => {
       try {
         if (!W.created) { await LM.data.createOrder(U.clone(W.o)); W.created = true; try { history.replaceState(null, '', '#draft-' + W.o.id); } catch (e) {} }
-        else { const p = {}; (fields || ['event', 'pkg', 'extras', 'extraMinutes', 'hero', 'story', 'style', 'contact', 'step']).forEach((k) => (p[k] = U.clone(W.o[k]))); if (W.edit) { p.clientUpdatedAt = U.now(); delete p.step; delete p.pkg; delete p.extras; delete p.extraMinutes; } await LM.data.patch(LM.data.uid, W.o.id, p); }
+        else { const p = {}; (fields || ['event', 'pkg', 'extras', 'extraMinutes', 'extraQty', 'hero', 'story', 'style', 'contact', 'step']).forEach((k) => (p[k] = U.clone(W.o[k]))); if (W.edit) { p.clientUpdatedAt = U.now(); delete p.step; delete p.pkg; delete p.extras; delete p.extraMinutes; delete p.extraQty; } await LM.data.patch(LM.data.uid, W.o.id, p); }
         W.saveState = 'ok';
       } catch (e) { console.error(e); W.saveState = 'err'; if (e && e.code === 'invalid_argument' && !LM.data.canWrite) ui.toast('אין הרשאת כתיבה בקישור הזה', 'err'); }
       paintSave();
@@ -301,17 +301,18 @@ window.LM = window.LM || {};
   const heroName = () => { const H = W.o.hero; if (H.gender === 'p') return H.nickname || joinHe(heroes().map((x) => (x.name || '').split(' ')[0]).filter(Boolean)) || 'הם'; return H.nickname || H.name.split(' ')[0] || g('{הוא|היא}'); };
   const isAnniv = () => W.o.event.type === 'anniversary';
 
-  // extra minutes: a counter (0–10, one minute per press) instead of a checkbox
-  const minuteRow = (e, unit) => { const n = C.extraMinutes(W.o); return `<div class="check xtra xqty" role="group" aria-labelledby="xmL"><span class="grow"><b id="xmL">${esc(e.label)}</b><span class="small muted">${esc(e.desc)} · ${U.money(unit)} לדקה</span></span>
-    <span class="qty"><button type="button" class="qb" data-minstep="-1" aria-label="פחות דקה" ${n <= 0 ? 'disabled' : ''}>−</button><output id="xmN" aria-live="polite" aria-label="דקות נוספות">${n}</output><button type="button" class="qb" data-minstep="1" aria-label="עוד דקה" ${n >= e.max ? 'disabled' : ''}>+</button></span>
-    <span class="xp" id="xmP">${n ? '+' + U.money(unit * n) : ''}</span></div>`; };
-  const setMinutes = (n) => {
-    const o = W.o; const e = C.extras.find((x) => x.id === 'minute'); n = Math.max(0, Math.min(e.max, n));
-    o.extraMinutes = n; o.extras = n ? [...new Set([...o.extras, 'minute'])] : o.extras.filter((x) => x !== 'minute');
-    const unit = (S.cfg.extraPrices && S.cfg.extraPrices.minute != null) ? +S.cfg.extraPrices.minute : e.price;
-    const out = document.getElementById('xmN'); if (out) out.textContent = n;
-    const pe = document.getElementById('xmP'); if (pe) pe.textContent = n ? '+' + U.money(unit * n) : '';
-    document.querySelectorAll('[data-minstep]').forEach((b) => { b.disabled = +b.dataset.minstep < 0 ? n <= 0 : n >= e.max; });
+  // counted extras (minutes 0–10, dreams): a − / + counter instead of a checkbox
+  const qtyRow = (e, unit) => { const n = C.qtyOf(W.o, e.id), k = 'xq-' + e.id; return `<div class="check xtra xqty" role="group" aria-labelledby="${k}-l"><span class="grow"><b id="${k}-l">${esc(e.label)}</b><span class="small muted">${esc(e.desc)} · ${U.money(unit)} ${esc(e.unit)}</span></span>
+    <span class="qty"><button type="button" class="qb" data-qstep="${e.id}:-1" aria-label="${esc(e.label)}: פחות אחד" ${n <= 0 ? 'disabled' : ''}>−</button><output id="${k}-n" aria-live="polite" aria-label="${esc(e.label)}">${n}</output><button type="button" class="qb" data-qstep="${e.id}:1" aria-label="${esc(e.label)}: עוד אחד" ${n >= e.max ? 'disabled' : ''}>+</button></span>
+    <span class="xp" id="${k}-p">${n ? '+' + U.money(unit * n) : ''}</span></div>`; };
+  const setQty = (id, n) => {
+    const o = W.o; const e = C.extras.find((x) => x.id === id); n = Math.max(0, Math.min(e.max, n));
+    o.extraQty = { ...(o.extraQty || {}), [id]: n }; if (id === 'minute') o.extraMinutes = n;
+    o.extras = n ? [...new Set([...o.extras, id])] : o.extras.filter((x) => x !== id);
+    const unit = LM.extraUnit(e, o, S.cfg), k = 'xq-' + id;
+    const out = document.getElementById(k + '-n'); if (out) out.textContent = n;
+    const pe = document.getElementById(k + '-p'); if (pe) pe.textContent = n ? '+' + U.money(unit * n) : '';
+    document.querySelectorAll(`[data-qstep^="${id}:"]`).forEach((b) => { b.disabled = +b.dataset.qstep.split(':')[1] < 0 ? n <= 0 : n >= e.max; });
     save(); paintPrice();
   };
 
@@ -327,7 +328,7 @@ window.LM = window.LM || {};
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>מוכן תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים כוללים מע״מ.</p>
-      ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = (S.cfg.extraPrices && S.cfg.extraPrices[e.id] != null) ? +S.cfg.extraPrices[e.id] : e.price; if (e.max) return minuteRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
+      ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = LM.extraUnit(e, o, S.cfg); if (e.max) return qtyRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
 </div>` : ''}
       <h3 class="st-title wz-sec">לאן לשלוח עדכונים?</h3><p class="small muted">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
       <div class="grid2 contact-grid">
@@ -452,7 +453,7 @@ window.LM = window.LM || {};
       <div class="st-sec"><h4>מוזיקה</h4><div class="pick-grid">${music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${esc(n.label)}</button>`).join('')}</div>
         ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="שם השיר והאמן" value="${esc(o.style.song)}" placeholder="שם השיר והאמן">` : ''}
         ${o.extras.includes('song') ? `<label class="f" for="sSong" style="margin-top:12px">השיר המקורי: מה חשוב שיהיה בו? <span class="muted">(לא חובה)</span></label><textarea class="in" id="sSong" data-bind="style.songBrief" rows="3" placeholder="מילים, ביטויים, שמות, סגנון מוזיקלי שהוא אוהב">${esc(o.style.songBrief || '')}</textarea>` : ''}</div>
-      ${o.extras.includes('dream') ? `<div class="st-sec"><h4><label for="sDream">החלום שמתגשם: איזה חלום להגשים בסרט?</label></h4><textarea class="in" id="sDream" data-bind="style.dreamBrief" rows="3" placeholder="למשל: להבקיע בגמר בטדי, להטיס מטוס קרב, לשיר על במה בקיסריה. ספרו גם למה זה החלום">${esc(o.style.dreamBrief || '')}</textarea></div>` : ''}
+      ${C.qtyOf(o, 'dream') ? `<div class="st-sec"><h4>החלומות שמתגשמים: איזה חלום להגשים בכל סצנה?</h4>${Array.from({ length: C.qtyOf(o, 'dream') }, (_, i) => `<label class="f" for="sDream${i}">חלום ${i + 1}</label><textarea class="in" id="sDream${i}" data-bind="style.dreams.${i}" rows="2" placeholder="${i ? 'חלום נוסף' : 'למשל: להבקיע בגמר בטדי, להטיס מטוס קרב, לשיר על במה בקיסריה'}">${esc(LM.dreamText(o, i))}</textarea>`).join('')}</div>` : ''}
       ${tr ? '' : `<div class="st-sec"><h4>הומור</h4><div class="pick-grid four">${C.humor.map((h, i) => `<button type="button" class="pick" data-hum="${i}" aria-pressed="${i === +o.style.humor}">${h}</button>`).join('')}</div></div>`}
       <div class="st-sec"><h4>מה ייכנס לסרט</h4><div class="chips">${C.elements.map((e) => `<button type="button" class="chip" data-el="${e.id}" aria-pressed="${o.style.elements.includes(e.id)}">${esc(e.label)}</button>`).join('')}</div></div>
       <div class="st-sec"><h4><label for="sNotes">חשוב שיופיע</label> <span class="muted">(לא חובה)</span></h4><input class="in sm" id="sNotes" data-bind="style.notes" value="${esc(o.style.notes)}" placeholder="רגע, אדם או מקום"></div>
@@ -545,7 +546,7 @@ window.LM = window.LM || {};
       const add = e.target.closest('[data-addto]'); if (add) { W.upCat = add.dataset.addto; return; }
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
-      if (d.minstep) { const was = C.extraMinutes(o); setMinutes(was + +d.minstep); if (b.disabled) b.parentElement.querySelector('button:not([disabled])')?.focus(); return; }
+      if (d.qstep) { const [id, st] = d.qstep.split(':'); setQty(id, C.qtyOf(o, id) + +st); if (b.disabled) b.parentElement.querySelector('button:not([disabled])')?.focus(); return; }
       if (d.blk) { if (W.blk.has(d.blk)) W.blk.delete(d.blk); else W.blk.add(d.blk); if (!W.blk.size) W.blk.add('__none'); redraw(); }
       else if (d.ev) { o.event.type = d.ev; onEventType(o); W.err = {}; save(); redraw(); if (d.ev === 'other') setTimeout(() => document.getElementById('evCustom')?.focus(), 30); }
       else if (d.mem) { o.event.memorial = o.event.memorial === d.mem ? '' : d.mem; save(); redraw(); }

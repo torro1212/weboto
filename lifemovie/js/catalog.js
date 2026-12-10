@@ -31,13 +31,19 @@ window.LM = window.LM || {};
   ];
 
   C.extras = [
-    { id: 'express', label: 'הפקה מזורזת', desc: 'קיצור זמן ההפקה בכ־40%', price: 250 },
-    { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10 },
+    { id: 'express', label: 'הפקה מזורזת', desc: 'הסרט מוכן בחצי מהזמן', pct: 50 }, // priced at 50% of the package
+    { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10, unit: 'לדקה', qtyLabel: (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות') },
     { id: 'song', label: 'שיר מקורי', desc: 'שיר שנכתב ומולחן במיוחד עליו, ומלווה את הסרט', price: 100 },
-    { id: 'dream', label: 'החלום שמתגשם', desc: 'סצנה שבה חלום ישן מתגשם על המסך: להבקיע בגמר בטדי, להטיס מטוס, לשיר מול אלפים', price: 490 },
+    { id: 'dream', label: 'החלום שמתגשם', desc: 'סצנה שבה חלום מתגשם על המסך: להבקיע בגמר בטדי, להטיס מטוס, לשיר מול אלפים. כמה חלומות שרוצים', price: 50, max: 30, unit: 'לחלום', qtyLabel: (n) => (n === 1 ? 'החלום שמתגשם' : n + ' חלומות שמתגשמים') },
   ];
   // how many extra minutes an order has (0–10); older orders that only ticked the extra count as one minute
-  C.extraMinutes = (o) => { const n = o && o.extraMinutes != null ? parseInt(o.extraMinutes, 10) : ((o && o.extras || []).includes('minute') ? 1 : 0); return Math.max(0, Math.min(10, n || 0)); };
+  // how many of a counted extra (minutes, dreams) an order has; an extra that was only ticked counts as one
+  C.qtyOf = (o, id) => {
+    const e = C.extras.find((x) => x.id === id); const q = o && o.extraQty && o.extraQty[id];
+    const n = q != null ? parseInt(q, 10) : id === 'minute' && o && o.extraMinutes != null ? parseInt(o.extraMinutes, 10) : ((o && o.extras || []).includes(id) ? 1 : 0);
+    return Math.max(0, Math.min(e && e.max || 1, n || 0));
+  };
+  C.extraMinutes = (o) => C.qtyOf(o, 'minute');
   C.minutesLabel = (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות');
   // production time as customers read it: 1 → 24 שעות, 2 → 48 שעות, 7 → שבוע, otherwise N ימים (calendar days)
   C.timeLabel = (d) => { d = +d || 0; return d === 1 ? '24 שעות' : d === 2 ? '48 שעות' : d === 7 ? 'שבוע' : d === 14 ? 'שבועיים' : d + ' ימים'; };

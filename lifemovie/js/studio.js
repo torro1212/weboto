@@ -238,7 +238,7 @@ window.LM = window.LM || {};
           <dt>תכונות</dt><dd>${(h.traits || []).map((t) => `<span class="badge">${esc(t)}</span>`).join(' ') || '—'}</dd><dt>במשפט</dt><dd>${esc(h.about || '—')}</dd></dl>
           <h2 class="as-h3" style="margin:18px 0 12px">מזמין/ה</h2><dl class="kv"><dt>שם</dt><dd>${esc(o.contact && o.contact.name)}</dd><dt>קשר</dt><dd>${esc(h.relation || (o.contact && o.contact.relation) || '—')}</dd><dt>טלפון</dt><dd class="ltr">${esc(o.contact && o.contact.phone)}</dd><dt>אימייל</dt><dd class="ltr">${esc(o.contact && o.contact.email || '—')}</dd><dt>עדכונים ב</dt><dd>${{ whatsapp: 'וואטסאפ', email: 'אימייל', both: 'וואטסאפ ואימייל' }[o.contact && o.contact.channel] || '—'}</dd></dl>
           <h2 class="as-h3" style="margin:18px 0 12px">סגנון</h2><dl class="kv"><dt>אווירה</dt><dd>${esc((C.moods.find((m) => m.id === s.mood) || {}).label || '—')}</dd><dt>קריינות</dt><dd>${esc((C.narration.find((m) => m.id === s.narration) || {}).label || '—')}</dd><dt>מוזיקה</dt><dd>${esc((C.music.find((m) => m.id === s.music) || {}).label || '—')}${s.song ? ' · ' + esc(s.song) : ''}</dd><dt>הומור</dt><dd>${C.humor[s.humor ?? 1]}</dd><dt>לשלב</dt><dd>${(s.elements || []).map((e) => esc((C.elements.find((x) => x.id === e) || {}).label || e)).join(' · ') || '—'}</dd>
-          <dt>חשוב שיופיע</dt><dd>${esc(s.notes || '—')}</dd><dt>לא להופיע</dt><dd>${esc(s.avoid || '—')}</dd><dt>משפט סיום</dt><dd>${esc(s.ending || '—')}</dd>${(o.extras || []).includes('song') ? `<dt>שיר מקורי</dt><dd>${esc(s.songBrief || 'הוזמן, בלי הנחיות')}</dd>` : ''}${(o.extras || []).includes('dream') ? `<dt>החלום שמתגשם</dt><dd>${esc(s.dreamBrief || 'לא צוין: לברר עם הלקוח')}</dd>` : ''}</dl>
+          <dt>חשוב שיופיע</dt><dd>${esc(s.notes || '—')}</dd><dt>לא להופיע</dt><dd>${esc(s.avoid || '—')}</dd><dt>משפט סיום</dt><dd>${esc(s.ending || '—')}</dd>${(o.extras || []).includes('song') ? `<dt>שיר מקורי</dt><dd>${esc(s.songBrief || 'הוזמן, בלי הנחיות')}</dd>` : ''}${Array.from({ length: C.qtyOf(o, 'dream') }, (_, i) => `<dt>חלום ${i + 1}</dt><dd>${esc(LM.dreamText(o, i) || 'לא צוין: לברר עם הלקוח')}</dd>`).join('')}</dl>
         </section>
         <div class="stack" style="margin:0">
           <section class="card"><div class="row between"><h2 class="as-h3">מוכנות החומרים</h2><b>${c.score}%</b></div><div class="meter ${c.score === 100 ? 'ok' : ''}" style="margin:10px 0 14px"><i style="width:${c.score}%"></i></div>
@@ -423,7 +423,7 @@ window.LM = window.LM || {};
       }
       const st = (o.story && o.story.stations) || {};
       zip.file('סיפור.txt', '﻿' + C.stations.filter((s) => st[s.id]).map((s) => `## ${s.label}\n${st[s.id]}`).join('\n\n') + (o.story && o.story.free ? '\n\n' + o.story.free : '') + (o.story && o.story.doc && o.story.doc.text ? '\n\n--- מסמך ---\n' + o.story.doc.text : ''));
-      zip.file('brief.json', JSON.stringify({ code: o.code, hero: o.hero, event: o.event, pkg: o.pkg, extras: o.extras, extraMinutes: C.extraMinutes(o), style: o.style, contact: { name: o.contact.name } }, null, 2));
+      zip.file('brief.json', JSON.stringify({ code: o.code, hero: o.hero, event: o.event, pkg: o.pkg, extras: o.extras, extraMinutes: C.extraMinutes(o), dreams: Array.from({ length: C.qtyOf(o, 'dream') }, (_, i) => LM.dreamText(o, i)), style: o.style, contact: { name: o.contact.name } }, null, 2));
       const blob = await zip.generateAsync({ type: 'blob' });
       await LM.files.save(`LifeMovie-${o.code}-materials.zip`, blob);
     } catch (e) { console.error(e); ui.toast('יצירת הקובץ נכשלה או בוטלה', 'err'); }
