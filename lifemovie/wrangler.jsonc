@@ -5,7 +5,7 @@
   "name": "lifemovie",
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
-  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/", "/index.html", "/api/*", "/media/*"], "not_found_handling": "single-page-application" },
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/media/*"], "not_found_handling": "single-page-application" },
   "d1_databases": [{ "binding": "DB", "database_name": "lifemovie", "database_id": "22a6a135-3a17-46e7-9a5b-63d8bc597415" }],
   "observability": { "enabled": true },
   // daily at 03:17 UTC: deletes unpaid drafts after 30 days and original materials after the retention period (worker/index.js runRetention)

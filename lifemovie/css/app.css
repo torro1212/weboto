@@ -631,6 +631,9 @@ h1[tabindex="-1"]:focus,main[tabindex="-1"]:focus,h2[tabindex="-1"]:focus{outlin
 .xtra{background:var(--paper);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;align-items:center}
 .xtra .grow{display:flex;flex-direction:column;min-width:0}
 .xtra .xp{font-weight:700;white-space:nowrap}
+.xqty{display:flex;gap:12px;flex-wrap:wrap}.xqty .qty{display:inline-flex;align-items:center;gap:6px}
+.xqty .qb{width:40px;height:40px;border-radius:10px;border:1px solid var(--line2);background:var(--ivory);font-size:22px;line-height:1;cursor:pointer;color:var(--ink)}
+.xqty .qb:disabled{opacity:.4;cursor:default}.xqty output{min-width:2ch;text-align:center;font-weight:700;font-size:17px}
 .per-h .cnt{font-size:12px;color:var(--mute);background:var(--ivory);border-radius:999px;padding:0 8px}
 .per-h .cnt.ok{color:var(--ok);background:var(--okBg)}
 .later-list{margin:6px 0 0;padding-inline-start:20px;display:grid;gap:8px;color:var(--ink2)}

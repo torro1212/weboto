@@ -32,13 +32,16 @@ window.LM = window.LM || {};
 
   C.extras = [
     { id: 'express', label: 'הפקה מזורזת', desc: 'קיצור זמן ההפקה בכ־40%', price: 250 },
-    { id: 'minute', label: 'דקה נוספת', desc: 'עוד דקה של סיפור בסרט', price: 150 },
+    { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10 },
     { id: 'scenes', label: 'חבילת 5 סצנות משוחזרות', desc: 'עוד 5 רגעים מהעבר שנבנים מחדש', price: 290 },
     { id: 'narration', label: 'קריינות מקצועית', desc: 'קריין או קריינית שמספרים את הסיפור', price: 190, only: ['story'] },
     { id: 'trailer', label: 'טריילר לרשתות', desc: 'גרסה של 30 שניות, אנכית', price: 190 },
     { id: 'greetings', label: 'ברכות וידאו מהמשפחה', desc: 'שילוב סרטוני ברכה שתעלו', price: 190 },
     { id: 'k4', label: 'קובץ 4K לארכיון', desc: 'איכות מקסימלית לשמירה', price: 120 },
   ];
+  // how many extra minutes an order has (0–10); older orders that only ticked the extra count as one minute
+  C.extraMinutes = (o) => { const n = o && o.extraMinutes != null ? parseInt(o.extraMinutes, 10) : ((o && o.extras || []).includes('minute') ? 1 : 0); return Math.max(0, Math.min(10, n || 0)); };
+  C.minutesLabel = (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות');
   C.isTribute = (o) => !!(o && o.event && o.event.type === 'tribute');
   // extras offered for this order: narration only where the package lacks it, no social trailer for a tribute
   C.extrasFor = (o) => C.extras.filter((e) => (!e.only || e.only.includes(o && o.pkg)) && !(e.id === 'trailer' && C.isTribute(o)))

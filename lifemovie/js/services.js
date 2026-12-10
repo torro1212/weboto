@@ -429,7 +429,13 @@ window.LM = window.LM || {};
     const pk = LM.pkg(order.pkg, cfg);
     const base = pk ? pk.price : 0;
     const allowed = C.extrasFor(order);
-    const extras = (order.extras || []).map((id) => { const e = allowed.find((x) => x.id === id); const p = cfg && cfg.extraPrices && cfg.extraPrices[id]; return e ? { id, label: e.label, price: p != null ? +p : e.price } : null; }).filter(Boolean);
+    const extras = (order.extras || []).map((id) => {
+      const e = allowed.find((x) => x.id === id); if (!e) return null;
+      const p = cfg && cfg.extraPrices && cfg.extraPrices[id]; const unit = p != null ? +p : e.price;
+      if (id !== 'minute') return { id, label: e.label, price: unit };
+      const qty = C.extraMinutes(order); // priced per minute
+      return qty ? { id, label: C.minutesLabel(qty), price: unit * qty, qty, unit } : null;
+    }).filter(Boolean);
     return { base, extras, total: base + extras.reduce((a, e) => a + e.price, 0) };
   };
   LM.pkg = (id, cfg) => { const p = C.packages.find((x) => x.id === id); if (!p) return null; const o = cfg && cfg.packages && cfg.packages[id]; return o ? { ...p, ...o } : p; };
@@ -567,6 +573,7 @@ ${JSON.stringify(brief)}`;
     if (nar && nar !== 'none') add('סאונד', nar === 'family' ? 'קבלת הקלטת קריינות מבן המשפחה וניקוי סאונד' : 'הפקת קריינות');
     add('סאונד', 'בחירת מוזיקה וסנכרון לקצב');
     add('עריכה', 'עריכה ראשית ותזמון כתוביות');
+    if ((o.extras || []).includes('minute') && C.extraMinutes(o)) add('עריכה', `הארכת הסרט: ${C.minutesLabel(C.extraMinutes(o))}`);
     if ((o.extras || []).includes('trailer')) add('עריכה', 'גרסת טריילר 30 שניות');
     add('מסירה', 'בקרת איכות: צבע, סאונד, איות');
     add('מסירה', 'יצוא והעלאה ללקוח');

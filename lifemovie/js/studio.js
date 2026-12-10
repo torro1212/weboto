@@ -218,7 +218,7 @@ window.LM = window.LM || {};
         <div class="facts-strip">
           <div class="fact"><div class="l">תאריך האירוע</div><div class="v">${o.event && o.event.date ? U.fmtShort(o.event.date) : 'לא נקבע'}</div><div class="tiny muted">${ed != null ? daysTxt(ed) : ''}</div></div>
           <div class="fact"><div class="l">יעד מסירה</div><div class="v"><span class="badge ${dlTone(o)}" style="font-size:14px">${o.deadline ? U.fmtShort(o.deadline) : '—'}</span></div><div class="tiny muted">${dd != null && !['delivered', 'archived'].includes(o.status) ? daysTxt(dd) : ''}</div></div>
-          <div class="fact"><div class="l">חבילה</div><div class="v">${esc(pk.name || '—')}</div><div class="tiny muted">${esc(pk.minutes || '')}${(o.extras || []).length ? ' · ' + o.extras.length + ' תוספות' : ''}</div></div>
+          <div class="fact"><div class="l">חבילה</div><div class="v">${esc(pk.name || '—')}</div><div class="tiny muted">${esc(pk.minutes || '')}${LM.pricing(o, S.cfg).extras.length ? ' · ' + esc(LM.pricing(o, S.cfg).extras.map((x) => x.label).join(', ')) : ''}</div></div>
           <div class="fact"><div class="l">תשלום</div><div class="v">${U.money(o.payment && o.payment.amount)}</div><div class="tiny muted">${o.payment ? (o.payment.status === 'pending' ? 'ממתין לתשלום · ' : 'שולם · ') + U.ltr(o.payment.ref) + ' (דמו)' : 'לא שולם'}</div></div>
         </div>
       </div>
@@ -423,7 +423,7 @@ window.LM = window.LM || {};
       }
       const st = (o.story && o.story.stations) || {};
       zip.file('סיפור.txt', '﻿' + C.stations.filter((s) => st[s.id]).map((s) => `## ${s.label}\n${st[s.id]}`).join('\n\n') + (o.story && o.story.free ? '\n\n' + o.story.free : '') + (o.story && o.story.doc && o.story.doc.text ? '\n\n--- מסמך ---\n' + o.story.doc.text : ''));
-      zip.file('brief.json', JSON.stringify({ code: o.code, hero: o.hero, event: o.event, pkg: o.pkg, extras: o.extras, style: o.style, contact: { name: o.contact.name } }, null, 2));
+      zip.file('brief.json', JSON.stringify({ code: o.code, hero: o.hero, event: o.event, pkg: o.pkg, extras: o.extras, extraMinutes: C.extraMinutes(o), style: o.style, contact: { name: o.contact.name } }, null, 2));
       const blob = await zip.generateAsync({ type: 'blob' });
       await LM.files.save(`LifeMovie-${o.code}-materials.zip`, blob);
     } catch (e) { console.error(e); ui.toast('יצירת הקובץ נכשלה או בוטלה', 'err'); }

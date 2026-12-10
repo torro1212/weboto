@@ -4,21 +4,6 @@
 <meta charset="utf-8">
 <meta name="color-scheme" content="light">
 <style>html,body{background:#F7F2EA;color:#0E1B3D}</style>
-<script>
-/* load diagnostics: reports how far the page got (no personal data), so a device where the site does not open can be fixed */
-(function () {
-  var id = Math.random().toString(36).slice(2, 8), t0 = Date.now();
-  function s(k, d) { try { var b = JSON.stringify({ id: id, k: k, t: Date.now() - t0, h: location.hash.slice(0, 30), d: d || null }); if (navigator.sendBeacon && navigator.sendBeacon('/api/diag', b)) return; fetch('/api/diag', { method: 'POST', body: b, keepalive: true }); } catch (e) {} }
-  function sum() { var a = document.getElementById('app'), ss = []; try { for (var i = 0; i < document.styleSheets.length; i++) { var x = document.styleSheets[i], n = (x.href || 'inline').split('/').pop().slice(0, 24); try { n += ':' + x.cssRules.length; } catch (e) { n += ':x'; } ss.push(n); } } catch (e) {} return { app: a ? a.innerText.length : -1, bg: document.body ? getComputedStyle(document.body).backgroundColor : '', vw: innerWidth + 'x' + innerHeight, ss: ss, rs: document.readyState }; }
-  s('html');
-  addEventListener('error', function (e) { var t = e.target; s('err', t && t !== window && (t.src || t.href) ? 'res ' + (t.src || t.href) : String(e.message) + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno); }, true);
-  addEventListener('unhandledrejection', function (e) { s('rej', String(e.reason && e.reason.message || e.reason).slice(0, 200)); });
-  document.addEventListener('DOMContentLoaded', function () { s('dom'); });
-  addEventListener('load', function () { s('load'); });
-  setTimeout(function () { s('t5', sum()); }, 5000);
-  setTimeout(function () { s('t20', sum()); }, 20000);
-})();
-</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0E1B3D">
 <title>LifeMovie · כשהחיים הופכים לסרט</title>
 <meta name="description" content="LifeMovie — סרטי חיים קולנועיים בהתאמה אישית. כשהחיים הופכים לסרט.">

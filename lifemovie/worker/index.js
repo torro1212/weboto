@@ -49,7 +49,6 @@ async function ensureSchema(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS otp (dest TEXT PRIMARY KEY, hash TEXT NOT NULL, exp INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS sendlog (dest TEXT NOT NULL, at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS diag (at INTEGER NOT NULL, ua TEXT, cc TEXT, data TEXT)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS sendlog_dest ON sendlog(dest, at)'),
   ]);
   schemaReady = true;
@@ -452,23 +451,11 @@ async function video(req, env) {
   return new Response(fixed, { status: 206, headers: h });
 }
 
-/* ---------- load diagnostics (what a device reports while the page loads) ---------- */
-async function diagNote(env, req, data) {
-  await ensureSchema(env);
-  const t = now();
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO diag (at, ua, cc, data) VALUES (?, ?, ?, ?)').bind(t, (req.headers.get('user-agent') || '').slice(0, 300), (req.cf && req.cf.country) || '', data),
-    env.DB.prepare('DELETE FROM diag WHERE at < ?').bind(t - 3 * 86400000),
-  ]);
-}
-
 /* ---------- router ---------- */
 export default {
-  async fetch(req, env, ctx) {
+  async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) {
-      // page loads are noted (browser and country only, no address) to diagnose devices where the site does not open; kept 3 days
-      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html') && ctx) ctx.waitUntil(diagNote(env, req, 'req').catch(() => {}));
       return url.pathname.endsWith('.mp4') ? video(req, env) : env.ASSETS.fetch(req);
     }
     try {
@@ -479,7 +466,6 @@ export default {
       }
       const r = url.pathname.slice(5);
       if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', send: !!env.ACTIVETRAIL_API_KEY });
-      if (r === 'diag' && req.method === 'POST') { await diagNote(env, req, (await req.text()).slice(0, 2000)); return J({ ok: true }); }
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); return J({ ok: true, uid, token: await makeToken(env, { uid }) }); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);

@@ -188,7 +188,7 @@ window.LM = window.LM || {};
 
   const blank = () => ({
     id: 'ord-' + U.id(), code: U.code(), status: 'draft', step: 0, createdAt: U.now(), updatedAt: U.now(),
-    event: { type: '', custom: '', date: '', venue: '', unknownDate: false, age: '', memorial: '' }, pkg: '', extras: [],
+    event: { type: '', custom: '', date: '', venue: '', unknownDate: false, age: '', memorial: '' }, pkg: '', extras: [], extraMinutes: 0,
     hero: { name: '', nickname: '', gender: 'm', birthYear: '', deathDate: '', relation: '', traits: [], about: '', remember: '' },
     story: { mode: 'stations', stations: {}, free: '', doc: null }, photos: {},
     style: { mood: '', narration: '', music: 'piano', song: '', humor: 1, elements: ['restore', 'timeline', 'subtitles'], notes: '', avoid: '', ending: '' },
@@ -227,7 +227,7 @@ window.LM = window.LM || {};
     const run = async () => {
       try {
         if (!W.created) { await LM.data.createOrder(U.clone(W.o)); W.created = true; try { history.replaceState(null, '', '#draft-' + W.o.id); } catch (e) {} }
-        else { const p = {}; (fields || ['event', 'pkg', 'extras', 'hero', 'story', 'style', 'contact', 'step']).forEach((k) => (p[k] = U.clone(W.o[k]))); if (W.edit) { p.clientUpdatedAt = U.now(); delete p.step; delete p.pkg; delete p.extras; } await LM.data.patch(LM.data.uid, W.o.id, p); }
+        else { const p = {}; (fields || ['event', 'pkg', 'extras', 'extraMinutes', 'hero', 'story', 'style', 'contact', 'step']).forEach((k) => (p[k] = U.clone(W.o[k]))); if (W.edit) { p.clientUpdatedAt = U.now(); delete p.step; delete p.pkg; delete p.extras; delete p.extraMinutes; } await LM.data.patch(LM.data.uid, W.o.id, p); }
         W.saveState = 'ok';
       } catch (e) { console.error(e); W.saveState = 'err'; if (e && e.code === 'invalid_argument' && !LM.data.canWrite) ui.toast('אין הרשאת כתיבה בקישור הזה', 'err'); }
       paintSave();
@@ -301,6 +301,20 @@ window.LM = window.LM || {};
   const heroName = () => { const H = W.o.hero; if (H.gender === 'p') return H.nickname || joinHe(heroes().map((x) => (x.name || '').split(' ')[0]).filter(Boolean)) || 'הם'; return H.nickname || H.name.split(' ')[0] || g('{הוא|היא}'); };
   const isAnniv = () => W.o.event.type === 'anniversary';
 
+  // extra minutes: a counter (0–10, one minute per press) instead of a checkbox
+  const minuteRow = (e, unit) => { const n = C.extraMinutes(W.o); return `<div class="check xtra xqty" role="group" aria-labelledby="xmL"><span class="grow"><b id="xmL">${esc(e.label)}</b><span class="small muted">${esc(e.desc)} · ${U.money(unit)} לדקה</span></span>
+    <span class="qty"><button type="button" class="qb" data-minstep="-1" aria-label="פחות דקה" ${n <= 0 ? 'disabled' : ''}>−</button><output id="xmN" aria-live="polite" aria-label="דקות נוספות">${n}</output><button type="button" class="qb" data-minstep="1" aria-label="עוד דקה" ${n >= e.max ? 'disabled' : ''}>+</button></span>
+    <span class="xp" id="xmP">${n ? '+' + U.money(unit * n) : ''}</span></div>`; };
+  const setMinutes = (n) => {
+    const o = W.o; const e = C.extras.find((x) => x.id === 'minute'); n = Math.max(0, Math.min(e.max, n));
+    o.extraMinutes = n; o.extras = n ? [...new Set([...o.extras, 'minute'])] : o.extras.filter((x) => x !== 'minute');
+    const unit = (S.cfg.extraPrices && S.cfg.extraPrices.minute != null) ? +S.cfg.extraPrices.minute : e.price;
+    const out = document.getElementById('xmN'); if (out) out.textContent = n;
+    const pe = document.getElementById('xmP'); if (pe) pe.textContent = n ? '+' + U.money(unit * n) : '';
+    document.querySelectorAll('[data-minstep]').forEach((b) => { b.disabled = +b.dataset.minstep < 0 ? n <= 0 : n >= e.max; });
+    save(); paintPrice();
+  };
+
   /* --- step 1: package, extras, details, login code --- */
   function startStep() {
     const o = W.o;
@@ -313,7 +327,7 @@ window.LM = window.LM || {};
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>עד ${p.days} ימי עבודה</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים כוללים מע״מ.</p>
-      ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = (S.cfg.extraPrices && S.cfg.extraPrices[e.id] != null) ? +S.cfg.extraPrices[e.id] : e.price; return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
+      ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = (S.cfg.extraPrices && S.cfg.extraPrices[e.id] != null) ? +S.cfg.extraPrices[e.id] : e.price; if (e.max) return minuteRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
         ${o.pkg !== 'story' ? '<p class="f-help">קריינות מקצועית כבר כלולה בחבילה.</p>' : ''}</div>` : ''}
       <h3 class="st-title wz-sec">לאן לשלוח עדכונים?</h3><p class="small muted">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
       <div class="grid2 contact-grid">
@@ -529,6 +543,7 @@ window.LM = window.LM || {};
       const add = e.target.closest('[data-addto]'); if (add) { W.upCat = add.dataset.addto; return; }
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset;
+      if (d.minstep) { const was = C.extraMinutes(o); setMinutes(was + +d.minstep); if (b.disabled) b.parentElement.querySelector('button:not([disabled])')?.focus(); return; }
       if (d.blk) { if (W.blk.has(d.blk)) W.blk.delete(d.blk); else W.blk.add(d.blk); if (!W.blk.size) W.blk.add('__none'); redraw(); }
       else if (d.ev) { o.event.type = d.ev; onEventType(o); W.err = {}; save(); redraw(); if (d.ev === 'other') setTimeout(() => document.getElementById('evCustom')?.focus(), 30); }
       else if (d.mem) { o.event.memorial = o.event.memorial === d.mem ? '' : d.mem; save(); redraw(); }
