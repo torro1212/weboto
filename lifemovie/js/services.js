@@ -575,6 +575,7 @@ ${JSON.stringify(brief)}`;
     add('עריכה', 'עריכה ראשית ותזמון כתוביות');
     if ((o.extras || []).includes('minute') && C.extraMinutes(o)) add('עריכה', `הארכת הסרט: ${C.minutesLabel(C.extraMinutes(o))}`);
     if ((o.extras || []).includes('song')) add('סאונד', 'כתיבה והלחנה של שיר מקורי' + (o.style && o.style.songBrief ? ': ' + o.style.songBrief.slice(0, 80) : ''));
+    if ((o.extras || []).includes('dream')) add('סצנות', 'סצנת החלום שמתגשם' + (o.style && o.style.dreamBrief ? ': ' + o.style.dreamBrief.slice(0, 80) : ' (לברר עם הלקוח מה החלום)'));
     if ((o.extras || []).includes('trailer')) add('עריכה', 'גרסת טריילר 30 שניות');
     add('מסירה', 'בקרת איכות: צבע, סאונד, איות');
     add('מסירה', 'יצוא והעלאה ללקוח');

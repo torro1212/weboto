@@ -34,6 +34,7 @@ window.LM = window.LM || {};
     { id: 'express', label: 'הפקה מזורזת', desc: 'קיצור זמן ההפקה בכ־40%', price: 250 },
     { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10 },
     { id: 'song', label: 'שיר מקורי', desc: 'שיר שנכתב ומולחן במיוחד עליו, ומלווה את הסרט', price: 390 },
+    { id: 'dream', label: 'החלום שמתגשם', desc: 'סצנה שבה חלום ישן מתגשם על המסך: להבקיע בגמר בטדי, להטיס מטוס, לשיר מול אלפים', price: 490 },
   ];
   // how many extra minutes an order has (0–10); older orders that only ticked the extra count as one minute
   C.extraMinutes = (o) => { const n = o && o.extraMinutes != null ? parseInt(o.extraMinutes, 10) : ((o && o.extras || []).includes('minute') ? 1 : 0); return Math.max(0, Math.min(10, n || 0)); };
