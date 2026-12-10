@@ -22,7 +22,7 @@ window.LM = window.LM || {};
 
     // 1 — in production
     const o1 = base('ord-r4ch', 'demo-c1', {
-      created: 16, status: 'production', pkg: 'classic', extras: ['trailer'],
+      created: 16, status: 'production', pkg: 'classic', extras: ['song'],
       event: { type: 'anniversary', date: U.addDays(T, 19), venue: 'אולם גני הדר' },
       hero: { name: 'אבי ומירי לוי', nickname: 'סבא אבי וסבתא מירי', gender: 'm', birthYear: 1936, relation: 'נכד או נכדה', traits: ['רומנטי', 'מצחיק', 'נדיב'], about: 'זוג שרוקד ביחד כבר שישים שנה.' },
       story: { mode: 'stations', stations: {
@@ -35,9 +35,9 @@ window.LM = window.LM || {};
       photos: ph([['portrait', 'youth', 'אבי בגיל 20'], ['party', 'love', 'המסיבה שבה נפגשו'], ['car', 'love', 'המכונית של השכן'], ['farm', 'family', 'הבית במושב'], ['walk', 'today', '']]),
       style: { mood: 'nostalgic', narration: 'pro-f', music: 'israeli', humor: 2, elements: ['restore', 'reenact', 'timeline', 'subtitles'], notes: 'חשוב להזכיר את הריקוד של יום שישי', ending: 'סבא וסבתא, תודה שלימדתם אותנו מה זו אהבה.' },
       contact: { name: 'נועה לוי', phone: '050-0000001', email: 'noa@example.com', relation: 'נכד או נכדה', channel: 'whatsapp' },
-      pricing: { base: 1390, extras: [{ id: 'trailer', label: 'טריילר לרשתות', price: 190 }], total: 1580 }, payment: pay(1580, 16), paidAt: ago(16),
+      pricing: { base: 1390, extras: [{ id: 'song', label: 'שיר מקורי', price: 390 }], total: 1780 }, payment: pay(1780, 16), paidAt: ago(16),
       deadline: U.addDays(T, 9), materialsSubmittedAt: ago(12),
-      timeline: tl([[16, 'paid', 'תשלום (דמו) התקבל: ₪1,580', 'system'], [12, 'submitted', 'הלקוח סימן שסיים להעלות חומרים', 'client'], [10, 'status', 'סטטוס עודכן: כתיבת תסריט', 'studio'], [6, 'status', 'סטטוס עודכן: בהפקה', 'studio']]),
+      timeline: tl([[16, 'paid', 'תשלום (דמו) התקבל: ₪1,780', 'system'], [12, 'submitted', 'הלקוח סימן שסיים להעלות חומרים', 'client'], [10, 'status', 'סטטוס עודכן: כתיבת תסריט', 'studio'], [6, 'status', 'סטטוס עודכן: בהפקה', 'studio']]),
       outbox: out([[16, 'whatsapp', 'paid', 'היי נועה, תודה שבחרתם ב־LifeMovie! ההזמנה התקבלה.'], [6, 'whatsapp', 'production', 'הסרט של סבא אבי וסבתא מירי נכנס להפקה!']]),
     });
     docs['studio/ord-r4ch'] = { notes: 'לבקש מהנכדה הקלטה קצרה של סבא צוחק — אם יש.', script: null, tasks: null, seededScript: true };
@@ -74,14 +74,14 @@ window.LM = window.LM || {};
 
     // 4 — revision requested
     base('ord-h4na', 'demo-c4', {
-      created: 30, status: 'revision', pkg: 'premiere', extras: ['greetings'],
+      created: 30, status: 'revision', pkg: 'premiere', extras: ['minute'], extraMinutes: 2,
       event: { type: 'birthday', date: U.addDays(T, 4), venue: 'מסעדת הנמל' },
       hero: { name: 'חנה ברגר', nickname: 'סבתא חנה', gender: 'f', birthYear: 1936, relation: 'נכד או נכדה', traits: ['אופטימית', 'סקרנית'] },
       story: { mode: 'stations', stations: { childhood: 'נולדה בחיפה, בת בכורה לשישה ילדים.', love: 'הכירה את סבא בשיעור ריקודי עם בטכניון.', family: 'ארבעה ילדים ותריסר נכדים.' } },
       photos: ph([['party', 'love'], ['farm', 'family'], ['portrait', 'love'], ['walk', 'today'], ['car', 'family']]),
       style: { mood: 'moving', narration: 'family', music: 'piano', humor: 1, elements: ['restore', 'reenact', 'greetings'] },
       contact: { name: 'תמר ברגר', phone: '050-0000004', email: 'tamar@example.com', relation: 'נכד או נכדה', channel: 'whatsapp' },
-      pricing: { base: 2290, extras: [{ id: 'greetings', label: 'ברכות וידאו מהמשפחה', price: 190 }], total: 2480 }, payment: pay(2480, 30), paidAt: ago(30), deadline: U.addDays(T, 1), materialsSubmittedAt: ago(26),
+      pricing: { base: 2290, extras: [{ id: 'minute', label: '2 דקות נוספות', price: 300, qty: 2, unit: 150 }], total: 2590 }, payment: pay(2590, 30), paidAt: ago(30), deadline: U.addDays(T, 1), materialsSubmittedAt: ago(26),
       delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, at: ago(3), url: 'media/demo/daphna/daphna-720.mp4', name: 'גרסה 1' } } },
       revisions: { x1: { id: 'x1', at: ago(2), text: 'בסצנה של החתונה השם של הדוד כתוב לא נכון: צריך להיות "שמואל" ולא "שמעון". חוץ מזה מושלם!', time: '0:24', status: 'open', version: 'v1' } },
       timeline: tl([[30, 'paid', 'תשלום (דמו) התקבל', 'system'], [3, 'version', 'הועלתה גרסה 1 לצפייה', 'studio'], [2, 'revision', 'הלקוח ביקש תיקון', 'client']]),

@@ -328,7 +328,7 @@ window.LM = window.LM || {};
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים כוללים מע״מ.</p>
       ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = (S.cfg.extraPrices && S.cfg.extraPrices[e.id] != null) ? +S.cfg.extraPrices[e.id] : e.price; if (e.max) return minuteRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
-        ${o.pkg !== 'story' ? '<p class="f-help">קריינות מקצועית כבר כלולה בחבילה.</p>' : ''}</div>` : ''}
+</div>` : ''}
       <h3 class="st-title wz-sec">לאן לשלוח עדכונים?</h3><p class="small muted">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
       <div class="grid2 contact-grid">
         <div><label class="f" for="cName">שם מלא</label><input class="in ${W.err.cname ? 'err' : ''}" id="cName" aria-required="true" data-bind="contact.name" value="${esc(o.contact.name)}" autocomplete="name">${W.err.cname ? '<p class="err-msg" role="alert">נשמח לשם שלך</p>' : ''}</div>
@@ -448,9 +448,10 @@ window.LM = window.LM || {};
     const music = C.musicFor(o);
     return `
       <div class="st-sec"><h4>אווירה</h4><div class="pick-grid">${C.moodsFor(o).map((m) => `<button type="button" class="pick" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}">${m.label}</button>`).join('')}</div>${W.err.mood ? '<p class="err-msg" role="alert">בחרו אווירה</p>' : ''}</div>
-      <div class="st-sec"><h4>קריינות</h4><div class="pick-grid">${narr.map((n) => `<button type="button" class="pick" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${narrOk ? '' : '<p class="f-help">קריינות מקצועית אפשר להוסיף כתוספת בשלב הראשון.</p>'}</div>
+      <div class="st-sec"><h4>קריינות</h4><div class="pick-grid">${narr.map((n) => `<button type="button" class="pick" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${narrOk ? '' : '<p class="f-help">קריינות מקצועית כלולה בחבילות קלאסי ופרימיירה.</p>'}</div>
       <div class="st-sec"><h4>מוזיקה</h4><div class="pick-grid">${music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${esc(n.label)}</button>`).join('')}</div>
-        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="שם השיר והאמן" value="${esc(o.style.song)}" placeholder="שם השיר והאמן">` : ''}</div>
+        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="שם השיר והאמן" value="${esc(o.style.song)}" placeholder="שם השיר והאמן">` : ''}
+        ${o.extras.includes('song') ? `<label class="f" for="sSong" style="margin-top:12px">השיר המקורי: מה חשוב שיהיה בו? <span class="muted">(לא חובה)</span></label><textarea class="in" id="sSong" data-bind="style.songBrief" rows="3" placeholder="מילים, ביטויים, שמות, סגנון מוזיקלי שהוא אוהב">${esc(o.style.songBrief || '')}</textarea>` : ''}</div>
       ${tr ? '' : `<div class="st-sec"><h4>הומור</h4><div class="pick-grid four">${C.humor.map((h, i) => `<button type="button" class="pick" data-hum="${i}" aria-pressed="${i === +o.style.humor}">${h}</button>`).join('')}</div></div>`}
       <div class="st-sec"><h4>מה ייכנס לסרט</h4><div class="chips">${C.elements.map((e) => `<button type="button" class="chip" data-el="${e.id}" aria-pressed="${o.style.elements.includes(e.id)}">${esc(e.label)}</button>`).join('')}</div></div>
       <div class="st-sec"><h4><label for="sNotes">חשוב שיופיע</label> <span class="muted">(לא חובה)</span></h4><input class="in sm" id="sNotes" data-bind="style.notes" value="${esc(o.style.notes)}" placeholder="רגע, אדם או מקום"></div>
