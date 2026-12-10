@@ -343,7 +343,7 @@ window.LM = window.LM || {};
       if (t.id === 'notes') { clearTimeout(tNotes); tNotes = setTimeout(() => LM.data.saveStudio(oid, { notes: t.value }), 600); }
       if (t.dataset.sf) {
         const sc = U.clone((ST.doc[oid] || {}).script); if (!sc) return;
-        const ks = t.dataset.sf.split('.'); let ref = sc; ks.slice(0, -1).forEach((k) => (ref = ref[k])); ref[ks.at(-1)] = ks.at(-1) === 'duration' ? +t.value || 0 : t.value;
+        const ks = t.dataset.sf.split('.'); let ref = sc; ks.slice(0, -1).forEach((k) => (ref = ref[k])); ref[ks[ks.length - 1]] = ks[ks.length - 1] === 'duration' ? +t.value || 0 : t.value;
         ST.doc[oid].script = sc; clearTimeout(ST._sc); ST._sc = setTimeout(() => saveScript(oid, sc), 700);
       }
       if (t.id === 'tplSel') { const m = main.querySelector('#msgText'); m.value = t.value ? compose(t.value, o) : ''; }

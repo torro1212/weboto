@@ -387,7 +387,7 @@ window.LM = window.LM || {};
     while (H.people.length < 2) H.people.push({ name: '', nickname: '', birthYear: '' });
     return H.people;
   }
-  const joinHe = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' ו' + xs.at(-1));
+  const joinHe = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' ו' + xs[xs.length - 1]);
   function syncCouple() {
     const H = W.o.hero, ps = heroes();
     H.name = joinHe(ps.map((x) => (x.name || '').trim()).filter(Boolean));
@@ -495,7 +495,7 @@ window.LM = window.LM || {};
   }
 
   /* --- wizard behaviour --- */
-  const setPath = (path, v) => { const ks = path.split('.'); let t = W.o; ks.slice(0, -1).forEach((k) => (t = t[k] = t[k] || {})); t[ks.at(-1)] = v; };
+  const setPath = (path, v) => { const ks = path.split('.'); let t = W.o; ks.slice(0, -1).forEach((k) => (t = t[k] = t[k] || {})); t[ks[ks.length - 1]] = v; };
   // a professional narrator chosen in the style needs it in the package (or the paid extra on the story package)
   const dropProNarr = (o) => { if (o.pkg === 'story' && !o.extras.includes('narration') && /^pro-/.test(o.style.narration || '')) o.style.narration = ''; };
   // event changes reshape the order: tribute drops the trailer and the cheerful defaults

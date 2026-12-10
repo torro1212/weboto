@@ -477,7 +477,7 @@ window.LM = window.LM || {};
     const off = { parents: 3, childhood: 6, school: 10, friends: 15, youth: 16, army: 19, service: 20, love: 24, loves: 24, before1: 18, before2: 18, met: 23, wedding: 25, home1: 26, rstart: 25, kids: 32, family: 32, career: 40, path: 40, colleagues: 45, workmoments: 45, passions: 45, trips: 45, grandkids: 60, today: now, next: now, lateyears: now - 3 }[station] || 30;
     return by + off;
   };
-  function firstSentences(t, n = 2) { const s = String(t || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean); return s.slice(0, n).join(' '); }
+  function firstSentences(t, n = 2) { const s = (String(t || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*/g) || []).map((x) => x.trim()).filter(Boolean); return s.slice(0, n).join(' '); }
   LM.ai = {
     local(o) {
       const hero = o.hero || {}; const nm = hero.nickname || hero.name || 'גיבור הסרט';
