@@ -416,6 +416,7 @@ import MEDIA_SIZES from './media-sizes.json';
 /* ---------- video byte ranges ----------
    Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
    So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */
+const VIDEO_CHUNK = 4 * 1024 * 1024;
 async function video(req, env) {
   const range = req.headers.get('range');
   const res = await env.ASSETS.fetch(new Request(req.url, { method: 'GET', headers: { accept: req.headers.get('accept') || '*/*' } }));
@@ -430,7 +431,9 @@ async function video(req, env) {
   }
   let start, end;
   if (m[1] === '') { start = Math.max(0, size - +m[2]); end = size - 1; }
-  else { start = +m[1]; end = m[2] === '' ? size - 1 : Math.min(+m[2], size - 1); }
+  // an open range ("bytes=N-") gets at most 4 MB, as video servers usually do: the player asks for the next part when it needs it,
+  // so no response stays open on the connection for the whole film (a long open stream can stall the page's other requests in Safari)
+  else { start = +m[1]; end = m[2] === '' ? Math.min(size - 1, start + VIDEO_CHUNK - 1) : Math.min(+m[2], size - 1); }
   if (start >= size || start > end) { res.body.cancel(); h.set('content-range', `bytes */${size}`); h.set('content-length', '0'); return new Response(null, { status: 416, headers: h }); }
   h.set('content-range', `bytes ${start}-${end}/${size}`); h.set('content-length', String(end - start + 1));
   if (req.method === 'HEAD') { res.body.cancel(); return new Response(null, { status: 206, headers: h }); }
