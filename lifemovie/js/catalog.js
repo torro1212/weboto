@@ -31,7 +31,6 @@ window.LM = window.LM || {};
   ];
 
   C.extras = [
-    { id: 'express', label: 'הפקה מזורזת', desc: 'הסרט מוכן בחצי מהזמן', pct: 50 }, // priced at 50% of the package
     { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10, unit: 'לדקה', qtyLabel: (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות') },
     { id: 'song', label: 'שיר מקורי', desc: 'שיר שנכתב ומולחן במיוחד עליו, ומלווה את הסרט', price: 100 },
     { id: 'dream', label: 'החלום שמתגשם', desc: 'סצנה שבה חלום מתגשם על המסך: להבקיע בגמר בטדי, להטיס מטוס, לשיר מול אלפים. כמה חלומות שרוצים', price: 50, max: 30, unit: 'לחלום', qtyLabel: (n) => (n === 1 ? 'החלום שמתגשם' : n + ' חלומות שמתגשמים') },
@@ -48,9 +47,8 @@ window.LM = window.LM || {};
   // production time as customers read it: 1 → 24 שעות, 2 → 48 שעות, 7 → שבוע, otherwise N ימים (calendar days)
   C.timeLabel = (d) => { d = +d || 0; return d === 1 ? '24 שעות' : d === 2 ? '48 שעות' : d === 7 ? 'שבוע' : d === 14 ? 'שבועיים' : d + ' ימים'; };
   C.isTribute = (o) => !!(o && o.event && o.event.type === 'tribute');
-  // extras offered for this order (an extra may be limited to some packages with `only`; tribute wording for express)
-  C.extrasFor = (o) => C.extras.filter((e) => !e.only || e.only.includes(o && o.pkg))
-    .map((e) => (e.id === 'express' && C.isTribute(o) ? { ...e, desc: 'מסירה מוקדמת יותר, כשהמועד קרוב' } : e));
+  // extras offered for this order (an extra may be limited to some packages with `only`)
+  C.extrasFor = (o) => C.extras.filter((e) => !e.only || e.only.includes(o && o.pkg));
 
   // gender templates {m|f} or {m|f|p}; {n1} {n2} = first names of the two heroes
   const tpl = (o, t) => {
@@ -224,7 +222,7 @@ window.LM = window.LM || {};
   };
 
   C.faq = [
-    ['כמה זמן לוקחת ההפקה?', 'בין 48 שעות לשבוע מהתשלום ומקבלת כל החומרים, לפי החבילה. צריכים מהר יותר? אפשר להוסיף הפקה מזורזת.'],
+    ['כמה זמן לוקחת ההפקה?', 'בין 48 שעות לשבוע מהתשלום ומקבלת כל החומרים, לפי החבילה.'],
     ['אני לא טכנולוגי. זה יהיה לי מסובך?', 'ממש לא. הכול עובד מהטלפון, צעד אחרי צעד, ואפשר לעצור ולהמשיך מתי שנוח. בכל שלב מופיעות שאלות מנחות.'],
     ['כמה תמונות צריך?', 'בין 20 ל־80 בדרך כלל. גם תמונות ישנות, מקופלות או דהויות מתאימות: אנחנו משחזרים אותן.'],
     ['מה קורה עם התמונות שלנו אחרי הסרט?', 'החומרים נשמרים באחסון פרטי, ורק צוות ההפקה רואה אותם. הם נמחקים אוטומטית 60 יום אחרי המסירה, ולפני כן אפשר להוריד את התמונות המקוריות. טיוטה שלא שולמה נמחקת 30 יום אחרי השינוי האחרון.'],

@@ -438,12 +438,11 @@ window.LM = window.LM || {};
     }).filter(Boolean);
     return { base, extras, total: base + extras.reduce((a, e) => a + e.price, 0) };
   };
-  // price of one unit of an extra: the studio's override, a share of the package (pct), or the list price
+  // price of one unit of an extra: the studio's override, or the list price
   // the customer's words for dream n (older orders kept one text in style.dreamBrief)
   LM.dreamText = (o, i) => { const d = (o.style && o.style.dreams) || {}; return String(d[i] != null ? d[i] : i === 0 ? (o.style && o.style.dreamBrief) || '' : '').trim(); };
   LM.extraUnit = (e, order, cfg) => {
     const p = cfg && cfg.extraPrices && cfg.extraPrices[e.id]; if (p != null) return +p;
-    if (e.pct) { const pk = LM.pkg(order && order.pkg, cfg); return pk ? Math.round(pk.price * e.pct / 100) : 0; }
     return e.price;
   };
   LM.pkg = (id, cfg) => { const p = C.packages.find((x) => x.id === id); if (!p) return null; const o = cfg && cfg.packages && cfg.packages[id]; return o ? { ...p, ...o } : p; };
