@@ -452,16 +452,7 @@ async function video(req, env) {
 }
 
 /* ---------- router ---------- */
-// Every response tells the browser to forget HTTP/3 for this site ("Alt-Svc: clear"). On some mobile networks an idle
-// HTTP/3 (QUIC, over UDP) connection silently dies; Safari keeps sending new pages into it and the page stays black
-// until it gives up, while a private tab (new connection) works. Plain HTTP/2 over TCP does not get stuck that way.
-function noH3(res) {
-  const r = new Response(res.body, { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) });
-  r.headers.set('alt-svc', 'clear');
-  return r;
-}
-
-const app = {
+export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) {
@@ -497,9 +488,4 @@ const app = {
   },
   // daily (cron in wrangler.jsonc): deletes old drafts and materials past the retention period. Locally: wrangler dev --test-scheduled, then GET /__scheduled
   async scheduled(event, env, ctx) { ctx.waitUntil(runRetention(env, event.scheduledTime || now()).catch((e) => console.error('retention', e && e.message))); },
-};
-
-export default {
-  async fetch(req, env, ctx) { return noH3(await app.fetch(req, env, ctx)); },
-  scheduled: (event, env, ctx) => app.scheduled(event, env, ctx),
 };
