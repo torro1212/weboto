@@ -395,8 +395,9 @@ window.LM = window.LM || {};
     const esc = U.esc; const mail = st.channel === 'email';
     return `<div class="otp">
       <p class="sub" style="margin:0 0 12px">שלחנו קוד בן 6 ספרות ${mail ? 'למייל' : 'ב־SMS ל־'} <b class="ltr" dir="ltr">${esc(st.to)}</b></p>
-      <input class="in otp-in ltr ${st.err ? 'err' : ''}" id="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" value="${esc(st.code || '')}" aria-label="קוד אימות">
-      ${st.err ? `<p class="err-msg">${esc(st.err)}</p>` : ''}
+      <input class="in otp-in ltr ${st.err ? 'err' : ''}" id="otpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••" value="${esc(st.code || '')}" aria-label="קוד אימות, 6 ספרות" aria-required="true" aria-describedby="otpHint">
+      <p class="small muted" id="otpHint" style="margin:8px 0 0">אפשר להדביק את הקוד. אחרי 6 ספרות הבדיקה מתבצעת אוטומטית.</p>
+      ${st.err ? `<p class="err-msg" role="alert">${esc(st.err)}</p>` : ''}
       ${st.mock ? `<p class="small muted otp-mock">שליחת SMS ומייל עוד לא חוברה. הקוד: <b class="ltr">${esc(st.mock)}</b></p>` : ''}
       <div class="otp-links"><button type="button" class="link" data-otp="resend">שליחה שוב</button>${st.alt ? `<button type="button" class="link" data-otp="alt">${mail ? 'קבלה ב־SMS' : 'קבלה במייל'}</button>` : ''}<button type="button" class="link" data-otp="change">שינוי פרטים</button></div>
     </div>`;
@@ -405,8 +406,9 @@ window.LM = window.LM || {};
   /* ---------------- notifications (mock outbox; nothing leaves the browser) ---------------- */
   LM.notify = {
     compose(kind, order, cfg) {
-      const t = (cfg && cfg.templates && cfg.templates[kind]) || C.templates[kind] || '';
-      return t.replace(/\{name\}/g, (order.contact && order.contact.name || '').split(' ')[0] || 'שלום')
+      const T = C.isTribute(order);
+      const t = T ? ((cfg && cfg.templatesTribute && cfg.templatesTribute[kind]) || C.templatesTribute[kind] || '') : ((cfg && cfg.templates && cfg.templates[kind]) || C.templates[kind] || '');
+      return U.g(order.hero, t).replace(/\{name\}/g, (order.contact && order.contact.name || '').split(' ')[0] || 'שלום')
         .replace(/\{hero\}/g, (order.hero && (order.hero.nickname || order.hero.name)) || 'גיבור הסרט')
         .replace(/\{code\}/g, order.code || '').replace(/\{link\}/g, 'lifemovie.co.il/t/' + (order.code || ''));
     },
@@ -426,7 +428,8 @@ window.LM = window.LM || {};
   LM.pricing = (order, cfg) => {
     const pk = LM.pkg(order.pkg, cfg);
     const base = pk ? pk.price : 0;
-    const extras = (order.extras || []).map((id) => { const e = C.extras.find((x) => x.id === id); const p = cfg && cfg.extraPrices && cfg.extraPrices[id]; return e ? { id, label: e.label, price: p != null ? +p : e.price } : null; }).filter(Boolean);
+    const allowed = C.extrasFor(order);
+    const extras = (order.extras || []).map((id) => { const e = allowed.find((x) => x.id === id); const p = cfg && cfg.extraPrices && cfg.extraPrices[id]; return e ? { id, label: e.label, price: p != null ? +p : e.price } : null; }).filter(Boolean);
     return { base, extras, total: base + extras.reduce((a, e) => a + e.price, 0) };
   };
   LM.pkg = (id, cfg) => { const p = C.packages.find((x) => x.id === id); if (!p) return null; const o = cfg && cfg.packages && cfg.packages[id]; return o ? { ...p, ...o } : p; };
@@ -439,21 +442,22 @@ window.LM = window.LM || {};
     const st = (o.story && o.story.stations) || {};
     const storyLen = ((o.story && o.story.free) || '').length + Object.values(st).join(' ').length + Object.values((o.story && o.story.people) || {}).join(' ').length + ((o.story && o.story.doc && o.story.doc.text) || '').length;
     const hasDoc = !!(o.story && o.story.doc && o.story.doc.name);
-    const filled = C.stations.filter((s) => (st[s.id] || '').trim().length > 20).map((s) => s.id);
+    const secs = C.storyFor(o, true);
+    const filled = Object.keys(st).filter((k) => (st[k] || '').trim().length > 20);
     const catsWithPhotos = new Set(photos.map((p) => p.cat).filter((c) => c && c !== 'other'));
     const items = [
       { id: 'hero', label: 'פרטי גיבור הסרט', ok: !!(o.hero && o.hero.name) },
       { id: 'story', label: 'סיפור החיים', ok: storyLen > 400 || hasDoc, hint: storyLen ? 'כדאי להרחיב עוד קצת' : 'עוד לא נכתב סיפור' },
       { id: 'photos', label: `לפחות ${minPhotos} תמונות`, ok: photos.length >= minPhotos, hint: `הועלו ${photos.length}` },
-      { id: 'cats', label: 'שיוך תמונות לתחנות חיים', ok: photos.length > 0 && photos.filter((p) => p.cat).length / photos.length >= 0.7, hint: `${photos.filter((p) => !p.cat).length} תמונות ללא שיוך` },
+      { id: 'cats', label: 'שיוך תמונות לנושאים', ok: photos.length > 0 && photos.filter((p) => p.cat).length / photos.length >= 0.7, hint: `${photos.filter((p) => !p.cat).length} תמונות ללא שיוך` },
       { id: 'style', label: 'אווירה וסגנון', ok: !!(o.style && o.style.mood) },
-      { id: 'contact', label: 'פרטי קשר ותאריך', ok: !!(o.contact && o.contact.phone && o.event && o.event.date) },
+      { id: 'contact', label: 'פרטי קשר ותאריך', ok: !!(o.contact && o.contact.phone && o.event && (o.event.date || o.event.unknownDate || o.event.type === 'tribute')) },
     ];
     // gaps: stations with story but no photos, or photos but no story
     const gaps = [];
     if (o.story && o.story.mode === 'stations') {
-      C.stations.forEach((s) => { if (filled.includes(s.id) && !catsWithPhotos.has(s.id)) gaps.push({ station: s.id, kind: 'photos', text: `יש סיפור על "${s.label}" אבל אין תמונות מהתקופה` }); });
-      C.stations.forEach((s) => { if (catsWithPhotos.has(s.id) && !filled.includes(s.id)) gaps.push({ station: s.id, kind: 'story', text: `יש תמונות מ"${s.label}" אבל עוד לא סופר מה קרה שם` }); });
+      secs.forEach((s) => { if (filled.includes(s.id) && !catsWithPhotos.has(s.id)) gaps.push({ station: s.id, kind: 'photos', text: `יש סיפור על "${s.label}" אבל אין תמונות מהתקופה` }); });
+      secs.filter((s) => s.id !== 'other').forEach((s) => { if (catsWithPhotos.has(s.id) && !filled.includes(s.id)) gaps.push({ station: s.id, kind: 'story', text: `יש תמונות מ"${s.label}" אבל עוד לא סופר מה קרה שם` }); });
     }
     const done = items.filter((i) => i.ok).length;
     return { items, gaps, score: Math.round((done / items.length) * 100), photos: photos.length, minPhotos, storyLen, filled };
@@ -463,12 +467,14 @@ window.LM = window.LM || {};
   const moodNotes = {
     nostalgic: { look: 'warm golden-hour light, soft film grain, 35mm look, gentle lens flare', music: 'פסנתר ומיתרים רכים', pace: 'רגוע' },
     joyful: { look: 'bright saturated colors, playful camera moves, sunny daylight', music: 'קצבי ושמח', pace: 'קופצני' },
+    calm: { look: 'soft muted tones, still frames, gentle slow fades, quiet natural light', music: 'פסנתר שקט ומיתרים', pace: 'שקט' },
     moving: { look: 'soft natural window light, shallow depth of field, intimate close-ups', music: 'צ׳לו ופסנתר', pace: 'איטי ונושם' },
     epic: { look: 'cinematic anamorphic widescreen, dramatic sky, sweeping crane shots', music: 'תזמורתי מתעצם', pace: 'בונה ומתגבר' },
   };
   const eraOf = (hero, station) => {
     const by = +((hero && hero.birthYear) || 1950);
-    const off = { childhood: 6, youth: 16, service: 20, love: 24, family: 32, career: 40, passions: 45, today: new Date().getFullYear() - by }[station] || 30;
+    const now = new Date().getFullYear() - by;
+    const off = { parents: 3, childhood: 6, school: 10, friends: 15, youth: 16, army: 19, service: 20, love: 24, loves: 24, before1: 18, before2: 18, met: 23, wedding: 25, home1: 26, rstart: 25, kids: 32, family: 32, career: 40, path: 40, colleagues: 45, workmoments: 45, passions: 45, trips: 45, grandkids: 60, today: now, next: now, lateyears: now - 3 }[station] || 30;
     return by + off;
   };
   function firstSentences(t, n = 2) { const s = String(t || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean); return s.slice(0, n).join(' '); }
@@ -485,17 +491,19 @@ window.LM = window.LM || {};
       const sc = (x) => scenes.push({ id: U.id('s'), done: false, ...x });
       sc({ title: 'פתיחה', station: 'open', duration: 12, visual: `שחור. אור זהוב מתגלה לאט. השם "${nm}" נכתב על המסך.`, narration: `יש אנשים שהחיים שלהם הם סרט. הנה הסיפור של ${nm}.`, music: mood.music + ', פתיחה שקטה', photoIds: [],
         prompts: { image: `Elegant cinematic title card, dark navy background, warm golden light rays, floating film strip, the Hebrew name "${nm}" in gold serif lettering, ${mood.look}`, video: 'Slow push-in on the title, golden dust particles drifting, light leak sweeps across frame, 6 seconds' } });
-      const order = C.stations.map((s) => s.id);
+      const T = C.isTribute(o);
+      const secs = C.storyFor(o, true);
+      const order = secs.map((s) => s.id);
       const used = new Set();
       order.forEach((sid) => {
         const text = (st[sid] || '').trim();
         const ph = photos.filter((p) => p.cat === sid);
         if (!text && !ph.length) return;
-        const S = C.stations.find((x) => x.id === sid);
+        const S = secs.find((x) => x.id === sid);
         const year = eraOf(hero, sid);
         ph.forEach((p) => used.add(p.id));
         const line = text ? firstSentences(text, 2) : U.g(hero, `תמונות מתקופת ${S.label}, כשהעולם היה קצת יותר שחור־לבן.`);
-        const joke = humor >= 2 && sid !== 'today' ? ' (רגע הומוריסטי: הקריין מגיב בקריצה לתמונה)' : '';
+        const joke = !T && humor >= 2 && sid !== 'today' ? ' (רגע הומוריסטי: הקריין מגיב בקריצה לתמונה)' : '';
         sc({
           title: S.label, station: sid, duration: Math.max(18, Math.min(60, 12 + ph.length * 5 + Math.round(text.length / 40))),
           visual: `${ph.length ? `${ph.length} תמונות מ${S.label}: שחזור, צביעה והנפשה עדינה.` : 'סצנת שחזור מבוססת סיפור (אין תמונות).'} כתובית: "${S.label}, ~${year}".${joke}`,
@@ -516,7 +524,7 @@ window.LM = window.LM || {};
         sc({ title: 'מונטאז׳ רגעים', station: 'montage', duration: Math.min(45, 10 + rest.length * 2), visual: `מונטאז׳ מהיר של ${rest.length} תמונות נוספות על הקצב.`, narration: '', music: mood.music + ', עליה בקצב', photoIds: rest.slice(0, 12).map((p) => p.id),
           prompts: { image: 'Batch restore: remove damage, colorize naturally, keep faces identical', video: 'Ken Burns montage, quick cuts on the beat, 2 seconds per photo' } });
       }
-      sc({ title: 'סיום וברכה', station: 'close', duration: 20, visual: `התמונה העדכנית ביותר של ${nm} מתחלפת בחזרה לתמונת הילדות. לוגו LifeMovie.`, narration: (o.style && o.style.ending) || U.g(hero, `${nm}, תודה {שאתה|שאת} ${ev && ev.id === 'tribute' ? '{היית|היית} חלק מאיתנו' : 'כאן'}. מזל טוב, באהבה מכולנו.`), music: mood.music + ', אקורד סיום', photoIds: [],
+      sc({ title: 'סיום וברכה', station: 'close', duration: 20, visual: `התמונה העדכנית ביותר של ${nm} מתחלפת בחזרה לתמונת הילדות. לוגו LifeMovie.`, narration: (o.style && o.style.ending) || (T ? `${nm}, נזכור תמיד. באהבה מכולנו.` : U.g(hero, `${nm}, תודה {שאתה|שאת|שאתם} כאן. מזל טוב, באהבה מכולנו.`)), music: mood.music + ', אקורד סיום', photoIds: [],
         prompts: { image: `Warm closing frame, family album pages turning, golden light, ${mood.look}`, video: 'Slow pull-back from the final photo into a starry warm sky, 6 seconds' } });
       const total = scenes.reduce((a, s) => a + s.duration, 0);
       return { by: 'template', generatedAt: U.now(), approved: false, logline: `סרט ${mood.pace} על ${nm}${ev ? ' ל' + (o.event.type === 'other' ? (o.event.custom || 'אירוע') : ev.label) : ''}, ${Math.round(total / 60)} דקות בערך.`, scenes };

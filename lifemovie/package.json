@@ -1,6 +1,13 @@
 {
   "name": "lifemovie",
   "private": true,
-  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
-  "devDependencies": { "wrangler": "^4.172.1" }
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test:a11y": "node tools/a11y/audit.js --strict"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "wrangler": "^4.172.1"
+  }
 }

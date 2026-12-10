@@ -13,6 +13,37 @@ window.LM = window.LM || {};
   const openReqs = (o) => U.vals(o.requests).filter((r) => r.status === 'open');
   const openRev = (o) => U.vals(o.revisions).filter((r) => r.status === 'open');
   const daysTxt = (d) => (d == null ? '—' : d === 0 ? 'היום' : d > 0 ? `בעוד ${d} ימים` : `לפני ${-d} ימים`);
+  // retention (same rules as the server's daily job, worker/index.js runRetention, which runs at 03:17 UTC)
+  const DAY = 86400000;
+  const isTribute = (o) => !!(o.event && o.event.type === 'tribute');
+  const tribBadge = (o) => (isTribute(o) ? ' <span class="badge blue">הנצחה</span>' : '');
+  const nextRun = (t) => { const d = new Date(t); const r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 3, 17); return r >= t ? r : r + DAY; };
+  const dayOf = (t) => new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
+  const draftDel = (o) => nextRun(Math.max(Date.parse(o.updatedAt || '') || 0, Date.parse(o.createdAt || '') || 0) + 30 * DAY);
+  const retDays = () => +(S.cfg.retentionDays || 60);
+  // when the materials of a delivered order go: the retention period, and for a tribute 14 days more unless the family was offered a download
+  const matDel = (o) => { const t = Date.parse(o.deliveredAt || ''); if (!t) return null; return nextRun(t + (retDays() + (isTribute(o) && !o.familyOfferedAt ? 14 : 0)) * DAY); };
+  const tribWarn = (o) => isTribute(o) && !o.familyOfferedAt && !o.materialsDeletedAt && o.deliveredAt && Date.now() >= Date.parse(o.deliveredAt) + (retDays() - 14) * DAY;
+  // respectful wording for tribute orders: no congratulations, no exclamation marks
+  const TRIB_TPL = {
+    paid: 'שלום {name}, תודה שבחרתם בנו להנציח את {hero}. ההזמנה {code} התקבלה. אפשר להמשיך בקצב שלכם כאן: {link}',
+    materials: 'שלום {name}, כדי שהסרט לזכר {hero} יהיה שלם, חסרים לנו עוד כמה פרטים. ריכזנו הכול כאן, בלי לחץ: {link}',
+    script: 'שלום {name}, התחלנו לכתוב את התסריט לסרט לזכר {hero}. אין צורך לעשות דבר כרגע.',
+    production: 'שלום {name}, הסרט לזכר {hero} נמצא בהפקה. נעדכן כשהגרסה הראשונה תהיה מוכנה.',
+    review: 'שלום {name}, הגרסה הראשונה של הסרט לזכר {hero} מוכנה לצפייה. אפשר לצפות, לאשר או לבקש שינויים: {link}',
+    revision: 'שלום {name}, קיבלנו את ההערות. נעדכן כשהגרסה המעודכנת תעלה.',
+    delivered: 'שלום {name}, הסרט לזכר {hero} מוכן להורדה: {link}. מקווים שישמש אתכם לזיכרון.',
+    reminder: 'שלום {name}, רק תזכורת שקטה: עדיין חסרים כמה חומרים לסרט לזכר {hero}. אפשר להשלים כשנוח לכם: {link}',
+    offer: 'שלום {name}, התמונות והחומרים ששלחתם לסרט לזכר {hero} יימחקו מהאחסון שלנו ב־{date}. אם תרצו לשמור עותק, אפשר להוריד אותם עד אז: {link}',
+  };
+  const compose = (kind, o) => {
+    if (!isTribute(o) || !TRIB_TPL[kind]) return LM.notify.compose(kind, o, S.cfg);
+    const t = TRIB_TPL[kind]; const md = matDel(o);
+    return t.replace(/\{name\}/g, (o.contact && o.contact.name || '').split(' ')[0] || 'שלום').replace(/\{hero\}/g, heroOf(o)).replace(/\{code\}/g, o.code || '')
+      .replace(/\{link\}/g, 'lifemovie.co.il/t/' + (o.code || '')).replace(/\{date\}/g, md ? dayOf(md) : '').replace(/^שלום שלום/, 'שלום');
+  };
+  // automatic messages made by LM.flow / LM.notify get the tribute wording too
+  const softOut = (o, p) => { if (isTribute(o) && p && p.outbox) for (const m of Object.values(p.outbox)) if (m && m.kind) m.text = compose(m.kind, o); return p; };
   const dlTone = (o) => { const d = U.daysUntil(o.deadline); if (['delivered', 'archived'].includes(o.status) || d == null) return 'mute'; return d < 0 ? 'bad' : d <= 3 ? 'bad' : d <= 7 ? 'warn' : 'mute'; };
 
   function shell(active, inner) {
@@ -20,14 +51,14 @@ window.LM = window.LM || {};
     const nav = [['studio', 'dash', 'דשבורד'], ['studio-orders', 'list', 'הזמנות', nNew], ['studio-archive', 'archive', 'ארכיון'], ['studio-settings', 'gear', 'הגדרות']];
     app().innerHTML = `<div class="st-shell">
       <aside class="side"><a href="#studio" style="padding:0"><img src="media/brand/logo-light.png" alt="LifeMovie סטודיו"></a>
-        ${nav.map(([h, i, l, n]) => `<a href="#${h}" class="${active === h ? 'on' : ''}">${ic(i)}${l}${n ? `<span class="n">${n}</span>` : ''}</a>`).join('')}
-        <a href="#home" style="margin-top:14px">${ic('ext')}לאתר הלקוחות</a>
+        <nav aria-label="ניווט סטודיו (צד)" class="side-nav">${nav.map(([h, i, l, n]) => `<a href="#${h}" class="${active === h ? 'on' : ''}" ${active === h ? 'aria-current="page"' : ''}>${ic(i)}${l}${n ? `<span class="n">${n}</span>` : ''}</a>`).join('')}
+        <a href="#home" style="margin-top:14px">${ic('ext')}לאתר הלקוחות</a></nav>
         <div class="foot-s">${ic('lock', 's')} ממשק פרטי לצוות בלבד<br>${LM.data.mode === 'cloud' ? 'מסונכרן בזמן אמת בין מכשירים' : 'דמו מקומי · מסונכרן בין לשוניות בדפדפן זה'}</div></aside>
       <div>
-        <div class="st-top"><img src="media/brand/mark-light.png" alt="LifeMovie"><b>סטודיו</b><a href="#home" class="btn sm light" style="margin-inline-start:auto">לאתר</a></div>
+        <header class="st-top"><img src="media/brand/mark-light.png" alt="LifeMovie"><b>סטודיו</b><a href="#home" class="btn sm light" style="margin-inline-start:auto">לאתר</a></header>
         <main class="st-main" id="stMain">${inner}</main>
       </div>
-      <nav class="tabbar" aria-label="ניווט סטודיו">${nav.map(([h, i, l]) => `<a href="#${h}" class="${active === h ? 'on' : ''}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
+      <nav class="tabbar" aria-label="ניווט סטודיו">${nav.map(([h, i, l]) => `<a href="#${h}" class="${active === h ? 'on' : ''}" ${active === h ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}</nav>
     </div>`;
   }
 
@@ -68,18 +99,18 @@ window.LM = window.LM || {};
         <div class="card kpi"><div class="l">${ic('cal', 's')} מסירות ב־14 יום</div><div class="v">${due.length}</div></div>
       </div>
       <div class="dash">
-        <section class="card"><div class="row between"><h3>מה דורש אותך</h3><span class="tiny muted">מסודר לפי דחיפות</span></div>
+        <section class="card"><div class="row between"><h2 class="as-h3">מה דורש אותך</h2><span class="tiny muted">מסודר לפי דחיפות</span></div>
           ${td.length ? td.slice(0, 9).map((x, i) => `<div class="todo"><span class="av ${x.tone}">${ic(x.ic, 's')}</span><div class="grow"><b>${esc(x.title)}</b><span>${esc(x.sub)}</span></div><button class="btn sm ${x.remind ? 'ghost' : ''}" data-todo="${i}">${esc(x.act)}</button></div>`).join('') : `<div class="empty"><div class="ic">${ic('check', 'l')}</div><p>אין משימות פתוחות. זמן ליצור.</p></div>`}
         </section>
         <div class="stack" style="margin:0">
-          <section class="card"><h3 style="margin-bottom:12px">צינור ההפקה</h3>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:12px">צינור ההפקה</h2>
             <div class="pipe">${pipeKeys.map((k) => { const n = L.filter((o) => o.status === k).length; return n ? `<i style="width:${(n / Math.max(1, active.length)) * 100}%;background:${colors[k]}" title="${C.status[k].label}: ${n}"></i>` : ''; }).join('')}</div>
             <div class="legend">${pipeKeys.map((k) => `<span><i style="background:${colors[k]}"></i>${C.status[k].label} · ${L.filter((o) => o.status === k).length}</span>`).join('')}</div>
           </section>
-          <section class="card"><h3 style="margin-bottom:6px">אירועים קרובים</h3>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:6px">אירועים קרובים</h2>
             ${upcoming.length ? upcoming.slice(0, 6).map((o) => `<a class="todo" href="#studio-order-${esc(o.id)}" style="text-decoration:none"><span class="av gold" style="flex-direction:column;line-height:1.05;font-size:13px">${U.parseDay(o.event.date).getDate()}<br><small style="font-weight:500">${U.parseDay(o.event.date).toLocaleDateString('he-IL', { month: 'short' })}</small></span><div class="grow"><b>${esc(heroOf(o))}</b><span>${esc(evLabel(o))} · ${daysTxt(U.daysUntil(o.event.date))}</span></div>${ui.status(o.status)}</a>`).join('') : '<p class="small muted">אין אירועים ב־45 הימים הקרובים.</p>'}
           </section>
-          <section class="card"><h3 style="margin-bottom:6px">אוטומציות אחרונות <span class="demo-tag">מדומה</span></h3>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:6px">אוטומציות אחרונות <span class="demo-tag">מדומה</span></h2>
             ${msgs.length ? msgs.map((m) => `<div class="msg"><span class="ch ${m.channel}">${ic(m.channel === 'email' ? 'mail' : 'chat', 's')}</span><div><p class="small"><b>${esc(m.hero)}</b> · ${esc(m.text.slice(0, 80))}${m.text.length > 80 ? '…' : ''}</p><span class="tiny muted">${U.fmtTime(m.at)}</span></div></div>`).join('') : '<p class="small muted">עדיין לא נשלחו הודעות.</p>'}
           </section>
         </div>
@@ -87,13 +118,13 @@ window.LM = window.LM || {};
     const main = document.getElementById('stMain');
     main.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-todo]'); if (!b) return; const x = td[+b.dataset.todo];
-      if (x.remind) { await patch(x.o, LM.flow.reminder(x.o, S.cfg)); ui.toast('תזכורת נשלחה (מדומה)'); return; }
+      if (x.remind) { await patch(x.o, softOut(x.o, LM.flow.reminder(x.o, S.cfg))); ui.toast('תזכורת נשלחה (מדומה)'); return; }
       ST.tab = x.go || 'overview'; location.hash = '#studio-order-' + x.o.id;
     });
   };
 
   /* ---------------- orders list ---------------- */
-  const FILTERS = [['active', 'פעילות', (o) => !['delivered', 'archived', 'draft'].includes(o.status)], ['new', 'חדשות', (o) => o.status === 'new'], ['materials', 'ממתינות לחומרים', (o) => o.status === 'materials'], ['prod', 'בהפקה', (o) => ['script', 'production'].includes(o.status)], ['review', 'צפייה ותיקונים', (o) => ['review', 'revision'].includes(o.status)], ['draft', 'לא הושלמו', (o) => o.status === 'draft'], ['all', 'הכול', () => true]];
+  const FILTERS = [['active', 'פעילות', (o) => !['delivered', 'archived', 'draft'].includes(o.status)], ['new', 'חדשות', (o) => o.status === 'new'], ['materials', 'ממתינות לחומרים', (o) => o.status === 'materials'], ['prod', 'בהפקה', (o) => ['script', 'production'].includes(o.status)], ['review', 'צפייה ותיקונים', (o) => ['review', 'revision'].includes(o.status)], ['draft', 'טיוטות (לא שולמו)', (o) => o.status === 'draft'], ['all', 'הכול', (o) => o.status !== 'draft']];
   LM.studio.orders = () => {
     const f = FILTERS.find((x) => x[0] === ST.filter) || FILTERS[0];
     const q = ST.q.trim();
@@ -101,16 +132,17 @@ window.LM = window.LM || {};
     list = list.sort((a, b) => (a.deadline || '9') > (b.deadline || '9') ? 1 : -1);
     shell('studio-orders', `
       <div class="row between" style="margin-bottom:14px"><h1>הזמנות</h1><span class="muted small">${list.length} תוצאות</span></div>
+      ${ST.filter === 'draft' ? `<p class="small muted" style="margin:-6px 0 12px">טיוטות הן הזמנות שלא שולמו. הן לא נספרות בהכנסות, ונמחקות אוטומטית עם כל החומרים 30 יום אחרי השינוי האחרון.</p>` : ''}
       <div class="row" style="margin-bottom:12px"><div style="position:relative;flex:1;min-width:220px;max-width:420px"><input class="in" id="q" placeholder="חיפוש לפי שם, טלפון או מספר הזמנה" value="${esc(ST.q)}" style="padding-inline-start:42px"><span style="position:absolute;top:14px;right:14px;color:var(--mute)">${ic('search', 's')}</span></div></div>
       <div class="chips" style="margin-bottom:14px">${FILTERS.map(([k, l, fn]) => `<button class="chip ${ST.filter === k ? 'on' : ''}" data-f="${k}">${l} <span class="cnt">${S.all.filter(fn).length}</span></button>`).join('')}</div>
-      <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>אירוע</th><th>חבילה</th><th>סטטוס</th><th>מוכנות</th><th class="num">יעד מסירה</th></tr></thead><tbody>
+      <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>אירוע</th><th>חבילה</th><th>סטטוס</th><th>מוכנות</th><th class="num">${ST.filter === 'draft' ? 'מחיקה אוטומטית' : 'יעד מסירה'}</th></tr></thead><tbody>
         ${list.map((o) => { const c = LM.completeness(o); const pk = LM.pkg(o.pkg, S.cfg); return `<tr class="rowlink" data-open="${esc(o.id)}" tabindex="0">
-          <td><b>${esc(heroOf(o))}</b><div class="tiny muted">${U.ltr(o.code)} · ${esc(o.contact && o.contact.name || '')}</div></td>
+          <td><b>${esc(heroOf(o))}</b>${tribBadge(o)}<div class="tiny muted">${U.ltr(o.code)} · ${esc(o.contact && o.contact.name || '')}</div></td>
           <td class="c-hide">${esc(evLabel(o))}<div class="tiny muted">${o.event && o.event.date ? U.fmtShort(o.event.date) : 'ללא תאריך'}</div></td>
           <td class="c-hide">${esc(pk ? pk.name : '—')}</td>
           <td>${ui.status(o.status)}${openReqs(o).length ? ` <span class="badge warn">${openReqs(o).length} בקשות</span>` : ''}${openRev(o).length ? ' <span class="badge bad">תיקון</span>' : ''}</td>
           <td class="c-hide"><span class="mini"><i style="width:${c.score}%"></i></span> <span class="tiny muted">${c.score}%</span></td>
-          <td class="num"><span class="badge ${dlTone(o)}">${o.deadline ? U.fmtShort(o.deadline) : '—'}</span></td></tr>`; }).join('')}</tbody></table>` : `<div class="empty"><div class="ic">${ic('search', 'l')}</div><p>אין הזמנות בסינון הזה</p></div>`}</div>`);
+          <td class="num">${o.status === 'draft' ? `<span class="badge mute">תימחק ב־${dayOf(draftDel(o))}</span>` : `<span class="badge ${dlTone(o)}">${o.deadline ? U.fmtShort(o.deadline) : '—'}</span>`}</td></tr>`; }).join('')}</tbody></table>` : `<div class="empty"><div class="ic">${ic('search', 'l')}</div><p>אין הזמנות בסינון הזה</p></div>`}</div>`);
     const main = document.getElementById('stMain');
     main.querySelector('#q').addEventListener('input', (e) => { ST.q = e.target.value; clearTimeout(ST._q); ST._q = setTimeout(() => { LM.studio.orders(); const i = document.getElementById('q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); });
     main.addEventListener('click', (e) => { const f = e.target.closest('[data-f]'); if (f) { ST.filter = f.dataset.f; LM.studio.orders(); return; } const r = e.target.closest('[data-open]'); if (r) { ST.tab = 'overview'; location.hash = '#studio-order-' + r.dataset.open; } });
@@ -121,32 +153,56 @@ window.LM = window.LM || {};
   LM.studio.archive = () => {
     const q = ST.q.trim();
     const list = U.sortBy(S.all.filter((o) => ['delivered', 'archived'].includes(o.status)).filter((o) => !q || [o.code, heroOf(o), o.contact && o.contact.name].join(' ').includes(q)), 'deliveredAt', -1);
-    const ret = +(S.cfg.retentionDays || 60);
-    shell('studio-archive', `<div class="row between" style="margin-bottom:14px"><h1>ארכיון</h1><span class="muted small">מדיניות שמירה: ${ret} יום אחרי מסירה</span></div>
-      <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>נמסר</th><th>סכום</th><th>חומרים</th><th></th></tr></thead><tbody>
-      ${list.map((o) => { const age = o.deliveredAt ? Math.round((Date.now() - new Date(o.deliveredAt)) / 86400000) : 0; const del = !!o.materialsDeletedAt; return `<tr><td><a href="#studio-order-${esc(o.id)}" style="font-weight:700">${esc(heroOf(o))}</a><div class="tiny muted">${U.ltr(o.code)} · ${esc(evLabel(o))}</div></td>
+    const ret = retDays();
+    const matCell = (o) => {
+      if (o.materialsDeletedAt) return `<span class="badge mute">נמחקו ב־${dayOf(Date.parse(o.materialsDeletedAt))}</span>`;
+      const md = matDel(o);
+      let h = md ? `<span class="badge ${md - Date.now() < 7 * DAY ? 'warn' : 'ok'}">יימחקו אוטומטית ב־${dayOf(md)}</span>` : '<span class="badge mute">אין תאריך מסירה</span>';
+      if (isTribute(o) && o.familyOfferedAt) h += `<div class="tiny muted" style="margin-top:4px">הוצע למשפחה ב־${dayOf(Date.parse(o.familyOfferedAt))}</div>`;
+      if (tribWarn(o)) h += `<div class="notice warn" style="margin-top:6px;padding:8px 10px">${ic('bell', 's')}<span class="small">להציע למשפחה להוריד את התמונות</span></div><button class="btn sm ghost" style="margin-top:6px" data-offer="${esc(o.id)}">${ic('check', 's')} סימון: הוצע למשפחה</button>`;
+      return h;
+    };
+    shell('studio-archive', `<div class="row between" style="margin-bottom:14px"><h1>ארכיון</h1><span class="muted small">החומרים והסרט נמחקים אוטומטית ${ret} יום אחרי מסירה (בהנצחה: אחרי הצעה למשפחה, או 14 יום נוספים)</span></div>
+      <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>נמסר</th><th>סכום</th><th>חומרים</th><th><span class="sr-only">פעולות</span></th></tr></thead><tbody>
+      ${list.map((o) => { const del = !!o.materialsDeletedAt; return `<tr><td><a href="#studio-order-${esc(o.id)}" style="font-weight:700">${esc(heroOf(o))}</a>${tribBadge(o)}<div class="tiny muted">${U.ltr(o.code)} · ${esc(evLabel(o))}</div></td>
         <td>${o.deliveredAt ? U.fmtShort(o.deliveredAt.slice(0, 10)) : '—'} ${ui.status(o.status)}</td><td class="num">${U.money(o.payment && o.payment.amount)}</td>
-        <td>${del ? '<span class="badge mute">נמחקו</span>' : age >= ret ? '<span class="badge bad">לפי המדיניות יש למחוק</span>' : `<span class="badge ok">יימחקו בעוד ${ret - age} ימים</span>`}</td>
+        <td>${matCell(o)}</td>
         <td class="num">${o.status === 'delivered' ? `<button class="btn sm ghost" data-arch="${esc(o.id)}">${ic('archive', 's')} לארכיון</button>` : ''} ${!del ? `<button class="btn sm danger" data-purge="${esc(o.id)}">${ic('trash', 's')} מחיקת חומרים</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : `<div class="empty"><div class="ic">${ic('archive', 'l')}</div><p>עוד אין הפקות שהסתיימו</p></div>`}</div>`);
     document.getElementById('stMain').addEventListener('click', async (e) => {
-      const a = e.target.closest('[data-arch]'); const p = e.target.closest('[data-purge]');
+      const a = e.target.closest('[data-arch]'); const p = e.target.closest('[data-purge]'); const f = e.target.closest('[data-offer]');
       if (a) { const o = S.all.find((x) => x.id === a.dataset.arch); await patch(o, LM.flow.setStatus(o, 'archived', S.cfg, 'system')); ui.toast('הועבר לארכיון'); }
       if (p) { const o = S.all.find((x) => x.id === p.dataset.purge); await purge(o); }
+      if (f) { const o = S.all.find((x) => x.id === f.dataset.offer); await offerFamily(o); }
     });
   };
+  // tribute: the family was offered to download the photos before they are deleted
+  async function offerFamily(o) {
+    const text = compose('offer', o);
+    const p = { familyOfferedAt: U.now(), timeline: LM.flow.ev('offer', 'הוצע למשפחה להוריד את התמונות לפני המחיקה', 'studio') };
+    if (text) { const id = U.id('m'); const ch = (o.contact && o.contact.channel) === 'email' ? 'email' : 'whatsapp'; p.outbox = { [id]: { id, at: U.now(), channel: ch, kind: 'offer', to: ch === 'email' ? o.contact && o.contact.email : o.contact && o.contact.phone, text, simulated: true } }; }
+    await patch(o, p); ui.toast('סומן: הוצע למשפחה');
+  }
   async function purge(o) {
-    if (!(await ui.confirm('מחיקת חומרים מקוריים', `כל התמונות והמסמכים של ${heroOf(o)} יימחקו לצמיתות מהאחסון. הסרט הסופי יישאר.`, 'מחיקה', true))) return;
+    if (!(await ui.confirm('מחיקת חומרים מקוריים', `התמונות, הסיפור, ההקלטות, הברכות והקבצים של ${heroOf(o)} יימחקו לצמיתות, וגם קישור הסרט. פרטי ההזמנה והתשלום יישארו.`, 'מחיקה', true))) return;
+    if (LM.data.backend === 'cf') {
+      // the server deletes the stored files too (the same deletion as the daily job)
+      try { await LM.data.db.call('POST', 'purge', { client: o.clientId, order: o.id }); LM.data.db.kick && LM.data.db.kick(); ui.toast('החומרים נמחקו'); } catch (e) { ui.toast('המחיקה נכשלה, נסו שוב', 'err'); }
+      return;
+    }
     const photos = U.vals(o.photos); for (const p of photos) await LM.storage.remove(p.assetId);
     if (o.story && o.story.doc && o.story.doc.assetId) await LM.storage.remove(o.story.doc.assetId);
+    for (const v of U.vals(o.delivery && o.delivery.versions)) await LM.storage.remove(v.assetId);
     const pp = {}; Object.keys(o.photos || {}).forEach((k) => (pp[k] = { removed: true, url: '', purged: true }));
-    await patch(o, { photos: pp, story: { stations: {}, free: '', doc: null }, materialsDeletedAt: U.now(), timeline: LM.flow.ev('purge', `נמחקו ${photos.length} תמונות ומסמכים לפי מדיניות הפרטיות`, 'studio') });
+    const vv = {}; Object.keys((o.delivery && o.delivery.versions) || {}).forEach((k) => (vv[k] = { url: '', assetId: null, expired: true }));
+    const gone = {}; ['voice', 'voices', 'recordings', 'greetings', 'uploads', 'attachments', 'files', 'materials'].forEach((k) => { if (k in o) gone[k] = Array.isArray(o[k]) ? [] : {}; });
+    await patch(o, { ...gone, photos: pp, story: { stations: {}, free: '', people: {}, doc: null }, hero: { about: '', photo: null }, delivery: { versions: vv, filmExpiredAt: U.now() }, materialsDeletedAt: U.now(), timeline: LM.flow.ev('purge', `נמחקו ${photos.length} תמונות, הסיפור והקבצים לפי מדיניות הפרטיות`, 'studio') });
     ui.toast('החומרים נמחקו');
   }
 
   /* ---------------- order file ---------------- */
   LM.studio.order = (oid) => {
     const o = S.all.find((x) => x.id === oid);
-    if (!o) { shell('studio-orders', S.allLoaded ? `<div class="empty"><h3>ההזמנה לא נמצאה</h3><a class="btn" href="#studio-orders" style="margin-top:12px">לכל ההזמנות</a></div>` : '<div class="loading"><div class="spin dark"></div></div>'); return; }
+    if (!o) { shell('studio-orders', S.allLoaded ? `<div class="empty"><h2 class="as-h3">ההזמנה לא נמצאה</h2><a class="btn" href="#studio-orders" style="margin-top:12px">לכל ההזמנות</a></div>` : '<div class="loading"><div class="spin dark"></div></div>'); return; }
     if (ST.docFor !== oid) { ST.unsub && ST.unsub(); ST.docFor = oid; ST.doc[oid] = ST.doc[oid] || undefined; ST.unsub = LM.data.watchStudio(oid, (d) => { ST.doc[oid] = d || {}; if (location.hash === '#studio-order-' + oid) ui.schedule(() => LM.studio.order(oid)); }); }
     if (o.clientUpdatedAt && (!o.studioSeenAt || o.clientUpdatedAt > o.studioSeenAt) && !ST._seen) { ST._seen = true; patch(o, { studioSeenAt: U.now() }).finally(() => (ST._seen = false)); }
     const sd = ST.doc[oid] || {};
@@ -156,7 +212,7 @@ window.LM = window.LM || {};
     shell('studio-orders', `
       <a href="#studio-orders" class="small muted" style="text-decoration:none">${ic('right', 's')} כל ההזמנות</a>
       <div class="ofile-head" style="margin-top:8px">
-        <div class="row between" style="align-items:flex-start"><div><h1>${esc(o.hero && o.hero.name || 'ללא שם')}</h1><p class="muted">${U.ltr(o.code)} · ${esc(evLabel(o))} · ${esc(o.contact && o.contact.name || '')} ${o.demo ? '<span class="demo-tag">הזמנת דוגמה</span>' : ''}</p></div>
+        <div class="row between" style="align-items:flex-start"><div><h1>${esc(o.hero && o.hero.name || 'ללא שם')}${tribBadge(o)}</h1><p class="muted">${U.ltr(o.code)} · ${esc(evLabel(o))} · ${esc(o.contact && o.contact.name || '')} ${o.demo ? '<span class="demo-tag">הזמנת דוגמה</span>' : ''}</p></div>
           <div class="row"><label class="sr" for="stSel">סטטוס</label><select class="in" id="stSel" style="width:auto;min-height:44px">${Object.keys(C.status).map((k) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${C.status[k].label}</option>`).join('')}</select>
           <button class="btn sm ghost" data-req>${ic('bell', 's')} בקשת השלמה</button></div></div>
         <div class="facts-strip">
@@ -177,24 +233,26 @@ window.LM = window.LM || {};
     if (ST.tab === 'overview') {
       const reqs = U.sortBy(U.vals(o.requests), 'at', -1);
       return `<div class="two">
-        <section class="card"><h3 style="margin-bottom:12px">גיבור הסרט</h3><dl class="kv">
+        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">גיבור הסרט</h2><dl class="kv">
           <dt>שם</dt><dd>${esc(h.name)}${h.nickname ? ` · ${esc(h.nickname)}` : ''}</dd><dt>שנת לידה</dt><dd>${esc(h.birthYear || '—')}</dd><dt>מגדר בניסוח</dt><dd>${h.gender === 'f' ? 'נקבה' : h.gender === 'p' ? 'רבים (שני גיבורים)' : 'זכר'}</dd>${h.gender === 'p' && h.bond ? `<dt>הקשר ביניהם</dt><dd>${esc(h.bond)}</dd>` : ''}${h.gender === 'p' && Array.isArray(h.people) ? h.people.map((x, i) => `<dt>גיבור/ת ${i + 1}</dt><dd>${x.photo ? `<img class="hp-av" src="${esc(U.safeUrl(x.photo.url))}" alt="">` : ''}${esc(x.name || '—')}${x.nickname ? ' · ' + esc(x.nickname) : ''}${x.birthYear ? ' · ' + esc(x.birthYear) : ''}${o.story && o.story.people && o.story.people[i] ? `<div class="small muted">${esc(o.story.people[i])}</div>` : ''}</dd>`).join('') : ''}
           <dt>תכונות</dt><dd>${(h.traits || []).map((t) => `<span class="badge">${esc(t)}</span>`).join(' ') || '—'}</dd><dt>במשפט</dt><dd>${esc(h.about || '—')}</dd></dl>
-          <h3 style="margin:18px 0 12px">מזמין/ה</h3><dl class="kv"><dt>שם</dt><dd>${esc(o.contact && o.contact.name)}</dd><dt>קשר</dt><dd>${esc(h.relation || (o.contact && o.contact.relation) || '—')}</dd><dt>טלפון</dt><dd class="ltr">${esc(o.contact && o.contact.phone)}</dd><dt>אימייל</dt><dd class="ltr">${esc(o.contact && o.contact.email || '—')}</dd><dt>עדכונים ב</dt><dd>${{ whatsapp: 'וואטסאפ', email: 'אימייל', both: 'וואטסאפ ואימייל' }[o.contact && o.contact.channel] || '—'}</dd></dl>
-          <h3 style="margin:18px 0 12px">סגנון</h3><dl class="kv"><dt>אווירה</dt><dd>${esc((C.moods.find((m) => m.id === s.mood) || {}).label || '—')}</dd><dt>קריינות</dt><dd>${esc((C.narration.find((m) => m.id === s.narration) || {}).label || '—')}</dd><dt>מוזיקה</dt><dd>${esc((C.music.find((m) => m.id === s.music) || {}).label || '—')}${s.song ? ' · ' + esc(s.song) : ''}</dd><dt>הומור</dt><dd>${C.humor[s.humor ?? 1]}</dd><dt>לשלב</dt><dd>${(s.elements || []).map((e) => esc((C.elements.find((x) => x.id === e) || {}).label || e)).join(' · ') || '—'}</dd>
+          <h2 class="as-h3" style="margin:18px 0 12px">מזמין/ה</h2><dl class="kv"><dt>שם</dt><dd>${esc(o.contact && o.contact.name)}</dd><dt>קשר</dt><dd>${esc(h.relation || (o.contact && o.contact.relation) || '—')}</dd><dt>טלפון</dt><dd class="ltr">${esc(o.contact && o.contact.phone)}</dd><dt>אימייל</dt><dd class="ltr">${esc(o.contact && o.contact.email || '—')}</dd><dt>עדכונים ב</dt><dd>${{ whatsapp: 'וואטסאפ', email: 'אימייל', both: 'וואטסאפ ואימייל' }[o.contact && o.contact.channel] || '—'}</dd></dl>
+          <h2 class="as-h3" style="margin:18px 0 12px">סגנון</h2><dl class="kv"><dt>אווירה</dt><dd>${esc((C.moods.find((m) => m.id === s.mood) || {}).label || '—')}</dd><dt>קריינות</dt><dd>${esc((C.narration.find((m) => m.id === s.narration) || {}).label || '—')}</dd><dt>מוזיקה</dt><dd>${esc((C.music.find((m) => m.id === s.music) || {}).label || '—')}${s.song ? ' · ' + esc(s.song) : ''}</dd><dt>הומור</dt><dd>${C.humor[s.humor ?? 1]}</dd><dt>לשלב</dt><dd>${(s.elements || []).map((e) => esc((C.elements.find((x) => x.id === e) || {}).label || e)).join(' · ') || '—'}</dd>
           <dt>חשוב שיופיע</dt><dd>${esc(s.notes || '—')}</dd><dt>לא להופיע</dt><dd>${esc(s.avoid || '—')}</dd><dt>משפט סיום</dt><dd>${esc(s.ending || '—')}</dd></dl>
         </section>
         <div class="stack" style="margin:0">
-          <section class="card"><div class="row between"><h3>מוכנות החומרים</h3><b>${c.score}%</b></div><div class="meter ${c.score === 100 ? 'ok' : ''}" style="margin:10px 0 14px"><i style="width:${c.score}%"></i></div>
+          <section class="card"><div class="row between"><h2 class="as-h3">מוכנות החומרים</h2><b>${c.score}%</b></div><div class="meter ${c.score === 100 ? 'ok' : ''}" style="margin:10px 0 14px"><i style="width:${c.score}%"></i></div>
             <ul class="chk">${c.items.map((i) => `<li class="${i.ok ? 'y' : 'n'}"><span class="dot">${i.ok ? ic('check', 's') : '!'}</span><span class="grow">${esc(i.label)}${!i.ok && i.hint ? ` <span class="muted small">· ${esc(i.hint)}</span>` : ''}</span></li>`).join('')}</ul>
-            ${c.gaps.length ? `<h4 style="margin:16px 0 8px">פערים שזוהו אוטומטית</h4>${c.gaps.map((g, i) => `<div class="todo"><span class="av warn">${ic(g.kind === 'photos' ? 'photo' : 'doc', 's')}</span><div class="grow"><span style="color:var(--ink)">${esc(g.text)}</span></div><button class="btn sm ghost" data-gap="${i}">בקשה מהלקוח</button></div>`).join('')}` : ''}
+            ${c.gaps.length ? `<h3 class="as-h4" style="margin:16px 0 8px">פערים שזוהו אוטומטית</h3>${c.gaps.map((g, i) => `<div class="todo"><span class="av warn">${ic(g.kind === 'photos' ? 'photo' : 'doc', 's')}</span><div class="grow"><span style="color:var(--ink)">${esc(g.text)}</span></div><button class="btn sm ghost" data-gap="${i}">בקשה מהלקוח</button></div>`).join('')}` : ''}
             ${!c.items.every((i) => i.ok) ? `<button class="btn sm" style="margin-top:12px" data-autoreq>${ic('zap', 's')} שליחת בקשה אוטומטית על כל החסר</button>` : ''}
           </section>
-          <section class="card"><h3 style="margin-bottom:10px">בקשות השלמה</h3>${reqs.length ? reqs.map((r) => `<div class="todo"><span class="av ${r.status === 'open' ? 'warn' : 'ok'}">${ic(r.status === 'open' ? 'clock' : 'check', 's')}</span><div class="grow"><b style="font-weight:500">${esc(r.text)}</b><span>${U.fmtTime(r.at)}${r.auto ? ' · אוטומטית' : ''}${r.reply ? ' · תשובה: ' + esc(r.reply) : ''}</span></div>${r.status === 'open' ? `<button class="btn sm ghost" data-closereq="${esc(r.id)}">סגירה</button>` : ''}</div>`).join('') : '<p class="small muted">לא נשלחו בקשות.</p>'}</section>
-          <section class="card"><h3 style="margin-bottom:8px">הערות פנימיות</h3><p class="tiny muted" style="margin-bottom:8px">${ic('lock', 's')} נשמר בנפרד, לא גלוי ללקוח.</p><textarea class="in" id="notes" placeholder="רעיונות, תזכורות, הערות לעורך">${esc(sd.notes || '')}</textarea></section>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:10px">בקשות השלמה</h2>${reqs.length ? reqs.map((r) => `<div class="todo"><span class="av ${r.status === 'open' ? 'warn' : 'ok'}">${ic(r.status === 'open' ? 'clock' : 'check', 's')}</span><div class="grow"><b style="font-weight:500">${esc(r.text)}</b><span>${U.fmtTime(r.at)}${r.auto ? ' · אוטומטית' : ''}${r.reply ? ' · תשובה: ' + esc(r.reply) : ''}</span></div>${r.status === 'open' ? `<button class="btn sm ghost" data-closereq="${esc(r.id)}">סגירה</button>` : ''}</div>`).join('') : '<p class="small muted">לא נשלחו בקשות.</p>'}</section>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:8px">הערות פנימיות</h2><p class="tiny muted" style="margin-bottom:8px">${ic('lock', 's')} נשמר בנפרד, לא גלוי ללקוח.</p><textarea class="in" id="notes" placeholder="רעיונות, תזכורות, הערות לעורך">${esc(sd.notes || '')}</textarea></section>
           ${o.deleteRequestedAt ? `<div class="notice warn">${ic('shield', 's')}<span>הלקוח ביקש למחוק את החומרים (${U.fmtTime(o.deleteRequestedAt)}).</span></div>` : ''}
-          <section class="card"><h3 style="margin-bottom:10px">פעולות</h3><div class="row">
+          <section class="card"><h2 class="as-h3" style="margin-bottom:10px">פעולות</h2><div class="row">
             ${!o.materialsDeletedAt ? `<button class="btn sm danger" data-purge>${ic('trash', 's')} מחיקת חומרים</button>` : '<span class="badge mute">החומרים נמחקו</span>'}
+            ${o.status === 'draft' ? `<span class="badge mute">טיוטה שלא שולמה · תימחק ב־${dayOf(draftDel(o))}</span>` : ''}
+            ${!o.materialsDeletedAt && matDel(o) ? `<span class="badge ok">החומרים יימחקו אוטומטית ב־${dayOf(matDel(o))}</span>` : ''}
             ${o.demo || o.status === 'draft' ? `<button class="btn sm danger" data-delorder>${ic('x', 's')} מחיקת ההזמנה</button>` : ''}
           </div></section>
         </div></div>`;
@@ -206,9 +264,9 @@ window.LM = window.LM || {};
       return `<div class="row between" style="margin-bottom:14px"><p class="muted">${photos.length} תמונות · ${c.storyLen.toLocaleString('he-IL')} תווי סיפור</p><div class="row"><button class="btn sm" data-zip ${photos.length ? '' : 'disabled'}>${ic('download', 's')} הורדת הכול (ZIP)</button><button class="btn sm ghost" data-copystory>${ic('copy', 's')} העתקת הסיפור</button></div></div>
         ${o.materialsDeletedAt ? `<div class="notice warn" style="margin-bottom:14px">${ic('shield', 's')}<span>החומרים המקוריים נמחקו ב־${U.fmtTime(o.materialsDeletedAt)} לפי מדיניות הפרטיות.</span></div>` : ''}
         <div class="two">
-          <section class="card"><h3 style="margin-bottom:12px">תמונות לפי תחנות חיים</h3>${groups.length ? groups.map(([ct, l]) => `<div style="margin-bottom:16px"><div class="row between" style="margin-bottom:8px"><b>${esc(ct.label)}</b><span class="badge">${l.length}</span></div>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:12px">תמונות לפי תחנות חיים</h2>${groups.length ? groups.map(([ct, l]) => `<div style="margin-bottom:16px"><div class="row between" style="margin-bottom:8px"><b>${esc(ct.label)}</b><span class="badge">${l.length}</span></div>
             <div class="ph-grid st-ph">${l.map((p) => `<button class="ph" data-lb="${esc(p.id)}" aria-label="הגדלת תמונה">${ui.img(p.url)}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ''}</button>`).join('')}</div></div>`).join('') : '<p class="muted small">אין תמונות.</p>'}</section>
-          <section class="card"><h3 style="margin-bottom:12px">הסיפור</h3>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:12px">הסיפור</h2>
             ${o.story && o.story.mode === 'stations' ? C.stations.filter((s0) => (st[s0.id] || '').trim()).map((s0) => `<div style="margin-bottom:14px"><b>${esc(s0.label)}</b><p style="white-space:pre-wrap;margin-top:4px">${esc(st[s0.id])}</p></div>`).join('') || '<p class="muted small">עוד לא נכתב.</p>' : ''}
             ${o.story && o.story.free ? `<p style="white-space:pre-wrap">${esc(o.story.free)}</p>` : ''}
             ${o.story && o.story.doc ? `<div class="card flat" style="margin-top:10px"><div class="row">${ic('doc')}<b class="grow">${esc(o.story.doc.name)}</b>${o.story.doc.url && U.safeUrl(o.story.doc.url) ? `<a class="btn sm ghost" href="${esc(U.safeUrl(o.story.doc.url))}" target="_blank" rel="noopener">פתיחה</a>` : ''}</div>${o.story.doc.text ? `<p class="small" style="white-space:pre-wrap;margin-top:10px;max-height:300px;overflow:auto">${esc(o.story.doc.text)}</p>` : ''}</div>` : ''}
@@ -239,21 +297,21 @@ window.LM = window.LM || {};
       return `<div class="row between" style="margin-bottom:14px"><div class="grow" style="max-width:420px"><div class="row between small"><span>${done} מתוך ${t.length} הושלמו</span><b>${t.length ? Math.round((done / t.length) * 100) : 0}%</b></div><div class="meter" style="margin-top:6px"><i style="width:${t.length ? (done / t.length) * 100 : 0}%"></i></div></div>
         <button class="btn sm ${t.length ? 'ghost' : ''}" data-mktasks>${ic('refresh', 's')} ${t.length ? 'יצירה מחדש מהתסריט' : 'יצירת משימות מהתסריט'}</button></div>
         ${!sd.script ? `<div class="notice" style="margin-bottom:14px">${ic('wand', 's')}<span>משימות הסצנות נגזרות מהתסריט. צרו תסריט קודם כדי לקבל רשימה מלאה.</span></div>` : ''}
-        <div class="card">${t.length ? groups.map((gname) => `<h4 style="margin:6px 0 4px">${esc(gname)}</h4>${t.map((x, i) => x.group === gname ? `<label class="task ${x.done ? 'done' : ''}"><input type="checkbox" data-task="${i}" ${x.done ? 'checked' : ''}><span class="grow">${esc(x.text)}</span></label>` : '').join('')}`).join('') : '<p class="muted small">אין משימות עדיין.</p>'}
+        <div class="card">${t.length ? groups.map((gname) => `<h2 class="as-h4" style="margin:6px 0 4px">${esc(gname)}</h2>${t.map((x, i) => x.group === gname ? `<label class="task ${x.done ? 'done' : ''}"><input type="checkbox" data-task="${i}" ${x.done ? 'checked' : ''}><span class="grow">${esc(x.text)}</span></label>` : '').join('')}`).join('') : '<p class="muted small">אין משימות עדיין.</p>'}
         <div class="row" style="margin-top:12px"><input class="in grow" id="newTask" placeholder="משימה נוספת"><button class="btn sm" data-addtask>${ic('plus', 's')} הוספה</button></div></div>`;
     }
     if (ST.tab === 'deliver') {
       const versions = U.sortBy(U.vals(o.delivery && o.delivery.versions), 'n', -1); const revs = U.sortBy(U.vals(o.revisions), 'at', -1);
       const usedRev = revs.length;
       return `<div class="two">
-        <section class="card"><h3 style="margin-bottom:12px">העלאת גרסה ללקוח</h3>
-          <label class="drop" for="vidIn"><span class="ic">${ic('film', 'l')}</span><b>בחירת קובץ וידאו</b><span class="muted small">MP4 · עד 20MB בדמו</span></label><input type="file" id="vidIn" class="sr" accept="video/mp4,video/webm,video/*">
+        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">העלאת גרסה ללקוח</h2>
+          <span class="drop" data-for="vidIn" role="button" tabindex="0"><span class="ic">${ic('film', 'l')}</span><b>בחירת קובץ וידאו</b><span class="muted small">MP4 · עד 20MB בדמו</span></span><input type="file" id="vidIn" class="sr" tabindex="-1" aria-label="קובץ וידאו" accept="video/mp4,video/webm,video/*">
           <label class="f" for="vNote" style="margin-top:12px">הערה ללקוח <span class="muted">(לא חובה)</span></label><input class="in" id="vNote" placeholder="לדוגמה: גרסה ראשונה, נשמח לשמוע!">
           <button class="btn ghost block" style="margin-top:10px" data-sample>${ic('play', 's')} מסירת סרט הדוגמה (לבדיקת התהליך)</button>
           <p class="tiny muted" style="margin-top:8px">${LM.data.mode === 'cloud' ? 'הקובץ נשמר באחסון הפרטי של המערכת.' : 'בדמו המקומי קובץ שהועלה זמין רק בלשונית הזו. סרט הדוגמה זמין תמיד.'}</p>
-          ${versions.length ? `<h3 style="margin:20px 0 10px">גרסאות</h3>${versions.map((v) => `<div class="todo"><span class="av ${v.id === o.delivery.current ? 'gold' : 'mute'}">${v.n}</span><div class="grow"><b>${esc(v.name)}</b><span>${U.fmtTime(v.at)}${v.id === o.delivery.current ? ' · נוכחית' : ''}${o.delivery.approvedAt && v.id === o.delivery.current ? ' · אושרה' : ''}</span></div><button class="btn sm ghost" data-watch="${esc(v.id)}">${ic('eye', 's')} צפייה</button></div>`).join('')}` : ''}
+          ${versions.length ? `<h2 class="as-h3" style="margin:20px 0 10px">גרסאות</h2>${versions.map((v) => `<div class="todo"><span class="av ${v.id === o.delivery.current ? 'gold' : 'mute'}">${v.n}</span><div class="grow"><b>${esc(v.name)}</b><span>${U.fmtTime(v.at)}${v.id === o.delivery.current ? ' · נוכחית' : ''}${o.delivery.approvedAt && v.id === o.delivery.current ? ' · אושרה' : ''}</span></div><button class="btn sm ghost" data-watch="${esc(v.id)}">${ic('eye', 's')} צפייה</button></div>`).join('')}` : ''}
         </section>
-        <section class="card"><h3 style="margin-bottom:12px">בקשות תיקון <span class="muted small" style="font-weight:400">· ${usedRev}/${pk.revisions || 0} סבבים</span></h3>
+        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">בקשות תיקון <span class="muted small" style="font-weight:400">· ${usedRev}/${pk.revisions || 0} סבבים</span></h2>
           ${revs.length ? revs.map((r) => `<div class="req" style="${r.status === 'done' ? 'background:var(--paper);border-color:var(--line2)' : ''}"><div class="row between"><b>${r.time ? 'בדקה ' + esc(r.time) : 'תיקון'}</b><span class="badge ${r.status === 'open' ? 'bad' : 'ok'}">${r.status === 'open' ? 'פתוח' : 'טופל'}</span></div><p style="margin-top:6px">${esc(r.text)}</p><p class="tiny muted" style="margin-top:4px">${U.fmtTime(r.at)}</p>${r.status === 'open' ? `<button class="btn sm ghost" style="margin-top:8px" data-revdone="${esc(r.id)}">${ic('check', 's')} סימון כטופל</button>` : ''}</div>`).join('') : '<p class="small muted">אין בקשות תיקון.</p>'}
           ${o.delivery && o.delivery.approvedAt ? `<div class="notice" style="margin-top:12px;background:var(--okBg);color:var(--ok)">${ic('check', 's')}<span>הלקוח אישר את הסרט ב־${U.fmtTime(o.delivery.approvedAt)}${o.delivery.downloadedAt ? ' והוריד אותו' : ''}.</span></div>` : ''}
         </section></div>`;
@@ -261,12 +319,12 @@ window.LM = window.LM || {};
     if (ST.tab === 'comms') {
       const tl = U.sortBy(U.vals(o.timeline), 'at', -1); const out = U.sortBy(U.vals(o.outbox), 'at', -1);
       return `<div class="two">
-        <section class="card"><h3 style="margin-bottom:6px">הודעות ללקוח <span class="demo-tag">מדומה</span></h3><p class="tiny muted" style="margin-bottom:10px">כל שינוי סטטוס שולח עדכון אוטומטי לפי התבנית בהגדרות. בדמו ההודעות נשמרות כאן ולא נשלחות.</p>
-          <div class="row" style="margin-bottom:8px"><select class="in" id="tplSel" style="flex:1"><option value="">הודעה חופשית</option>${Object.keys(C.templates).map((k) => `<option value="${k}">תבנית: ${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'תסריט', production: 'הפקה', review: 'גרסה לצפייה', revision: 'תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</option>`).join('')}</select></div>
+        <section class="card"><h2 class="as-h3" style="margin-bottom:6px">הודעות ללקוח <span class="demo-tag">מדומה</span></h2><p class="tiny muted" style="margin-bottom:10px">כל שינוי סטטוס שולח עדכון אוטומטי לפי התבנית בהגדרות. בדמו ההודעות נשמרות כאן ולא נשלחות.</p>
+          <div class="row" style="margin-bottom:8px"><select class="in" id="tplSel" style="flex:1" aria-label="תבנית הודעה"><option value="">הודעה חופשית</option>${Object.keys(C.templates).map((k) => `<option value="${k}">תבנית: ${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'תסריט', production: 'הפקה', review: 'גרסה לצפייה', revision: 'תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</option>`).join('')}</select></div>
           <textarea class="in" id="msgText" placeholder="כתבו הודעה ללקוח"></textarea><button class="btn sm" style="margin-top:8px" data-send>${ic('send', 's')} שליחה (מדומה)</button>
           <div style="margin-top:14px">${out.map((m) => `<div class="msg"><span class="ch ${m.channel}">${ic(m.channel === 'email' ? 'mail' : 'chat', 's')}</span><div><p class="small">${esc(m.text)}</p><span class="tiny muted">${m.channel === 'email' ? 'אימייל' : 'וואטסאפ'} · <span class="ltr">${esc(m.to || '')}</span> · ${U.fmtTime(m.at)}</span></div></div>`).join('') || '<p class="small muted">לא נשלחו הודעות.</p>'}</div>
         </section>
-        <section class="card"><h3 style="margin-bottom:12px">ציר זמן</h3><ul class="tl">${tl.map((e) => `<li class="${esc(e.by)}"><div>${esc(e.text)}</div><div class="when">${U.fmtTime(e.at)} · ${{ client: 'לקוח', studio: 'סטודיו', system: 'אוטומציה' }[e.by] || ''}</div></li>`).join('') || '<li>אין אירועים</li>'}</ul></section></div>`;
+        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">ציר זמן</h2><ul class="tl">${tl.map((e) => `<li class="${esc(e.by)}"><div>${esc(e.text)}</div><div class="when">${U.fmtTime(e.at)} · ${{ client: 'לקוח', studio: 'סטודיו', system: 'אוטומציה' }[e.by] || ''}</div></li>`).join('') || '<li>אין אירועים</li>'}</ul></section></div>`;
     }
     return '';
   }
@@ -276,7 +334,7 @@ window.LM = window.LM || {};
     const main = document.getElementById('stMain'); const oid = o.id;
     main.querySelector('#stSel').addEventListener('change', async (e) => {
       const v = e.target.value; if (v === o.status) return;
-      await patch(o, LM.flow.setStatus(o, v, S.cfg, 'studio'));
+      await patch(o, softOut(o, LM.flow.setStatus(o, v, S.cfg, 'studio')));
       ui.toast(`הסטטוס עודכן ל"${C.status[v].label}"${C.templates[v] ? ' · נשלח עדכון ללקוח (מדומה)' : ''}`);
     });
     let tNotes;
@@ -288,7 +346,7 @@ window.LM = window.LM || {};
         const ks = t.dataset.sf.split('.'); let ref = sc; ks.slice(0, -1).forEach((k) => (ref = ref[k])); ref[ks.at(-1)] = ks.at(-1) === 'duration' ? +t.value || 0 : t.value;
         ST.doc[oid].script = sc; clearTimeout(ST._sc); ST._sc = setTimeout(() => saveScript(oid, sc), 700);
       }
-      if (t.id === 'tplSel') { const m = main.querySelector('#msgText'); m.value = t.value ? LM.notify.compose(t.value, o, S.cfg) : ''; }
+      if (t.id === 'tplSel') { const m = main.querySelector('#msgText'); m.value = t.value ? compose(t.value, o) : ''; }
     });
     main.addEventListener('change', async (e) => {
       const t = e.target;
@@ -296,8 +354,8 @@ window.LM = window.LM || {};
       if (t.dataset.task != null) { const tasks = U.clone(sd.tasks || []); tasks[+t.dataset.task].done = t.checked; await LM.data.saveStudio(oid, { tasks }); }
       if (t.id === 'vidIn' && t.files && t.files[0]) {
         const f = t.files[0]; if (f.size > 20 * 1024 * 1024 && LM.data.mode === 'cloud') { ui.toast('הקובץ גדול מ־20MB (מגבלת הדמו)', 'err'); return; }
-        const lbl = main.querySelector('label[for=vidIn] b'); lbl.textContent = 'מעלים…';
-        try { const r = await LM.storage.putFile(f); await patch(o, LM.flow.deliver(o, S.cfg, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value)); ui.toast('הגרסה הועלתה והלקוח קיבל עדכון (מדומה)'); }
+        const lbl = main.querySelector('[data-for=vidIn] b'); lbl.textContent = 'מעלים…';
+        try { const r = await LM.storage.putFile(f); await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה הועלתה והלקוח קיבל עדכון (מדומה)'); }
         catch (err) { console.error(err); ui.toast('ההעלאה נכשלה', 'err'); lbl.textContent = 'בחירת קובץ וידאו'; }
       }
     });
@@ -306,7 +364,7 @@ window.LM = window.LM || {};
       if (d.tab) { ST.tab = d.tab; LM.studio.order(oid); return; }
       if (d.req != null) return requestModal(o);
       if (d.gap != null) { const g = LM.completeness(o).gaps[+d.gap]; return requestModal(o, g.text + (g.kind === 'photos' ? '. יש אולי תמונה אחת או שתיים?' : '. אפילו שני משפטים יעזרו.'), g.kind, g.station); }
-      if (d.autoreq != null) { const reqs = LM.flow.autoRequests(o); if (!Object.keys(reqs).length) return ui.toast('אין חוסרים לבקש'); const p = { requests: reqs, timeline: LM.flow.ev('auto-request', `נשלחו ${Object.keys(reqs).length} בקשות השלמה`, 'studio'), outbox: LM.notify.messages('materials', o, S.cfg) }; if (!['review', 'revision', 'delivered', 'archived'].includes(o.status)) p.status = 'materials'; await patch(o, p); ui.toast('הבקשות נשלחו ללקוח (מדומה)'); }
+      if (d.autoreq != null) { const reqs = LM.flow.autoRequests(o); if (!Object.keys(reqs).length) return ui.toast('אין חוסרים לבקש'); const p = { requests: reqs, timeline: LM.flow.ev('auto-request', `נשלחו ${Object.keys(reqs).length} בקשות השלמה`, 'studio'), outbox: LM.notify.messages('materials', o, S.cfg) }; if (!['review', 'revision', 'delivered', 'archived'].includes(o.status)) p.status = 'materials'; await patch(o, softOut(o, p)); ui.toast('הבקשות נשלחו ללקוח (מדומה)'); }
       if (d.closereq) { await patch(o, { requests: { [d.closereq]: { status: 'done', doneAt: U.now() } } }); }
       if (d.purge != null) return purge(o);
       if (d.delorder != null) { if (await ui.confirm('למחוק את ההזמנה?', 'ההזמנה תימחק משני הצדדים. מתאים להזמנות בדיקה.', 'מחיקה', true)) { await LM.data.deleteOrder(o); ui.toast('ההזמנה נמחקה'); location.hash = '#studio-orders'; } }
@@ -316,11 +374,11 @@ window.LM = window.LM || {};
       }
       if (d.zip != null) zipAll(o, b);
       if (d.copystory != null) { const st = (o.story && o.story.stations) || {}; ui.copy(C.stations.filter((s0) => st[s0.id]).map((s0) => `## ${s0.label}\n${st[s0.id]}`).join('\n\n') + (o.story && o.story.free ? '\n\n' + o.story.free : '') + (o.story && o.story.doc && o.story.doc.text ? '\n\n' + o.story.doc.text : '')); }
-      if (d.gen != null) { if (sd.script && !(await ui.confirm('לבנות מחדש?', 'התסריט הנוכחי והעריכות שלו יוחלפו.', 'בנייה מחדש'))) return; const sc = LM.ai.local(o); await saveScript(oid, sc); if (['new', 'materials'].includes(o.status)) await patch(o, LM.flow.setStatus(o, 'script', S.cfg, 'studio')); ui.toast('נוצר תסריט ראשוני'); LM.studio.order(oid); }
+      if (d.gen != null) { if (sd.script && !(await ui.confirm('לבנות מחדש?', 'התסריט הנוכחי והעריכות שלו יוחלפו.', 'בנייה מחדש'))) return; const sc = LM.ai.local(o); await saveScript(oid, sc); if (['new', 'materials'].includes(o.status)) await patch(o, softOut(o, LM.flow.setStatus(o, "script", S.cfg, "studio"))); ui.toast('נוצר תסריט ראשוני'); LM.studio.order(oid); }
       if (d.ai != null) {
         if (sd.script && !(await ui.confirm('לכתוב מחדש עם Claude?', 'התסריט הנוכחי יוחלף.', 'כתיבה'))) return;
         ST.aiBusy = true; LM.studio.order(oid);
-        try { const sc = await LM.ai.claude(o); await saveScript(oid, sc); if (['new', 'materials'].includes(o.status)) await patch(o, LM.flow.setStatus(o, 'script', S.cfg, 'studio')); ui.toast('Claude סיים לכתוב את התסריט'); }
+        try { const sc = await LM.ai.claude(o); await saveScript(oid, sc); if (['new', 'materials'].includes(o.status)) await patch(o, softOut(o, LM.flow.setStatus(o, "script", S.cfg, "studio"))); ui.toast('Claude סיים לכתוב את התסריט'); }
         catch (err) { console.error(err); ui.toast(err && err.code === 'not_granted' ? 'הגישה ל־Claude לא אושרה. אפשר להשתמש במנוע המקומי' : 'הכתיבה עם Claude נכשלה. נוצר תסריט במנוע המקומי', 'err'); if (!sd.script) await saveScript(oid, LM.ai.local(o)); }
         ST.aiBusy = false; LM.studio.order(oid);
       }
@@ -332,7 +390,7 @@ window.LM = window.LM || {};
       if (d.shotlist != null) { const sc = sd.script; const txt = `LifeMovie · ${o.code} · ${o.hero.name}\n${sc.logline}\n\n` + sc.scenes.map((x, i) => `${i + 1}. ${x.title} (${x.duration} שנ׳)\nויז׳ואל: ${x.visual}\nקריינות: ${x.narration}\nמוזיקה: ${x.music}\nתמונות: ${(x.photoIds || []).map((pid) => (o.photos[pid] || {}).name).filter(Boolean).join(', ')}\n` + ['image', 'video', 'reenact'].filter((k) => x.prompts && x.prompts[k]).map((k) => `PROMPT ${k}: ${x.prompts[k]}`).join('\n')).join('\n\n'); LM.files.save(`shotlist-${o.code}.txt`, new Blob(['﻿' + txt], { type: 'text/plain;charset=utf-8' })).catch(() => ui.toast('ההורדה בוטלה', 'err')); }
       if (d.mktasks != null) { if ((sd.tasks || []).length && !(await ui.confirm('ליצור מחדש?', 'הרשימה הנוכחית תוחלף.', 'יצירה'))) return; await LM.data.saveStudio(oid, { tasks: LM.makeTasks(o, sd.script) }); if (o.status === 'script' && sd.script && sd.script.approved) await patch(o, LM.flow.setStatus(o, 'production', S.cfg, 'studio')); ui.toast('נוצרו משימות'); }
       if (d.addtask != null) { const v = main.querySelector('#newTask').value.trim(); if (!v) return; await LM.data.saveStudio(oid, { tasks: [...(sd.tasks || []), { id: U.id('t'), group: 'נוספות', text: v, done: false }] }); }
-      if (d.sample != null) { await patch(o, LM.flow.deliver(o, S.cfg, { url: 'media/demo/daphna/daphna-720.mp4', name: undefined }, main.querySelector('#vNote').value)); ui.toast('הגרסה נמסרה והלקוח קיבל עדכון (מדומה)'); }
+      if (d.sample != null) { await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { url: 'media/demo/daphna/daphna-720.mp4', name: undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה נמסרה והלקוח קיבל עדכון (מדומה)'); }
       if (d.watch) { const v = o.delivery.versions[d.watch]; ui.video(U.safeUrl(v.url), v.name); }
       if (d.revdone) { await patch(o, { revisions: { [d.revdone]: { status: 'done', doneAt: U.now() } }, timeline: LM.flow.ev('revision-done', 'תיקון סומן כטופל', 'studio') }); ui.toast('סומן כטופל. העלו גרסה מתוקנת כדי לעדכן את הלקוח'); }
       if (d.send != null) { const t = main.querySelector('#msgText').value.trim(); if (!t) return; const id = U.id('m'); const ch = (o.contact && o.contact.channel) === 'email' ? 'email' : 'whatsapp'; await patch(o, { outbox: { [id]: { id, at: U.now(), channel: ch, kind: 'custom', to: ch === 'email' ? o.contact.email : o.contact.phone, text: t, simulated: true } }, timeline: LM.flow.ev('message', 'נשלחה הודעה ללקוח (מדומה)', 'studio') }); ui.toast('ההודעה נשמרה (לא נשלחה בפועל)'); }
@@ -348,7 +406,7 @@ window.LM = window.LM || {};
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-close>ביטול</button><button class="btn" id="rqSend">${ic('send', 's')} שליחה</button></div>`);
     let k = kind;
     m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-k],[data-q]'); if (!b) return; if (b.dataset.k) { k = b.dataset.k; m.el.querySelectorAll('[data-k]').forEach((x) => x.setAttribute('aria-pressed', x === b)); } else m.el.querySelector('#rqText').value = b.dataset.q; });
-    m.el.querySelector('#rqSend').onclick = async () => { const t = m.el.querySelector('#rqText').value.trim(); if (!t) { m.el.querySelector('#rqText').classList.add('err'); return; } await patch(o, LM.flow.request(o, S.cfg, t, k, station)); m.close(); ui.toast('הבקשה נשלחה ללקוח'); };
+    m.el.querySelector('#rqSend').onclick = async () => { const t = m.el.querySelector('#rqText').value.trim(); if (!t) { m.el.querySelector('#rqText').classList.add('err'); return; } await patch(o, softOut(o, LM.flow.request(o, S.cfg, t, k, station))); m.close(); ui.toast('הבקשה נשלחה ללקוח'); };
   }
 
   async function zipAll(o, btn) {
@@ -378,28 +436,28 @@ window.LM = window.LM || {};
     const on = (k) => (a[k] == null ? true : !!a[k]);
     shell('studio-settings', `<h1 style="margin-bottom:16px">הגדרות</h1>
       <div class="two">
-        <section class="card"><h3 style="margin-bottom:4px">חבילות ומחירים</h3><p class="tiny muted" style="margin-bottom:12px">נתוני דמו. השינוי מתעדכן מיד באתר הלקוחות.</p>
+        <section class="card"><h2 class="as-h3" style="margin-bottom:4px">חבילות ומחירים</h2><p class="tiny muted" style="margin-bottom:12px">נתוני דמו. השינוי מתעדכן מיד באתר הלקוחות.</p>
           ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">ימי עבודה</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div></div>`; }).join('')}
         </section>
         <div class="stack" style="margin:0">
-          <section class="card"><h3 style="margin-bottom:12px">אוטומציות</h3>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:12px">אוטומציות</h2>
             <label class="check" style="margin-bottom:10px"><input type="checkbox" data-auto="notify" ${on('notify') ? 'checked' : ''}><span><b>עדכון אוטומטי ללקוח בכל שינוי סטטוס</b><br><span class="small muted">וואטסאפ / אימייל לפי בחירת הלקוח (מדומה)</span></span></label>
             <label class="check" style="margin-bottom:10px"><input type="checkbox" data-auto="autoRequests" ${on('autoRequests') ? 'checked' : ''}><span><b>זיהוי חומרים חסרים ובקשה אוטומטית אחרי תשלום</b><br><span class="small muted">הלקוח מקבל רשימה מדויקת של מה שחסר</span></span></label>
             <label class="check"><input type="checkbox" data-auto="reminders" ${on('reminders') ? 'checked' : ''}><span><b>הצעת תזכורות בדשבורד</b><br><span class="small muted">לבקשות פתוחות מעל יומיים ולהזמנות שלא הושלמו</span></span></label>
           </section>
-          <section class="card"><h3 style="margin-bottom:4px">פרטי העסק</h3><p class="tiny muted" style="margin-bottom:12px">מופיעים בתקנון, במדיניות הפרטיות ובהצהרת הנגישות.</p>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:4px">פרטי העסק</h2><p class="tiny muted" style="margin-bottom:12px">מופיעים בתקנון, במדיניות הפרטיות ובהצהרת הנגישות.</p>
             <div class="grid2"><div><label class="f" for="lg-bizName">שם העסק</label><input class="in" id="lg-bizName" data-legal="bizName" value="${esc((cfg.legal || {}).bizName || '')}"></div><div><label class="f" for="lg-bizId">עוסק מורשה / ח.פ</label><input class="in" id="lg-bizId" data-legal="bizId" value="${esc((cfg.legal || {}).bizId || '')}"></div><div><label class="f" for="lg-address">כתובת</label><input class="in" id="lg-address" data-legal="address" value="${esc((cfg.legal || {}).address || '')}"></div><div><label class="f" for="lg-email">אימייל לפניות</label><input class="in" id="lg-email" data-legal="email" value="${esc((cfg.legal || {}).email || '')}"></div><div><label class="f" for="lg-phone">טלפון לפניות</label><input class="in" id="lg-phone" data-legal="phone" value="${esc((cfg.legal || {}).phone || '')}"></div><div><label class="f" for="lg-a11yName">רכז/ת נגישות · שם</label><input class="in" id="lg-a11yName" data-legal="a11yName" value="${esc((cfg.legal || {}).a11yName || '')}"></div><div><label class="f" for="lg-a11yPhone">רכז/ת נגישות · טלפון</label><input class="in" id="lg-a11yPhone" data-legal="a11yPhone" value="${esc((cfg.legal || {}).a11yPhone || '')}"></div><div><label class="f" for="lg-a11yEmail">רכז/ת נגישות · אימייל</label><input class="in" id="lg-a11yEmail" data-legal="a11yEmail" value="${esc((cfg.legal || {}).a11yEmail || '')}"></div></div>
           </section>
-          <section class="card"><h3 style="margin-bottom:12px">פרטיות ושמירת נתונים</h3>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:12px">פרטיות ושמירת נתונים</h2>
             <label class="f" for="ret">מחיקת חומרים מקוריים אחרי מסירה (ימים)</label><input class="in" id="ret" inputmode="numeric" value="${esc(cfg.retentionDays || 60)}" style="max-width:140px">
             <ul class="chk" style="margin-top:14px">${['כל לקוח רואה רק את ההזמנות שלו (הפרדה ברמת הנתונים)', 'הערות ותסריטים של הסטודיו נשמרים בנפרד ואינם נגישים ללקוחות', 'ממשק הניהול זמין רק לבעלים ולעורכים', 'מחיקת חומרים ידנית ולפי מדיניות, כולל קבצים באחסון'].map((t) => `<li class="y"><span class="dot">${ic('check', 's')}</span><span>${t}</span></li>`).join('')}</ul>
           </section>
         </div>
       </div>
-      <section class="card" style="margin-top:16px"><h3 style="margin-bottom:12px">תבניות הודעות</h3><p class="tiny muted" style="margin-bottom:12px">משתנים: {name} שם המזמין · {hero} גיבור הסרט · {code} מספר הזמנה · {link} קישור למעקב</p>
+      <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">תבניות הודעות</h2><p class="tiny muted" style="margin-bottom:12px">משתנים: {name} שם המזמין · {hero} גיבור הסרט · {code} מספר הזמנה · {link} קישור למעקב</p>
         <div class="grid2">${Object.keys(C.templates).map((k) => `<div><label class="f">${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'כתיבת תסריט', production: 'כניסה להפקה', review: 'גרסה לצפייה', revision: 'קבלת תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</label><textarea class="in" data-tpl="${k}" style="min-height:90px">${esc((cfg.templates && cfg.templates[k]) || C.templates[k])}</textarea></div>`).join('')}</div>
       </section>
-      <section class="card" style="margin-top:16px"><h3 style="margin-bottom:12px">חיבורים</h3>
+      <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">חיבורים</h2>
         <table class="tb stack"><thead><tr><th>שירות</th><th>מצב</th><th>בהמשך</th></tr></thead><tbody>
         ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge gold">מדומה</span>', 'Cardcom / Tranzila / Stripe'], ['חשבוניות וקבלות', '<span class="badge gold">מדומה</span>', 'חשבונית ירוקה / iCount'], ['WhatsApp Business', '<span class="badge gold">מדומה</span>', 'WhatsApp Cloud API'], ['אימייל', '<span class="badge gold">מדומה</span>', 'Resend / SendGrid'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
         </tbody></table></section>

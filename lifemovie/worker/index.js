@@ -7,6 +7,9 @@
  *   clients/<uid>/img/<id>           a customer's photo            read/write: that customer or studio
  *   studio/<oid>                     internal notes                studio only
  *
+ * Retention (see runRetention): a daily cron deletes unpaid drafts 30 days after the last change and the original
+ * materials of delivered orders after the studio's retention period; POST /api/purge does the same for one order.
+ *
  * Who is who:
  *   - every visitor gets an anonymous id (a-…) with a signed token, so a draft order can be saved before login;
  *   - a one-time code (SMS / email) turns that into the account of that phone or email (u-…), and the drafts move with it;
@@ -153,6 +156,8 @@ async function docRoute(env, req, me, url) {
   else if (req.method === 'PATCH') { if (!prev) return bad('missing', 404); next = merge(prev.data, body.data); }
   else return bad('method', 405);
   if (!me.admin && isOrder(path)) next = guardOrder(prev && prev.data, next);
+  // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
+  if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
   await putDoc(env, path, next);
   return J({ ok: true });
 }
@@ -257,7 +262,9 @@ async function verifyOtp(env, req) {
     for (const r of rows) {
       const np = 'clients/' + uid + r.path.slice(from.length);
       const d = JSON.parse(r.data); if (d && d.clientId === prev.uid) d.clientId = uid; if (r.path === from) d.id = uid;
-      st.push(env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(np, parentOf(np), JSON.stringify(d), now()));
+      // files move too: point "lmdb:clients/<a-…>/img/…" at the account, or the photos break and retention cannot find them
+      const body = JSON.stringify(d).split('lmdb:' + from + '/img/').join('lmdb:clients/' + uid + '/img/');
+      st.push(env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(np, parentOf(np), body, now()));
       st.push(env.DB.prepare('DELETE FROM docs WHERE path=?').bind(r.path));
     }
     if (st.length) await env.DB.batch(st);
@@ -292,6 +299,116 @@ async function pay(env, req, me) {
   const next = merge(o, { ...patch, status: 'materials', paidAt: iso(), payment });
   await putDoc(env, path, next);
   return J({ ok: true, payment });
+}
+
+/* ---------- retention: what is deleted, and when ----------
+   Stored materials of an order: the order doc's own fields (story, hero texts, photo list, voice, greetings, uploads)
+   and the binary files it points to. On this server a file is a doc of its own, clients/<uid>/img/<id>, referenced
+   from the order as "lmdb:clients/<uid>/img/<id>". studio/<oid> holds the studio's script/notes made from the story.
+     - unpaid drafts, 30 days after the last change: the whole order, its files and its studio doc are deleted;
+     - delivered orders, retentionDays after delivery (tribute: only once the family was offered a download, or 14 days
+       later): files, story, voice, greetings, uploads, studio doc and the film link are deleted; the order record stays
+       (code, package, price, payment, dates, contact) for accounting, with materialsDeletedAt and a timeline event;
+     - files nobody points to any more (removed from an order), 30 days old: deleted. */
+const DAY = 86400000;
+const DRAFT_DAYS = 30, TRIBUTE_GRACE = 14, RET_DEFAULT = 60, BATCH = 40, PER_RUN = 200;
+const MATERIAL_KEYS = ['voice', 'voices', 'recordings', 'greetings', 'uploads', 'attachments', 'files', 'materials'];
+const fileRefs = (uid, data) => {
+  const out = new Set(); const re = new RegExp('lmdb:(clients/' + uid.replace(/[^\w-]/g, '') + '/img/[A-Za-z0-9_-]{1,80})', 'g');
+  const s = typeof data === 'string' ? data : JSON.stringify(data); let m;
+  while ((m = re.exec(s))) out.add(m[1]);
+  return [...out];
+};
+const uidOf = (path) => path.split('/')[1];
+// files of this order that no other doc of the same customer points to (a photo reused in another order stays)
+async function ownFiles(env, path, data) {
+  const uid = uidOf(path); const mine = fileRefs(uid, data); if (!mine.length) return [];
+  const others = (await env.DB.prepare("SELECT data FROM docs WHERE (path=? OR path LIKE ?) AND path<>? AND path NOT LIKE ?").bind('clients/' + uid, 'clients/' + uid + '/%', path, 'clients/' + uid + '/img/%').all()).results;
+  const used = new Set(); for (const o of others) fileRefs(uid, o.data).forEach((f) => used.add(f));
+  return mine.filter((f) => !used.has(f));
+}
+async function runBatches(env, stmts) { for (let i = 0; i < stmts.length; i += BATCH) await env.DB.batch(stmts.slice(i, i + BATCH)); }
+const delPaths = (env, paths) => paths.map((p) => env.DB.prepare('DELETE FROM docs WHERE path=?').bind(p));
+async function retentionDays(env) { const c = await getDoc(env, 'config/main'); const r = parseInt(c && c.data.retentionDays, 10); return r > 0 ? r : RET_DEFAULT; }
+
+// an unpaid draft: everything goes
+async function deleteDraft(env, path, data) {
+  const files = await ownFiles(env, path, data);
+  await runBatches(env, delPaths(env, [...files, 'studio/' + path.split('/')[3], path]));
+  return files.length;
+}
+// a delivered order: the materials and the film go, the record stays
+function stripMaterials(o) {
+  const n = { ...o };
+  n.photos = {};
+  n.story = { mode: (o.story && o.story.mode) || 'stations', stations: {}, free: '', people: {}, doc: null };
+  if (isObj(o.hero)) { n.hero = { ...o.hero, about: '', traits: [] }; delete n.hero.photo; if (Array.isArray(o.hero.people)) n.hero.people = o.hero.people.map((p) => { const q = { ...p, about: '' }; delete q.photo; return q; }); }
+  for (const k of MATERIAL_KEYS) if (k in n) n[k] = Array.isArray(n[k]) ? [] : isObj(n[k]) ? {} : null;
+  if (isObj(o.requests)) { n.requests = {}; for (const [k, r] of Object.entries(o.requests)) { const q = { ...r }; for (const f of [...MATERIAL_KEYS, 'photos', 'reply', 'answer']) delete q[f]; n.requests[k] = q; } }
+  if (isObj(o.delivery)) {
+    n.delivery = { ...o.delivery, filmExpiredAt: iso() };
+    if (isObj(o.delivery.versions)) { n.delivery.versions = {}; for (const [k, v] of Object.entries(o.delivery.versions)) n.delivery.versions[k] = { ...v, url: '', assetId: null, expired: true }; }
+  }
+  // anything else still pointing at a stored file
+  return JSON.parse(JSON.stringify(n).replace(/lmdb:clients\/[A-Za-z0-9_-]+\/img\/[A-Za-z0-9_-]+/g, ''));
+}
+async function purgeMaterials(env, path, data, by) {
+  const files = await ownFiles(env, path, data);
+  const nPhotos = Object.values(data.photos || {}).filter((p) => p && !p.removed).length;
+  const id = 'e' + rand(6).replace(/[-_]/g, 'x');
+  const next = stripMaterials(data);
+  next.materialsDeletedAt = iso(); next.updatedAt = next.materialsDeletedAt;
+  next.timeline = { ...(isObj(data.timeline) ? data.timeline : {}), [id]: { id, at: next.materialsDeletedAt, type: 'purge', text: `החומרים המקוריים נמחקו (${nPhotos} תמונות, הסיפור, הקלטות וקבצים) והסרט הוסר מהאחסון, לפי מדיניות הפרטיות`, by } };
+  await putDoc(env, path, next);
+  await runBatches(env, delPaths(env, [...files, 'studio/' + path.split('/')[3]]));
+  return files.length;
+}
+
+async function runRetention(env, at = now()) {
+  await ensureSchema(env);
+  const sum = { drafts: 0, purged: 0, files: 0, orphans: 0 };
+  const ret = await retentionDays(env);
+  // a) unpaid drafts
+  const dCut = at - DRAFT_DAYS * DAY;
+  const drafts = (await env.DB.prepare("SELECT path, data, updated FROM docs WHERE parent LIKE 'clients/%/orders' AND json_extract(data,'$.status')='draft' AND updated<? LIMIT ?").bind(dCut, PER_RUN).all()).results;
+  for (const r of drafts) {
+    const d = JSON.parse(r.data); const last = Math.max(r.updated, Date.parse(d.updatedAt || '') || 0);
+    if (last >= dCut || d.status !== 'draft' || (d.payment && d.payment.status === 'paid')) continue;
+    sum.files += await deleteDraft(env, r.path, d); sum.drafts++;
+  }
+  // b, c) delivered orders past the retention period (tribute: offered to the family, or 14 more days)
+  const rCut = new Date(at - ret * DAY).toISOString(), tCut = new Date(at - (ret + TRIBUTE_GRACE) * DAY).toISOString();
+  const due = (await env.DB.prepare(`SELECT path, data FROM docs WHERE parent LIKE 'clients/%/orders'
+      AND json_extract(data,'$.status') IN ('delivered','archived') AND json_extract(data,'$.materialsDeletedAt') IS NULL
+      AND json_extract(data,'$.deliveredAt') IS NOT NULL AND json_extract(data,'$.deliveredAt')<?
+      AND (IFNULL(json_extract(data,'$.event.type'),'')<>'tribute' OR json_extract(data,'$.familyOfferedAt') IS NOT NULL OR json_extract(data,'$.deliveredAt')<?) LIMIT ?`).bind(rCut, tCut, PER_RUN).all()).results;
+  for (const r of due) { sum.files += await purgeMaterials(env, r.path, JSON.parse(r.data), 'system'); sum.purged++; }
+  // files no order points to any more
+  const old = (await env.DB.prepare("SELECT path FROM docs WHERE path LIKE 'clients/%/img/%' AND updated<? LIMIT ?").bind(dCut, PER_RUN * 5).all()).results;
+  const byUid = {}; for (const r of old) (byUid[uidOf(r.path)] = byUid[uidOf(r.path)] || []).push(r.path);
+  const orphans = [];
+  for (const [uid, paths] of Object.entries(byUid)) {
+    const own = (await env.DB.prepare("SELECT path, data FROM docs WHERE (path=? OR path LIKE ?) AND path NOT LIKE ?").bind('clients/' + uid, 'clients/' + uid + '/%', 'clients/' + uid + '/img/%').all()).results;
+    const used = new Set();
+    for (const o of own) { fileRefs(uid, o.data).forEach((f) => used.add(f)); if (isOrder(o.path)) { const s = await env.DB.prepare('SELECT data FROM docs WHERE path=?').bind('studio/' + o.path.split('/')[3]).first(); if (s) fileRefs(uid, s.data).forEach((f) => used.add(f)); } }
+    orphans.push(...paths.filter((p) => !used.has(p)));
+  }
+  await runBatches(env, delPaths(env, orphans)); sum.orphans = orphans.length;
+  console.log('retention', JSON.stringify({ retentionDays: ret, ...sum }));
+  return sum;
+}
+
+// the studio's "delete materials" button: the same deletion as the scheduled job
+async function purgeRoute(env, req, me) {
+  if (!me.admin) return bad('forbidden', 403);
+  const b = await req.json().catch(() => null);
+  const path = b && `clients/${b.client}/orders/${b.order}`;
+  if (!b || !PATH_RE.test(path) || !isOrder(path)) return bad('body');
+  const d = await getDoc(env, path);
+  if (!d) return bad('missing', 404);
+  if (d.data.materialsDeletedAt) return J({ ok: true, already: true });
+  const files = await purgeMaterials(env, path, d.data, 'studio');
+  return J({ ok: true, files });
 }
 
 import MEDIA_SIZES from './media-sizes.json';
@@ -357,10 +474,13 @@ export default {
       if (r === 'list') return listRoute(env, me, url);
       if (r === 'orders') return allOrders(env, me);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
+      if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);
       return bad('not_found', 404);
     } catch (e) {
       console.error(e);
       return bad(e.message === 'too_big' ? 'too_big' : 'server', e.status || 500);
     }
   },
+  // daily (cron in wrangler.jsonc): deletes old drafts and materials past the retention period. Locally: wrangler dev --test-scheduled, then GET /__scheduled
+  async scheduled(event, env, ctx) { ctx.waitUntil(runRetention(env, event.scheduledTime || now()).catch((e) => console.error('retention', e && e.message))); },
 };

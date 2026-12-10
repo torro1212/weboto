@@ -25,7 +25,7 @@ window.LM = window.LM || {};
       if (i.ok) return;
       if (i.id === 'photos') add('photos', `נשמח לעוד תמונות: יש לנו ${c.photos}, ומומלץ לפחות ${c.minPhotos}. גם תמונות דהויות או מקופלות מתאימות.`);
       if (i.id === 'story') add('story', U.g(hero, 'ספרו לנו עוד קצת על החיים {שלו|שלה}: כמה משפטים על כל תקופה מספיקים. אפשר גם להעלות מסמך.'));
-      if (i.id === 'cats') add('photos', 'שייכו את התמונות לתחנות החיים, כדי שנדע איפה כל תמונה נכנסת בסרט.');
+      if (i.id === 'cats') add('photos', 'שייכו את התמונות לנושאים, כדי שנדע איפה כל תמונה נכנסת בסרט.');
       if (i.id === 'style') add('other', 'בחרו את האווירה של הסרט (זה לוקח חצי דקה).');
     });
     c.gaps.slice(0, 3).forEach((g) => add(g.kind, g.text + (g.kind === 'photos' ? '. יש אולי תמונה אחת או שתיים?' : '. אפילו שני משפטים יעזרו.'), g.station));
@@ -75,7 +75,7 @@ window.LM = window.LM || {};
     return patch;
   };
 
-  flow.reminder = (o, cfg) => ({ outbox: LM.notify.messages(o.status === 'draft' ? 'reminder' : 'reminder', o, cfg), timeline: ev('reminder', 'נשלחה תזכורת (דמו)', 'studio'), lastReminderAt: U.now() });
+  flow.reminder = (o, cfg) => ({ outbox: LM.notify.messages(o.status === 'draft' ? 'reminder' : 'reminder', o, cfg), timeline: ev('reminder', 'נשלחה תזכורת', 'studio'), lastReminderAt: U.now() });
 
   flow.answerRequest = (o, rid, reply) => ({ requests: { [rid]: { status: 'done', doneAt: U.now(), reply: reply || '' } }, timeline: ev('answer', 'הלקוח השלים בקשה' + (reply ? ': ' + reply.slice(0, 60) : ''), 'client'), clientUpdatedAt: U.now() });
 
@@ -95,7 +95,7 @@ window.LM = window.LM || {};
     return patch;
   };
 
-  flow.approve = (o) => ({ status: 'delivered', deliveredAt: U.now(), delivery: { approvedAt: U.now() }, timeline: ev('approved', 'הלקוח אישר את הסרט', 'client'), outbox: LM.notify.messages('delivered', o) });
+  flow.approve = (o, cfg) => ({ status: 'delivered', deliveredAt: U.now(), delivery: { approvedAt: U.now() }, timeline: ev('approved', 'הלקוח אישר את הסרט', 'client'), outbox: LM.notify.messages('delivered', o, cfg) });
 
   flow.revise = (o, text, time) => {
     const id = U.id('x');

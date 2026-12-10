@@ -11,3 +11,4 @@ package-lock.json
 CLOUDFLARE.md
 .gitignore
 .dev.vars
+a11y_audit

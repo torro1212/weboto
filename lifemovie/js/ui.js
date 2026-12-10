@@ -35,24 +35,48 @@ window.LM = window.LM || {};
     let box = $('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
     while (box.children.length >= 2) box.firstElementChild.remove();
     const t = document.createElement('div'); t.className = 'toast ' + kind; t.innerHTML = ic(kind === 'err' ? 'x' : 'check') + '<span></span>'; t.querySelector('span').textContent = msg;
-    box.appendChild(t); setTimeout(() => t.remove(), 3200);
+    box.appendChild(t); setTimeout(() => t.remove(), kind === 'err' ? 8000 : 4000);
   };
 
-  ui.modal = (html, { wide = false, dark = false, onClose } = {}) => {
+  // modal dialog: named by its title, focus moves in and stays in (Tab cycles), the page behind is inert,
+  // Escape / the close button close it and focus returns to what opened it
+  let mSeq = 0;
+  const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),video[controls],[tabindex]:not([tabindex="-1"])';
+  ui.modal = (html, { wide = false, dark = false, onClose, label } = {}) => {
     const bg = document.createElement('div'); bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${dark ? 'dark' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    const id = 'mdl-' + (++mSeq);
+    bg.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${dark ? 'dark' : ''}" role="dialog" aria-modal="true" aria-labelledby="${id}-t">${html}</div>`;
+    const dlg = bg.firstElementChild;
+    const title = dlg.querySelector('.mh h2, .mh h3, .mh b, h2, h3');
+    if (title) title.id = id + '-t'; else { dlg.removeAttribute('aria-labelledby'); dlg.setAttribute('aria-label', label || 'חלון'); }
     const prev = document.activeElement;
-    const close = () => { bg.remove(); document.removeEventListener('keydown', key); onClose && onClose(); try { prev && prev.focus(); } catch (e) {} };
-    const key = (e) => { if (e.key === 'Escape') close(); };
+    const prevSig = ui.focusSig(prev);
+    const behind = Array.from(document.body.children).filter((c) => !c.classList.contains('toasts') && !c.inert);
+    behind.forEach((c) => { c.inert = true; });
+    const close = () => {
+      if (!bg.isConnected) return;
+      bg.remove(); behind.forEach((c) => { c.inert = false; }); document.removeEventListener('keydown', key, true); onClose && onClose();
+      setTimeout(() => { const back = prev && prev.isConnected ? prev : ui.findBySig(prevSig); try { (back || ui.mainHeading())?.focus(); } catch (e) {} }, 0);
+    };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      const f = Array.from(dlg.querySelectorAll(FOCUSABLE)).filter((x) => x.offsetParent !== null || x === document.activeElement);
+      if (!f.length) { e.preventDefault(); return; }
+      const first = f[0], last = f[f.length - 1];
+      if (!dlg.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) close(); });
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
     document.body.appendChild(bg);
-    const f = bg.querySelector('input,textarea,select,button:not([data-close])'); setTimeout(() => f && f.focus(), 30);
-    return { el: bg.firstElementChild, close };
+    const f = dlg.querySelector('input,textarea,select,button:not([data-close]),a[href]') || dlg.querySelector('[data-close]'); setTimeout(() => f && f.focus(), 30);
+    return { el: dlg, close };
   };
   ui.confirm = (title, text, okLabel = 'אישור', danger = false) => new Promise((res) => {
-    const m = ui.modal(`<div class="mh"><h3></h3><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div><p class="muted"></p><div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn ghost" data-close>ביטול</button><button class="btn ${danger ? 'danger' : ''}" data-ok></button></div>`, { onClose: () => res(false) });
-    m.el.querySelector('h3').textContent = title; m.el.querySelector('p').textContent = text; m.el.querySelector('[data-ok]').textContent = okLabel;
+    const m = ui.modal(`<div class="mh"><h2></h2><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div><p class="muted"></p><div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn ghost" data-close>ביטול</button><button class="btn ${danger ? 'danger' : ''}" data-ok></button></div>`, { onClose: () => res(false) });
+    m.el.querySelector('h2').textContent = title; m.el.querySelector('p').textContent = text; m.el.querySelector('[data-ok]').textContent = okLabel;
     m.el.querySelector('[data-ok]').onclick = () => { res(true); m.close(); };
   });
   ui.video = (url, title, start, poster, onClose) => {
@@ -60,6 +84,44 @@ window.LM = window.LM || {};
     m.el.querySelector('b').textContent = title || ''; const v = m.el.querySelector('video'); if (poster) v.poster = poster; else if (/daphna-/.test(url)) v.poster = 'media/demo/daphna/poster.jpg'; else if (/maya-/.test(url)) v.poster = 'media/demo/maya/poster.jpg'; v.src = start ? url + '#t=' + start : url; if (start) { const seek = () => { if (Math.abs(v.currentTime - start) > 1.5) { try { v.currentTime = start; } catch (e) {} } }; v.addEventListener('loadedmetadata', seek, { once: true }); v.addEventListener('canplay', seek, { once: true }); }
     return m;
   };
+  // focus that survives re-renders: views repaint with innerHTML, which would drop keyboard focus on <body>
+  ui.focusSig = (e) => {
+    if (!e || e === document.body || !e.tagName) return null;
+    const data = Array.from(e.attributes).filter((a) => a.name.startsWith('data-') || a.name === 'id' || a.name === 'href' || a.name === 'for').map((a) => [a.name, a.value]);
+    return { tag: e.tagName, data, text: (e.textContent || '').trim().slice(0, 40) };
+  };
+  ui.findBySig = (sig) => {
+    if (!sig) return null;
+    const idA = sig.data.find((a) => a[0] === 'id'); if (idA) { const x = document.getElementById(idA[1]); if (x) return x; }
+    if (!sig.data.length) return null;
+    const sel = sig.tag.toLowerCase() + sig.data.map(([k, v]) => `[${k}="${CSS.escape(v)}"]`).join('');
+    const c = Array.from(document.querySelectorAll(sel)); return c.find((x) => (x.textContent || '').trim().slice(0, 40) === sig.text) || c[0] || null;
+  };
+  ui.mainHeading = () => { const h = document.querySelector('[role=dialog] h2, main h1, h1'); if (h && !h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); return h; };
+  let lastSig = null, lastEl = null;
+  document.addEventListener('focusin', (e) => { if (e.target.closest && e.target.closest('#app')) { lastEl = e.target; lastSig = ui.focusSig(e.target); } });
+  new MutationObserver(() => {
+    if (!lastEl || lastEl.isConnected) return;
+    const a = document.activeElement; if (a && a !== document.body) return;
+    const n = ui.findBySig(lastSig); lastEl = null;
+    if (n && n.offsetParent !== null) { try { n.focus({ preventScroll: true }); } catch (e) {} }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  // a file-picker button (<span role="button" data-for="inputId">) opens its hidden <input type=file>
+  // on click, Enter and Space, like a native button
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-for][role=button]'); if (!b) return;
+    const inp = document.getElementById(b.dataset.for); if (inp) inp.click();
+  });
+  document.addEventListener('keydown', (e) => {
+    const b = e.target.closest && e.target.closest('[data-for][role=button]');
+    if (b && e.target === b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); }
+  });
+  // skip link: focus <main> without touching the hash router
+  document.addEventListener('click', (e) => {
+    const s = e.target.closest && e.target.closest('.skip-link'); if (!s) return;
+    e.preventDefault(); const m = document.querySelector('[role=dialog]') ? null : document.querySelector('main');
+    if (m) { if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1'); m.focus(); }
+  });
   ui.copy = async (text) => { try { await navigator.clipboard.writeText(text); ui.toast('הועתק'); } catch (e) { ui.toast('ההעתקה נחסמה בדפדפן — סמנו והעתיקו ידנית', 'err'); } };
 
   // render scheduling: never clobber what the user is typing

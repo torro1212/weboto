@@ -29,23 +29,53 @@
     if (h.startsWith('track-')) return LM.client.track(h.slice(6));
     return LM.client.home();
   }
-  // any label.f that sits right before a field without its own label gets wired to it (screen readers)
+  // form semantics shared by every view (runs right after each render, before the browser paints):
+  // - a label.f right before a field labels it; right before a group of buttons it names the group
+  // - a field shown as invalid (.in.err) gets aria-invalid and is described by the error under it
   let lblSeq = 0;
-  const wireLabels = () => document.querySelectorAll('label.f:not([for])').forEach((l) => {
-    const f = l.nextElementSibling; if (!f || !/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
-    if (!f.id) f.id = 'lf-' + (++lblSeq); l.htmlFor = f.id;
-  });
-  new MutationObserver(wireLabels).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+  const uid = (e, p) => e.id || (e.id = p + '-' + (++lblSeq));
+  const wireForms = () => {
+    document.querySelectorAll('label.f:not([for])').forEach((l) => {
+      const f = l.nextElementSibling; if (!f) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) { l.htmlFor = uid(f, 'lf'); return; }
+      if (f.matches('.seg,.chips,.pick-grid,.ev-grid,.pk-pick') && !f.hasAttribute('aria-labelledby')) { if (!f.getAttribute('role')) f.setAttribute('role', 'group'); f.setAttribute('aria-labelledby', uid(l, 'lg')); }
+    });
+    document.querySelectorAll('.in').forEach((f) => {
+      const bad = f.classList.contains('err');
+      if (bad) f.setAttribute('aria-invalid', 'true'); else if (f.getAttribute('aria-invalid') === 'true') f.removeAttribute('aria-invalid');
+      const m = f.parentElement && Array.from(f.parentElement.querySelectorAll(':scope > .err-msg')).find((x) => x.textContent.trim());
+      const ids = (f.getAttribute('aria-describedby') || '').split(/\s+/).filter((x) => x && !x.startsWith('em-'));
+      if (bad && m) { if (!m.id) m.id = 'em-' + (++lblSeq); ids.push(m.id); }
+      if (ids.length) f.setAttribute('aria-describedby', ids.join(' ')); else f.removeAttribute('aria-describedby');
+    });
+    // the skip link points at this view's <main> (a real, focusable target)
+    const m = document.querySelector('#app main'), sk = document.querySelector('.skip-link');
+    if (m && sk) { if (!m.id) m.id = 'main-content'; if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1'); if (sk.getAttribute('href') !== '#' + m.id) sk.setAttribute('href', '#' + m.id); }
+  };
+  new MutationObserver(wireForms).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+  // every view gets its own title (2.4.2)
+  const TITLES = { home: '', terms: 'תקנון', privacy: 'מדיניות פרטיות', accessibility: 'הצהרת נגישות', my: 'ההזמנות שלי', start: 'הזמנת סרט', studio: 'סטודיו · לוח בקרה', 'studio-orders': 'סטודיו · הזמנות', 'studio-archive': 'סטודיו · ארכיון', 'studio-settings': 'סטודיו · הגדרות' };
+  const setTitle = () => {
+    const h = (location.hash || '#home').slice(1);
+    let t = TITLES[h];
+    if (t == null) t = h.startsWith('track-') ? 'מעקב הזמנה' : h.startsWith('studio-order-') ? 'סטודיו · הזמנה' : h.startsWith('draft-') || h.startsWith('edit-') ? 'הזמנת סרט' : '';
+    if ((h === 'my' || h.startsWith('track-') || h.startsWith('studio')) && document.getElementById('lgTo') || document.getElementById('otpCode') && !document.querySelector('.wz')) t = 'כניסה לאזור האישי';
+    const step = document.querySelector('.wz-stepno');
+    if (step) t = 'הזמנת סרט · ' + step.textContent.trim();
+    document.title = t ? t + ' · LifeMovie' : 'LifeMovie · כשהחיים הופכים לסרט';
+  };
+  LM.ui.setTitle = setTitle;
+  new MutationObserver(setTitle).observe(document.getElementById('app') || document.body, { childList: true });
   LM.client.route = route;
   function canOrder() {
     if (LM.data.mode === 'cloud' && !LM.data.uid) { // anyone signed in with the link may order; the data rules keep each order private to its customer
-      app().innerHTML = `<div class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h3>כדי להזמין צריך להתחבר</h3><p class="muted" style="margin:8px 0 16px">התחברו לחשבון Claude ופתחו שוב את הקישור.</p><a class="btn" href="#home">חזרה לדף הבית</a></div></div>`;
+      app().innerHTML = `<main class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h1 class="as-h3">כדי להזמין צריך להתחבר</h1><p class="muted" style="margin:8px 0 16px">התחברו לחשבון Claude ופתחו שוב את הקישור.</p><a class="btn" href="#home">חזרה לדף הבית</a></div></main>`;
       return false;
     }
     return true;
   }
   function noAccess() {
-    app().innerHTML = `<div class="loading"><div class="card" style="max-width:480px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h3>ממשק הסטודיו פרטי</h3><p class="muted" style="margin:8px 0 16px">רק בעלי העסק והעורכים יכולים לראות את ממשק הניהול.</p><a class="btn" href="#home">לאתר הלקוחות</a></div></div>`;
+    app().innerHTML = `<main class="loading"><div class="card" style="max-width:480px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h1 class="as-h3">ממשק הסטודיו פרטי</h1><p class="muted" style="margin:8px 0 16px">רק בעלי העסק והעורכים יכולים לראות את ממשק הניהול.</p><a class="btn" href="#home">לאתר הלקוחות</a></div></main>`;
   }
   // rerender current view when data changes (without clobbering typing)
   const rerender = () => ui.schedule(() => {
@@ -66,7 +96,8 @@
     // give the first snapshots a moment so the first paint is complete
     await new Promise((r) => setTimeout(r, LM.data.mode === 'cloud' ? 600 : 30));
     started = true; clearTimeout(slowTimer);
-    window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+    // on a route change the page heading takes focus, so keyboard and screen-reader users start at the new content
+    window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); const h = ui.mainHeading(); if (h && !document.querySelector('[role=dialog]')) h.focus({ preventScroll: true }); });
     route();
   }
   boot();
