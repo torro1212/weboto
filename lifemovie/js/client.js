@@ -125,7 +125,7 @@ window.LM = window.LM || {};
             <div class="row between"><h3 style="font-size:22px">${esc(p.name)}</h3>${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}</div>
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
             <div class="price">${U.money(p.price)} <small>כולל מע״מ</small></div>
-            <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>עד ${p.days} ימי עבודה</span></li></ul>
+            <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>מוכן תוך ${C.timeLabel(p.days)}</span></li></ul>
             <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה</a>
           </div>`).join('')}</div>
       </div></section>
@@ -324,7 +324,7 @@ window.LM = window.LM || {};
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
       <div class="pk-pick" role="group" aria-label="חבילות">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
-        <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>עד ${p.days} ימי עבודה</li></ul></button>`; }).join('')}</div>
+        <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>מוכן תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים כוללים מע״מ.</p>
       ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = (S.cfg.extraPrices && S.cfg.extraPrices[e.id] != null) ? +S.cfg.extraPrices[e.id] : e.price; if (e.max) return minuteRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
@@ -942,7 +942,7 @@ window.LM = window.LM || {};
 
   LM.client.terms = () => {
     const b = BIZ(); const days = (S.cfg && S.cfg.retentionDays) || 60;
-    const pk = C.packages.map((p) => { const v = LM.pkg(p.id, S.cfg); return `<li><b>${esc(p.name)}</b>: ${esc(p.minutes)}, עד ${v.photos} תמונות, ${p.revisions === 1 ? 'סבב תיקונים אחד' : p.revisions + ' סבבי תיקונים'}, מסירה תוך כ־${p.days} ימי עבודה מקבלת כל החומרים.</li>`; }).join('');
+    const pk = C.packages.map((p) => { const v = LM.pkg(p.id, S.cfg); return `<li><b>${esc(p.name)}</b>: ${esc(p.minutes)}, עד ${v.photos} תמונות, ${p.revisions === 1 ? 'סבב תיקונים אחד' : p.revisions + ' סבבי תיקונים'}, מסירה תוך ${C.timeLabel(v.days)} מהתשלום ומקבלת כל החומרים.</li>`; }).join('');
     legalPage('תקנון ותנאי שימוש', UPDATED, `
       <h2>1. כללי</h2>
       <p>האתר מופעל על ידי ${esc(b.name)}${b.id}${b.addr} ("העסק"). הזמנה באתר מהווה הסכמה לתנאים אלה. התקנון מנוסח בלשון זכר מטעמי נוחות ופונה לכל המגדרים.</p>

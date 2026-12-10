@@ -14,17 +14,17 @@ window.LM = window.LM || {};
 
   C.packages = [
     {
-      id: 'story', name: 'סיפור', price: 790, minutes: '3–4 דקות', photos: 40, days: 10, revisions: 1,
+      id: 'story', name: 'סיפור', price: 790, minutes: '3–4 דקות', photos: 40, days: 2, revisions: 1,
       tagline: 'הסיפור בקצרה, עם הרבה לב',
       features: ['עד 40 תמונות', '6 תמונות משוחזרות ומונפשות', 'מוזיקה מספרייה מורשית', 'כתוביות בעברית', 'סבב תיקונים אחד'],
     },
     {
-      id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 14, revisions: 2, featured: true,
+      id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 4, revisions: 2, featured: true,
       tagline: 'הבחירה של רוב המשפחות',
       features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות מקצועית', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
     },
     {
-      id: 'premiere', name: 'פרימיירה', price: 2290, minutes: '10–12 דקות', photos: 150, days: 21, revisions: 3,
+      id: 'premiere', name: 'פרימיירה', price: 2290, minutes: '10–12 דקות', photos: 150, days: 7, revisions: 3,
       tagline: 'סרט קולנועי מלא לאירוע הגדול',
       features: ['עד 150 תמונות', 'שחזור סצנות קולנועי מלא', 'קריינות + ברכות מהמשפחה', 'טריילר 30 שניות לשיתוף', 'שלושה סבבי תיקונים'],
     },
@@ -39,6 +39,8 @@ window.LM = window.LM || {};
   // how many extra minutes an order has (0–10); older orders that only ticked the extra count as one minute
   C.extraMinutes = (o) => { const n = o && o.extraMinutes != null ? parseInt(o.extraMinutes, 10) : ((o && o.extras || []).includes('minute') ? 1 : 0); return Math.max(0, Math.min(10, n || 0)); };
   C.minutesLabel = (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות');
+  // production time as customers read it: 1 → 24 שעות, 2 → 48 שעות, 7 → שבוע, otherwise N ימים (calendar days)
+  C.timeLabel = (d) => { d = +d || 0; return d === 1 ? '24 שעות' : d === 2 ? '48 שעות' : d === 7 ? 'שבוע' : d === 14 ? 'שבועיים' : d + ' ימים'; };
   C.isTribute = (o) => !!(o && o.event && o.event.type === 'tribute');
   // extras offered for this order (an extra may be limited to some packages with `only`; tribute wording for express)
   C.extrasFor = (o) => C.extras.filter((e) => !e.only || e.only.includes(o && o.pkg))
@@ -216,7 +218,7 @@ window.LM = window.LM || {};
   };
 
   C.faq = [
-    ['כמה זמן לוקחת ההפקה?', 'בין 10 ל־21 ימי עבודה מהתשלום ומקבלת כל החומרים, לפי החבילה. אם האירוע קרוב יותר, דברו איתנו ונמצא פתרון.'],
+    ['כמה זמן לוקחת ההפקה?', 'בין 48 שעות לשבוע מהתשלום ומקבלת כל החומרים, לפי החבילה. צריכים מהר יותר? אפשר להוסיף הפקה מזורזת.'],
     ['אני לא טכנולוגי. זה יהיה לי מסובך?', 'ממש לא. הכול עובד מהטלפון, צעד אחרי צעד, ואפשר לעצור ולהמשיך מתי שנוח. בכל שלב מופיעות שאלות מנחות.'],
     ['כמה תמונות צריך?', 'בין 20 ל־80 בדרך כלל. גם תמונות ישנות, מקופלות או דהויות מתאימות: אנחנו משחזרים אותן.'],
     ['מה קורה עם התמונות שלנו אחרי הסרט?', 'החומרים נשמרים באחסון פרטי, ורק צוות ההפקה רואה אותם. הם נמחקים אוטומטית 60 יום אחרי המסירה, ולפני כן אפשר להוריד את התמונות המקוריות. טיוטה שלא שולמה נמחקת 30 יום אחרי השינוי האחרון.'],

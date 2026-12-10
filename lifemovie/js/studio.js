@@ -44,7 +44,7 @@ window.LM = window.LM || {};
   };
   // automatic messages made by LM.flow / LM.notify get the tribute wording too
   const softOut = (o, p) => { if (isTribute(o) && p && p.outbox) for (const m of Object.values(p.outbox)) if (m && m.kind) m.text = compose(m.kind, o); return p; };
-  const dlTone = (o) => { const d = U.daysUntil(o.deadline); if (['delivered', 'archived'].includes(o.status) || d == null) return 'mute'; return d < 0 ? 'bad' : d <= 3 ? 'bad' : d <= 7 ? 'warn' : 'mute'; };
+  const dlTone = (o) => { const d = U.daysUntil(o.deadline); if (['delivered', 'archived'].includes(o.status) || d == null) return 'mute'; return d <= 0 ? 'bad' : d <= 2 ? 'warn' : 'mute'; }; // packages take 2–7 days, so only today/overdue is red
 
   function shell(active, inner) {
     const nNew = live().filter((o) => o.status === 'new' || openRev(o).length).length;
@@ -437,7 +437,7 @@ window.LM = window.LM || {};
     shell('studio-settings', `<h1 style="margin-bottom:16px">הגדרות</h1>
       <div class="two">
         <section class="card"><h2 class="as-h3" style="margin-bottom:4px">חבילות ומחירים</h2><p class="tiny muted" style="margin-bottom:12px">נתוני דמו. השינוי מתעדכן מיד באתר הלקוחות.</p>
-          ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">ימי עבודה</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div></div>`; }).join('')}
+          ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">זמן הפקה (ימים)</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div></div>`; }).join('')}
         </section>
         <div class="stack" style="margin:0">
           <section class="card"><h2 class="as-h3" style="margin-bottom:12px">אוטומציות</h2>
