@@ -12,3 +12,4 @@ CLOUDFLARE.md
 .gitignore
 .dev.vars
 a11y_audit
+_worker.js
