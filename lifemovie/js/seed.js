@@ -35,9 +35,9 @@ window.LM = window.LM || {};
       photos: ph([['portrait', 'youth', 'אבי בגיל 20'], ['party', 'love', 'המסיבה שבה נפגשו'], ['car', 'love', 'המכונית של השכן'], ['farm', 'family', 'הבית במושב'], ['walk', 'today', '']]),
       style: { mood: 'nostalgic', narration: 'pro-f', music: 'israeli', humor: 2, elements: ['restore', 'reenact', 'timeline', 'subtitles'], notes: 'חשוב להזכיר את הריקוד של יום שישי', ending: 'סבא וסבתא, תודה שלימדתם אותנו מה זו אהבה.' },
       contact: { name: 'נועה לוי', phone: '050-0000001', email: 'noa@example.com', relation: 'נכד או נכדה', channel: 'whatsapp' },
-      pricing: { base: 1390, extras: [{ id: 'song', label: 'שיר מקורי', price: 390 }], total: 1780 }, payment: pay(1780, 16), paidAt: ago(16),
+      pricing: { base: 1390, extras: [{ id: 'song', label: 'שיר מקורי', price: 100 }], total: 1490 }, payment: pay(1490, 16), paidAt: ago(16),
       deadline: U.addDays(T, 9), materialsSubmittedAt: ago(12),
-      timeline: tl([[16, 'paid', 'תשלום (דמו) התקבל: ₪1,780', 'system'], [12, 'submitted', 'הלקוח סימן שסיים להעלות חומרים', 'client'], [10, 'status', 'סטטוס עודכן: כתיבת תסריט', 'studio'], [6, 'status', 'סטטוס עודכן: בהפקה', 'studio']]),
+      timeline: tl([[16, 'paid', 'תשלום (דמו) התקבל: ₪1,490', 'system'], [12, 'submitted', 'הלקוח סימן שסיים להעלות חומרים', 'client'], [10, 'status', 'סטטוס עודכן: כתיבת תסריט', 'studio'], [6, 'status', 'סטטוס עודכן: בהפקה', 'studio']]),
       outbox: out([[16, 'whatsapp', 'paid', 'היי נועה, תודה שבחרתם ב־LifeMovie! ההזמנה התקבלה.'], [6, 'whatsapp', 'production', 'הסרט של סבא אבי וסבתא מירי נכנס להפקה!']]),
     });
     docs['studio/ord-r4ch'] = { notes: 'לבקש מהנכדה הקלטה קצרה של סבא צוחק — אם יש.', script: null, tasks: null, seededScript: true };
