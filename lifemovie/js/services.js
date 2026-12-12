@@ -2,7 +2,7 @@
  * Every external dependency sits behind an adapter so the demo pieces can be swapped
  * for real providers without touching the UI:
  *   LM.data      shared database   (artifact db  |  local browser store)   → later: Supabase/Firestore + server API
- *   LM.storage   private files     (artifact assets | local data URLs)     → later: S3/R2 with signed URLs
+ *   LM.storage   private files     (artifact assets | R2 via /api/upload, opened at /f/<id> | local data URLs)
  *   LM.pay       payments          (mock)                                  → later: Cardcom / Tranzila / Stripe
  *   LM.notify    WhatsApp + email  (mock outbox, nothing is sent)          → later: WhatsApp Business API / Resend
  *   LM.ai        script writer     (local template engine | Claude)        → later: server-side LLM
@@ -50,7 +50,7 @@ window.LM = window.LM || {};
   // async form for downloads / zip: always the real bytes
   U.fileUrl = async (u) => { const m = typeof u === 'string' && u.match(DBIMG); return m ? U.dbImgLoad(m[1]) : U.safeUrl(u); };
   U.safeUrl = (u) => { const m = typeof u === 'string' && u.match(DBIMG); if (m) { if (imgCache[m[1]]) return imgCache[m[1]]; if (LM.data && LM.data.db) U.dbImgLoad(m[1]).catch(() => {}); return GIF + '#' + m[1]; } return safeUrl0(u); };
-  const safeUrl0 = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/_blob\//.test(u) || /^media\//.test(u) || /^data:image\//.test(u) || /^data:video\//.test(u) || /^blob:/.test(u)) ? u : '');
+  const safeUrl0 = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/_blob\//.test(u) || /^\/f\/[A-Za-z0-9_-]{22}$/.test(u) || /^media\//.test(u) || /^data:image\//.test(u) || /^data:video\//.test(u) || /^blob:/.test(u)) ? u : '');
   LM.U = U;
 
   /* ---------------- local store (fallback + QA). Same surface as the artifact db subset we use. ---------------- */
@@ -210,6 +210,33 @@ window.LM = window.LM || {};
     data.watchAll = (cb, err) => db.watch(async () => { const j = await db.call('GET', 'orders'); return [j.docs.map((d) => d.path + ':' + d.updated).join('|'), j.docs.map((d) => d.data)]; }, cb, err);
     // payment is recorded by the server, never by the page
     data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.payment; };
+    // stored files (R2): only when the server has the bucket; without it photos stay as docs and big files are not offered
+    if (hello.files) data.assets = { upload: (blob, opts) => uploadFile(db, blob, opts), delete: (id) => db.call('POST', 'upload/delete', { id }) };
+  }
+  // a file goes up in parts of the size the server names; a part that fails is sent again (up to 3 times)
+  const TYPE_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', pdf: 'application/pdf' };
+  async function uploadFile(db, blob, opts = {}) {
+    const name = String(opts.name || blob.name || 'file').slice(0, 120);
+    const type = blob.type || TYPE_BY_EXT[(name.split('.').pop() || '').toLowerCase()] || '';
+    const s = await db.call('POST', 'upload/start', { name, type, size: blob.size, for: opts.for || undefined });
+    const parts = [];
+    try {
+      for (let n = 1; n <= s.parts; n++) {
+        const chunk = blob.slice((n - 1) * s.partSize, Math.min(blob.size, n * s.partSize));
+        let j = null;
+        for (let tries = 1; !j; tries++) {
+          try {
+            const r = await fetch(`/api/upload/part?id=${s.id}&n=${n}`, { method: 'PUT', headers: { authorization: 'Bearer ' + tokGet() }, body: chunk });
+            const b = await r.json().catch(() => ({}));
+            if (r.ok && b.etag) j = b; else if (r.status < 500 || tries >= 3) throw new Error(b.error || 'part');
+          } catch (e) { if (tries >= 3) throw e; await new Promise((ok) => setTimeout(ok, 1500 * tries)); }
+        }
+        parts.push({ n, etag: j.etag });
+        if (opts.onProgress) opts.onProgress(Math.min(1, (n * s.partSize) / blob.size));
+      }
+      const f = await db.call('POST', 'upload/finish', { id: s.id, parts });
+      return { id: s.id, sizeBytes: f.size, url: f.url };
+    } catch (e) { db.call('POST', 'upload/delete', { id: s.id }).catch(() => {}); throw e; }
   }
   // after a login with a code: the account's id and token replace the anonymous ones
   data.setAccount = (a) => {
@@ -293,8 +320,8 @@ window.LM = window.LM || {};
         if (LM.data.assets && !LM.data.noUpload) {
           try {
             const { blob, w, h } = await downscale(file, 2400, 0.88);
-            const r = await LM.data.assets.upload(blob);
-            return { url: '/_blob/' + r.id, assetId: r.id, w, h, size: r.sizeBytes };
+            const r = await LM.data.assets.upload(blob, { name: 'photo.jpg' });
+            return { url: r.url || '/_blob/' + r.id, assetId: r.id, w, h, size: r.sizeBytes };
           } catch (e) { if (!LM.data.uid) throw e; LM.data.noUpload = true; } // file uploads are for Contributors and up: fall back below
         }
         if (!LM.data.uid) throw new Error('noassets');
@@ -310,11 +337,12 @@ window.LM = window.LM || {};
       const { cv, w, h } = await downscale(file, 900, 0.78); // local demo: small copies to fit browser storage
       return { url: cv.toDataURL('image/jpeg', 0.78), w, h, size: file.size };
     },
-    async putFile(file) {
+    // opts (on the Cloudflare server): for = the customer who owns the file (the studio uploads a film for them), onProgress(0..1)
+    async putFile(file, opts) {
       if (LM.data.mode === 'cloud') {
         if (!LM.data.assets) throw new Error('noassets');
-        const r = await LM.data.assets.upload(file);
-        return { url: '/_blob/' + r.id, assetId: r.id, size: r.sizeBytes };
+        const r = await LM.data.assets.upload(file, opts);
+        return { url: r.url || '/_blob/' + r.id, assetId: r.id, size: r.sizeBytes };
       }
       return { url: URL.createObjectURL(file), size: file.size, sessionOnly: true };
     },
@@ -325,6 +353,11 @@ window.LM = window.LM || {};
   LM.files = {
     async save(filename, blobOrUrl) {
       let blob = blobOrUrl;
+      // a stored file (R2) downloads straight from the server: a film of a gigabyte never sits in the phone's memory
+      if (typeof blobOrUrl === 'string' && /^\/f\/[A-Za-z0-9_-]{22}$/.test(blobOrUrl) && !LM.data.downloads) {
+        const a = document.createElement('a'); a.href = blobOrUrl + '?dl=1'; a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
+        return true;
+      }
       if (typeof blobOrUrl === 'string') { const r = await fetch(await U.fileUrl(blobOrUrl)); blob = await r.blob(); }
       if (LM.data.downloads) { await LM.data.downloads.save({ filename, data: blob }); return true; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);

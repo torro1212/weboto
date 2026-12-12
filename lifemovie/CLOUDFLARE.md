@@ -10,14 +10,26 @@
 - Local test: `npx wrangler dev`, then `node tools/qa-cf.js http://localhost:8787/ <fixtures> <adminPhone>`.
 - Files over 25 MiB cannot be static assets (films are kept under that).
 
+## Stored files (R2)
+
+Photos and the customer's documents are kept in the R2 bucket `lifemovie-files`, bound as `FILES` in wrangler.jsonc (D1 alone holds 500 MB on the Free plan, about a dozen open orders of photos). The finished film is delivered outside the site.
+
+- Before the first deploy with this binding: enable R2 on the account (dashboard → R2) and create the bucket `lifemovie-files`. A deploy fails while the bucket does not exist.
+- Upload: `POST /api/upload/start` → `PUT /api/upload/part?id=&n=` (16 MiB parts, a Worker takes at most 100 MB per request) → `POST /api/upload/finish`. `POST /api/upload/delete` removes one.
+- The studio may upload a file for a customer (`for: <clientId>`), so the file is the customer's.
+- Limits: a visitor before login 50 MB per file and 600 MB in all; a logged-in customer 600 MB and 4 GB; the studio 8 GB per file. At most 6 unfinished uploads per customer. Only images, video, audio and PDF.
+- Reading: `GET /f/<id>` with byte ranges. Only the file's customer and the studio may open it: the login token rides in an HttpOnly cookie `lm_t` (path `/f/`), set by `/api/anon`, `/api/otp/verify` and `/api/me`. Anyone else gets 404, even with the link.
+- On login, an anonymous visitor's files move to the account with their orders.
+- Without the binding the site still runs: `/api/hello` says `files: false`, photos stay as D1 docs and file uploads are not offered.
+
 ## Automatic deletion (retention)
 
 A daily cron (`17 3 * * *` UTC, `triggers` in wrangler.jsonc) runs `runRetention` in worker/index.js:
 
-- Unpaid drafts (`status: "draft"`) 30 days after the last change: the order, the files it points to (`clients/<uid>/img/<id>`) and `studio/<oid>` are deleted.
+- Unpaid drafts (`status: "draft"`) 30 days after the last change: the order, the files it points to (`clients/<uid>/img/<id>` and `/f/<id>`) and `studio/<oid>` are deleted.
 - Delivered / archived orders `retentionDays` (studio settings, default 60) after `deliveredAt`: photos, story, hero texts, voice, greetings, uploads, the studio's script/notes and the film link are deleted. The order record stays (code, package, price, payment, dates, contact) with `materialsDeletedAt` and a timeline event.
 - Tribute orders: only after the studio marks "הוצע למשפחה" (`familyOfferedAt`), or 14 days after the period.
-- Files no doc points to any more, 30 days old, are deleted.
+- Files no doc points to any more, 30 days old, are deleted (D1 photo docs and R2 files). Unfinished R2 uploads are aborted after a day.
 
 The studio's "מחיקת חומרים" button calls `POST /api/purge` (admin only), which runs the same deletion. The job logs counts only.
 
