@@ -14,7 +14,7 @@
   "vars": {
     // "mock" until a payment provider is connected: payment is recorded as paid without charging anyone
     "PAY_MODE": "mock",
-    // "1" until SMS / email sending is connected: the one-time code is returned to the page and shown on screen
-    "OTP_DEV": "1"
+    // "0": the one-time code is only sent (SMS through ActiveTrail); if sending fails, login fails. "1" also shows the code on screen when sending fails (testing only)
+    "OTP_DEV": "0"
   }
 }
