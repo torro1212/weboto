@@ -62,7 +62,7 @@
       const photo = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85));
       const p = await upload(photo, 'r2-check-photo.jpg'); ids.push(p.id);
       line(true, `תמונה הועלתה (${Math.round(photo.size / 1024)}KB)`);
-      const pr = await fetch(p.url);
+      const pr = await fetch(p.url, { cache: 'no-store' });
       const pb = new Uint8Array(await pr.arrayBuffer());
       line(pr.status === 200 && same(pb, new Uint8Array(await photo.arrayBuffer())), 'התמונה נקראה בחזרה זהה');
       const img = new Image(); img.src = p.url; await img.decode().then(() => line(img.naturalWidth === 1200, 'התמונה מוצגת בדף'), () => line(false, 'התמונה מוצגת בדף'));
@@ -71,14 +71,14 @@
       const bb = new Blob([big], { type: 'application/pdf' });
       const b = await upload(bb, 'r2-check-big.pdf'); ids.push(b.id);
       line(b.parts === 2, `קובץ של 17MB הועלה ב-${b.parts} חלקים`);
-      const rr = await fetch(b.url, { headers: { range: 'bytes=16777200-16777299' } });
+      const rr = await fetch(b.url, { cache: 'no-store', headers: { range: 'bytes=16777200-16777299' } });
       line(rr.status === 206 && same(new Uint8Array(await rr.arrayBuffer()), big.subarray(16777200, 16777300)), 'קטע מאמצע הקובץ נקרא נכון (גבול בין החלקים)');
-      const stranger = await fetch(p.url, { credentials: 'omit' });
+      const stranger = await fetch(p.url, { credentials: 'omit', cache: 'no-store' }); // the browser cache would answer with the copy read above
       line(stranger.status === 404, 'בלי הרשאה הקובץ לא נפתח');
     } catch (e) { line(false, 'הבדיקה נעצרה: ' + (e.message || e)); }
     for (const id of ids) {
       const d = await api('POST', 'upload/delete', { id });
-      const gone = await fetch('/f/' + id);
+      const gone = await fetch('/f/' + id, { cache: 'no-store' });
       line(d.status === 200 && gone.status === 404, 'קובץ הבדיקה נמחק');
     }
     sum.textContent = fails ? `נכשלו ${fails} בדיקות` : 'הכול עובד';
