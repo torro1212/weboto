@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>LifeMovie · בדיקת שמירת קבצים</title>
+<style>
+  body { font: 16px/1.6 system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; color: #14213d; }
+  button { font: inherit; padding: 10px 20px; border-radius: 8px; border: 0; background: #14213d; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  ol { padding-inline-start: 20px; }
+  .ok { color: #1b7f3b; } .bad { color: #b42318; }
+  #sum { font-weight: 600; margin-top: 16px; }
+</style>
+</head>
+<body>
+<!-- A check of file storage (R2) on the live server, with no login: it acts as an anonymous visitor,
+     which any visitor already is before the login code. It uploads two test files, reads them back, checks that
+     nobody else can open them, and deletes them. It changes no order and leaves nothing behind. -->
+<h1>בדיקת שמירת קבצים</h1>
+<p>הבדיקה מעלה שני קבצי בדיקה כמבקר אנונימי, קוראת אותם בחזרה, מוודאת שאי אפשר לפתוח אותם בלי הרשאה, ומוחקת אותם. היא לא נוגעת בהזמנות ולא בכניסה עם קוד.</p>
+<button id="go" type="button">הרצת הבדיקה</button>
+<ol id="out" aria-live="polite"></ol>
+<p id="sum" role="status"></p>
+<script>
+(() => {
+  const out = document.getElementById('out'), sum = document.getElementById('sum'), go = document.getElementById('go');
+  let token = '', fails = 0;
+  const line = (ok, text) => { const li = document.createElement('li'); li.className = ok ? 'ok' : 'bad'; li.textContent = (ok ? '✓ ' : '✗ ') + text; out.appendChild(li); if (!ok) fails++; return ok; };
+  const api = async (method, path, body) => {
+    const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, j: await r.json().catch(() => ({})) };
+  };
+  const same = (a, b) => a.byteLength === b.byteLength && a.every((x, i) => x === b[i]);
+  async function upload(blob, name) {
+    const s = await api('POST', 'upload/start', { name, type: blob.type, size: blob.size });
+    if (s.status !== 200) throw new Error('start ' + s.status + ' ' + (s.j.error || ''));
+    const parts = [];
+    for (let n = 1; n <= s.j.parts; n++) {
+      const r = await fetch(`/api/upload/part?id=${s.j.id}&n=${n}`, { method: 'PUT', headers: { authorization: 'Bearer ' + token }, body: blob.slice((n - 1) * s.j.partSize, n * s.j.partSize) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.etag) throw new Error('part ' + n + ' ' + r.status + ' ' + (j.error || ''));
+      parts.push({ n, etag: j.etag });
+    }
+    const f = await api('POST', 'upload/finish', { id: s.j.id, parts });
+    if (f.status !== 200) throw new Error('finish ' + f.status + ' ' + (f.j.error || ''));
+    return { id: s.j.id, parts: s.j.parts, url: f.j.url };
+  }
+  async function run() {
+    go.disabled = true; out.textContent = ''; sum.textContent = 'רץ…'; fails = 0;
+    const ids = [];
+    try {
+      const h = await api('GET', 'hello');
+      if (!line(h.j.files === true, 'השרת מחובר ל-R2')) throw new Error('nofiles');
+      const a = await api('POST', 'anon'); token = a.j.token;
+      if (!line(a.status === 200 && !!token, 'נפתח מבקר אנונימי לבדיקה')) throw new Error('anon');
+      // a real photo, as the site makes them (JPEG from a canvas)
+      const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 900;
+      const g = cv.getContext('2d'); g.fillStyle = '#c8aa78'; g.fillRect(0, 0, 1200, 900); g.fillStyle = '#3c5a8c'; g.fillRect(200, 200, 800, 500);
+      const photo = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85));
+      const p = await upload(photo, 'r2-check-photo.jpg'); ids.push(p.id);
+      line(true, `תמונה הועלתה (${Math.round(photo.size / 1024)}KB)`);
+      const pr = await fetch(p.url);
+      const pb = new Uint8Array(await pr.arrayBuffer());
+      line(pr.status === 200 && same(pb, new Uint8Array(await photo.arrayBuffer())), 'התמונה נקראה בחזרה זהה');
+      const img = new Image(); img.src = p.url; await img.decode().then(() => line(img.naturalWidth === 1200, 'התמונה מוצגת בדף'), () => line(false, 'התמונה מוצגת בדף'));
+      // a bigger file in two parts (the path a large file takes)
+      const big = new Uint8Array(17 * 1024 * 1024); for (let i = 0; i < big.length; i += 65536) crypto.getRandomValues(big.subarray(i, Math.min(big.length, i + 65536)));
+      const bb = new Blob([big], { type: 'application/pdf' });
+      const b = await upload(bb, 'r2-check-big.pdf'); ids.push(b.id);
+      line(b.parts === 2, `קובץ של 17MB הועלה ב-${b.parts} חלקים`);
+      const rr = await fetch(b.url, { headers: { range: 'bytes=16777200-16777299' } });
+      line(rr.status === 206 && same(new Uint8Array(await rr.arrayBuffer()), big.subarray(16777200, 16777300)), 'קטע מאמצע הקובץ נקרא נכון (גבול בין החלקים)');
+      const anon = await fetch(p.url, { credentials: 'omit' });
+      line(anon.status === 404, 'בלי הרשאה הקובץ לא נפתח');
+    } catch (e) { line(false, 'הבדיקה נעצרה: ' + (e.message || e)); }
+    for (const id of ids) {
+      const d = await api('POST', 'upload/delete', { id });
+      const gone = await fetch('/f/' + id);
+      line(d.status === 200 && gone.status === 404, 'קובץ הבדיקה נמחק');
+    }
+    sum.textContent = fails ? `נכשלו ${fails} בדיקות` : 'הכול עובד';
+    sum.className = fails ? 'bad' : 'ok';
+    go.disabled = false;
+  }
+  go.addEventListener('click', run);
+})();
+</script>
+</body>
+</html>
