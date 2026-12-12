@@ -423,6 +423,19 @@ window.LM = window.LM || {};
       if (LM.data.backend === 'cf') { LM.data.signOut(); setTimeout(() => location.reload(), 60); } // a fresh anonymous id
     },
   };
+  // Android Chrome reads the code from the SMS (its last line is "@<this site> #<code>") and fills the box; iPhones offer it above the keyboard (autocomplete="one-time-code")
+  let smsWait = null;
+  LM.auth.listenSms = () => {
+    if (!('OTPCredential' in window) || !navigator.credentials) return;
+    if (smsWait) smsWait.abort();
+    const ac = (smsWait = new AbortController());
+    setTimeout(() => ac.abort(), 10 * 60000); // the code is good for 10 minutes
+    navigator.credentials.get({ otp: { transport: ['sms'] }, signal: ac.signal }).then((c) => {
+      const el = document.getElementById('otpCode');
+      if (ac.signal.aborted || !c || !/^\d{6}$/.test(c.code || '') || !el) return;
+      el.value = c.code; el.dispatchEvent(new Event('input', { bubbles: true })); // the box's own handler checks the code
+    }).catch(() => {});
+  };
   // a code box used by the wizard and the login page: returns HTML; wire with LM.auth.bindBox
   LM.auth.box = (st) => {
     const esc = U.esc; const mail = st.channel === 'email';

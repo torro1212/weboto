@@ -208,7 +208,7 @@ async function sendOtp(env, req) {
     env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?)').bind(to, now(), 'ip:' + ip, now()),
     env.DB.prepare('DELETE FROM sendlog WHERE at<?').bind(now() - 86400000),
   ]);
-  const sent = await deliver(env, channel, to, code);
+  const sent = await deliver(env, channel, to, code, new URL(req.url).hostname);
   if (sent) return J({ ok: true, channel });
   if (env.OTP_DEV === '1') return J({ ok: true, channel, dev: code }); // until sending is connected: the page shows the code
   return bad('send', 502);
@@ -223,9 +223,12 @@ async function sendOtp(env, req) {
 //   ACTIVETRAIL_EMAIL_PROFILE_ID (sending profile) and ACTIVETRAIL_CLASSIFICATION (required by ActiveTrail for email).
 const AT = 'https://webapi.mymarketing.co.il/api/';
 async function atSetting(env, k) { return env[k] || (await meta(env, k.toLowerCase())) || ''; }
-async function deliver(env, channel, to, code) {
+// The SMS ends with the site's own line "@<host> #<code>" (the origin-bound format of iOS, Safari and Android Chrome's WebOTP),
+// so the phone offers the code above the keyboard, only on this site. Kept within one Hebrew SMS (70 characters).
+const smsText = (code, host) => `קוד LifeMovie: ${code}\n\n@${host} #${code}`;
+async function deliver(env, channel, to, code, host) {
   if (!env.ACTIVETRAIL_API_KEY) return false;
-  const text = `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
+  const text = channel === 'sms' && /^[a-z0-9.-]+$/.test(host || '') ? smsText(code, host) : `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
   const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
   try {
     let r;

@@ -605,6 +605,7 @@ window.LM = window.LM || {};
     try { const r = await LM.auth.send({ channel, to }); W.otp = { channel, to, mock: r.mockCode || '', code: '', err: '' }; }
     catch (e) { console.error(e); ui.toast(sendErr(e), 'err'); }
     redraw(); setTimeout(() => document.getElementById('otpCode')?.focus(), 50);
+    if (W.otp && W.otp.channel === 'sms') LM.auth.listenSms();
   }
   async function checkCode() {
     const o = W.o; const code = (document.getElementById('otpCode') || {}).value || '';
@@ -795,6 +796,7 @@ window.LM = window.LM || {};
       try { const r = await LM.auth.send({ channel: mail ? 'email' : 'sms', to }); L.otp = { channel: mail ? 'email' : 'sms', to, mock: r.mockCode || '', code: '', err: '' }; }
       catch (e) { ui.toast(sendErr(e), 'err'); }
       paint();
+      if (L.otp && L.otp.channel === 'sms') LM.auth.listenSms();
     };
     const check = async () => {
       const code = (app().querySelector('#otpCode') || {}).value || '';
