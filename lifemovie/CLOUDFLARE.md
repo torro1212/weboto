@@ -17,9 +17,10 @@ Photos and the customer's documents are kept in the R2 bucket `lifemovie-files`,
 - Before the first deploy with this binding: enable R2 on the account (dashboard → R2) and create the bucket `lifemovie-files`. A deploy fails while the bucket does not exist.
 - Upload: `POST /api/upload/start` → `PUT /api/upload/part?id=&n=` (16 MiB parts, a Worker takes at most 100 MB per request) → `POST /api/upload/finish`. `POST /api/upload/delete` removes one.
 - The studio may upload a file for a customer (`for: <clientId>`), so the file is the customer's.
-- Limits: a visitor before login 50 MB per file and 600 MB in all; a logged-in customer 600 MB and 4 GB; the studio 8 GB per file. At most 6 unfinished uploads per customer. Only images, video, audio and PDF.
+- Limits: only logged-in users upload (the order wizard asks for the code before the photos; a visitor before login gets 401 `login`, because anyone can make any number of anonymous visitors). A customer 600 MB per file and 4 GB in all; the studio 8 GB per file. At most 6 unfinished uploads per customer. Only images, video, audio and PDF.
 - Reading: `GET /f/<id>` with byte ranges. Only the file's customer and the studio may open it: the login token rides in an HttpOnly cookie `lm_t` (path `/f/`), set by `/api/anon`, `/api/otp/verify` and `/api/me`. Anyone else gets 404, even with the link.
 - On login, an anonymous visitor's files move to the account with their orders.
+- Check page for the studio: `/qa/r2-check.html` uploads two test files with the admin's own login, reads them back, checks a stranger gets 404, and deletes them. Every `/qa/` page opens only for an admin (worker `qaPage`, cookie `lm_qa`, path `/qa/`, 12 hours, set by `/api/me` and `/api/otp/verify` for admins only); anyone else gets 404. To remove it, delete `qa/`.
 - Without the binding the site still runs: `/api/hello` says `files: false`, photos stay as D1 docs and file uploads are not offered.
 
 ## Automatic deletion (retention)

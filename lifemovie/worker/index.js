@@ -76,6 +76,11 @@ const bearer = (req) => { const h = req.headers.get('authorization') || ''; retu
 const COOKIE = 'lm_t';
 const cookieTok = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)lm_t=([A-Za-z0-9_.-]+)/); return m ? m[1] : ''; };
 const setCookie = (token, to) => `${COOKIE}=${token}; Path=/f/; Max-Age=${(to ? 180 : 365) * 86400}; HttpOnly; Secure; SameSite=Lax`;
+// the studio's check pages under /qa/ open only for an admin: a pages link sends no header, so an admin's token rides in a cookie that only /qa/ sees, for 12 hours
+const QA_COOKIE = 'lm_qa';
+const qaTok = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)lm_qa=([A-Za-z0-9_.-]+)/); return m ? m[1] : ''; };
+const qaCookie = (token) => token ? `${QA_COOKIE}=${token}; Path=/qa/; Max-Age=${12 * 3600}; HttpOnly; Secure; SameSite=Lax` : `${QA_COOKIE}=; Path=/qa/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+const withCookies = (res, list) => { for (const c of list) res.headers.append('set-cookie', c); return res; };
 async function readToken(env, req, raw) {
   const t = raw != null ? raw : bearer(req);
   const [body, sig] = t.split('.');
@@ -284,7 +289,8 @@ async function verifyOtp(env, req) {
     if (d) { const c = d.data.contact || {}; if (normPhone(c.phone) === to || String(c.email || '').trim().toLowerCase() === to) await putDoc(env, p, merge(d.data, { contact: { verified } })); }
   }
   const token = await makeToken(env, { uid, to });
-  return J({ ok: true, token, uid, to, verified, admin: (await admins(env)).includes(to) }, 200, { 'set-cookie': setCookie(token, to) });
+  const admin = (await admins(env)).includes(to);
+  return withCookies(J({ ok: true, token, uid, to, verified, admin }), [setCookie(token, to), qaCookie(admin ? token : '')]);
 }
 
 /* ---------- payment ---------- */
@@ -522,7 +528,7 @@ const UID_RE = /^[au]-[A-Za-z0-9_-]{6,40}$/;
 // only types the site itself makes or asks for; never html/svg/js, which would run on this origin
 const FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/webm', 'audio/ogg', 'application/pdf']);
 // per file, and all of one customer's files together (the studio has no total)
-const LIMITS = { anon: { file: 50 * MB, total: 600 * MB }, account: { file: 600 * MB, total: 4096 * MB }, admin: { file: 8192 * MB } };
+const LIMITS = { account: { file: 600 * MB, total: 4096 * MB }, admin: { file: 8192 * MB } }; // no uploads before login: the order wizard asks for the code first
 const MAX_PENDING = 6;
 const fileRow = (env, id) => env.DB.prepare('SELECT * FROM files WHERE id=?').bind(id).first();
 const mayTouch = (me, row) => !!row && (me.admin || (!!me.uid && row.uid === me.uid));
@@ -536,7 +542,8 @@ async function uploadRoute(env, req, me, url, step) {
     const owner = me.admin && b.for ? String(b.for) : me.uid;
     if (!UID_RE.test(owner)) return bad('for');
     if (!FILE_TYPES.has(type)) return bad('type', 415);
-    const lim = me.admin ? LIMITS.admin : me.to ? LIMITS.account : LIMITS.anon;
+    if (!me.to) return bad('login', 401); // anonymous visitors cannot store files (anyone can make any number of them)
+    const lim = me.admin ? LIMITS.admin : LIMITS.account;
     if (!Number.isInteger(size) || size <= 0 || size > lim.file) return bad('too_big', 413);
     const use = await env.DB.prepare('SELECT COUNT(*) AS n, IFNULL(SUM(size),0) AS total, IFNULL(SUM(done=0),0) AS pending FROM files WHERE uid=?').bind(owner).first();
     if (!me.admin && use.total + size > lim.total) return bad('quota', 413);
@@ -619,11 +626,24 @@ async function fileGet(req, env, url) {
   return new Response(obj.body, { status: 206, headers: h });
 }
 
+// GET /qa/…: check pages for the studio. Anyone else gets the same 404 as a page that is not there.
+async function qaPage(req, env) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return bad('method', 405);
+  const tok = qaTok(req);
+  const me = tok ? (await ensureSchema(env), await who(env, req, tok)) : { admin: false };
+  if (!me.admin) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+  const a = await env.ASSETS.fetch(req);
+  const res = new Response(a.body, a);
+  res.headers.set('cache-control', 'no-store'); res.headers.set('x-robots-tag', 'noindex'); res.headers.set('referrer-policy', 'no-referrer');
+  return res;
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/f/')) { try { return await fileGet(req, env, url); } catch (e) { console.error(e); return bad('server', 500); } }
+    if (url.pathname.startsWith('/qa/')) { try { return await qaPage(req, env); } catch (e) { console.error(e); return bad('server', 500); } }
     if (!url.pathname.startsWith('/api/')) {
       return url.pathname.endsWith('.mp4') ? video(req, env) : env.ASSETS.fetch(req);
     }
@@ -635,7 +655,7 @@ export default {
       }
       const r = url.pathname.slice(5);
       if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', send: !!env.ACTIVETRAIL_API_KEY, files: !!env.FILES });
-      if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return J({ ok: true, uid, token }, 200, { 'set-cookie': setCookie(token, null) }); }
+      if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
       const me = await who(env, req);
@@ -643,7 +663,8 @@ export default {
         const c = me.uid ? await readToken(env, req) : null;
         const fresh = c && c.to && now() - c.iat > 86400000 ? await makeToken(env, { uid: c.uid, to: c.to }) : null; // renew once a day
         // the cookie that opens files follows the token (pages loaded before files existed get it here)
-        return J({ ok: true, ...me, ...(fresh ? { token: fresh } : {}) }, 200, c ? { 'set-cookie': setCookie(fresh || bearer(req), c.to) } : {});
+        const res = J({ ok: true, ...me, ...(fresh ? { token: fresh } : {}) });
+        return withCookies(res, c ? [setCookie(fresh || bearer(req), c.to), qaCookie(me.admin ? fresh || bearer(req) : '')] : [qaCookie('')]);
       }
       if (r === 'doc') return docRoute(env, req, me, url);
       if (r === 'list') return listRoute(env, me, url);
