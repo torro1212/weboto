@@ -110,15 +110,15 @@ window.LM = window.LM || {};
           <section class="card"><h2 class="as-h3" style="margin-bottom:6px">אירועים קרובים</h2>
             ${upcoming.length ? upcoming.slice(0, 6).map((o) => `<a class="todo" href="#studio-order-${esc(o.id)}" style="text-decoration:none"><span class="av gold" style="flex-direction:column;line-height:1.05;font-size:13px">${U.parseDay(o.event.date).getDate()}<br><small style="font-weight:500">${U.parseDay(o.event.date).toLocaleDateString('he-IL', { month: 'short' })}</small></span><div class="grow"><b>${esc(heroOf(o))}</b><span>${esc(evLabel(o))} · ${daysTxt(U.daysUntil(o.event.date))}</span></div>${ui.status(o.status)}</a>`).join('') : '<p class="small muted">אין אירועים ב־45 הימים הקרובים.</p>'}
           </section>
-          <section class="card"><h2 class="as-h3" style="margin-bottom:6px">אוטומציות אחרונות <span class="demo-tag">מדומה</span></h2>
-            ${msgs.length ? msgs.map((m) => `<div class="msg"><span class="ch ${m.channel}">${ic(m.channel === 'email' ? 'mail' : 'chat', 's')}</span><div><p class="small"><b>${esc(m.hero)}</b> · ${esc(m.text.slice(0, 80))}${m.text.length > 80 ? '…' : ''}</p><span class="tiny muted">${U.fmtTime(m.at)}</span></div></div>`).join('') : '<p class="small muted">עדיין לא נשלחו הודעות.</p>'}
+          <section class="card"><h2 class="as-h3" style="margin-bottom:6px">עדכונים אחרונים ללקוחות</h2>
+            ${msgs.length ? msgs.map((m) => `<div class="msg"><span class="ch site">${ic('bell', 's')}</span><div><p class="small"><b>${esc(m.hero)}</b> · ${esc(m.text.slice(0, 80))}${m.text.length > 80 ? '…' : ''}</p><span class="tiny muted">${U.fmtTime(m.at)}</span></div></div>`).join('') : '<p class="small muted">עדיין לא נשלחו הודעות.</p>'}
           </section>
         </div>
       </div>`);
     const main = document.getElementById('stMain');
     main.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-todo]'); if (!b) return; const x = td[+b.dataset.todo];
-      if (x.remind) { await patch(x.o, softOut(x.o, LM.flow.reminder(x.o, S.cfg))); ui.toast('תזכורת נשלחה (מדומה)'); return; }
+      if (x.remind) { await patch(x.o, softOut(x.o, LM.flow.reminder(x.o, S.cfg))); ui.toast('התזכורת מופיעה באזור האישי של הלקוח'); return; }
       ST.tab = x.go || 'overview'; location.hash = '#studio-order-' + x.o.id;
     });
   };
@@ -179,7 +179,7 @@ window.LM = window.LM || {};
   async function offerFamily(o) {
     const text = compose('offer', o);
     const p = { familyOfferedAt: U.now(), timeline: LM.flow.ev('offer', 'הוצע למשפחה להוריד את התמונות לפני המחיקה', 'studio') };
-    if (text) { const id = U.id('m'); const ch = (o.contact && o.contact.channel) === 'email' ? 'email' : 'whatsapp'; p.outbox = { [id]: { id, at: U.now(), channel: ch, kind: 'offer', to: ch === 'email' ? o.contact && o.contact.email : o.contact && o.contact.phone, text, simulated: true } }; }
+    if (text) { const id = U.id('m'); p.outbox = { [id]: { id, at: U.now(), channel: 'site', kind: 'offer', text } }; }
     await patch(o, p); ui.toast('סומן: הוצע למשפחה');
   }
   async function purge(o) {
@@ -319,10 +319,10 @@ window.LM = window.LM || {};
     if (ST.tab === 'comms') {
       const tl = U.sortBy(U.vals(o.timeline), 'at', -1); const out = U.sortBy(U.vals(o.outbox), 'at', -1);
       return `<div class="two">
-        <section class="card"><h2 class="as-h3" style="margin-bottom:6px">הודעות ללקוח <span class="demo-tag">מדומה</span></h2><p class="tiny muted" style="margin-bottom:10px">כל שינוי סטטוס שולח עדכון אוטומטי לפי התבנית בהגדרות. בדמו ההודעות נשמרות כאן ולא נשלחות.</p>
+        <section class="card"><h2 class="as-h3" style="margin-bottom:6px">עדכונים ללקוח</h2><p class="tiny muted" style="margin-bottom:10px">כל שינוי סטטוס מוסיף עדכון באזור האישי של הלקוח, לפי התבנית בהגדרות. כשהסרט מוכן (גרסה לצפייה או מסירה) הלקוח מקבל גם SMS, פעם אחת להזמנה.</p>
           <div class="row" style="margin-bottom:8px"><select class="in" id="tplSel" style="flex:1" aria-label="תבנית הודעה"><option value="">הודעה חופשית</option>${Object.keys(C.templates).map((k) => `<option value="${k}">תבנית: ${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'תסריט', production: 'הפקה', review: 'גרסה לצפייה', revision: 'תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</option>`).join('')}</select></div>
-          <textarea class="in" id="msgText" placeholder="כתבו הודעה ללקוח"></textarea><button class="btn sm" style="margin-top:8px" data-send>${ic('send', 's')} שליחה (מדומה)</button>
-          <div style="margin-top:14px">${out.map((m) => `<div class="msg"><span class="ch ${m.channel}">${ic(m.channel === 'email' ? 'mail' : 'chat', 's')}</span><div><p class="small">${esc(m.text)}</p><span class="tiny muted">${m.channel === 'email' ? 'אימייל' : 'וואטסאפ'} · <span class="ltr">${esc(m.to || '')}</span> · ${U.fmtTime(m.at)}</span></div></div>`).join('') || '<p class="small muted">לא נשלחו הודעות.</p>'}</div>
+          <textarea class="in" id="msgText" placeholder="כתבו הודעה ללקוח"></textarea><button class="btn sm" style="margin-top:8px" data-send>${ic('send', 's')} פרסום באזור האישי</button>
+          <div style="margin-top:14px">${out.map((m) => `<div class="msg"><span class="ch site">${ic('bell', 's')}</span><div><p class="small">${esc(LM.notify.plain(m.text))}</p><span class="tiny muted">${m.sms ? 'נשלח גם ב-SMS · ' : ''}${U.fmtTime(m.at)}</span></div></div>`).join('') || '<p class="small muted">לא נשלחו הודעות.</p>'}</div>
         </section>
         <section class="card"><h2 class="as-h3" style="margin-bottom:12px">ציר זמן</h2><ul class="tl">${tl.map((e) => `<li class="${esc(e.by)}"><div>${esc(e.text)}</div><div class="when">${U.fmtTime(e.at)} · ${{ client: 'לקוח', studio: 'סטודיו', system: 'אוטומציה' }[e.by] || ''}</div></li>`).join('') || '<li>אין אירועים</li>'}</ul></section></div>`;
     }
@@ -335,7 +335,7 @@ window.LM = window.LM || {};
     main.querySelector('#stSel').addEventListener('change', async (e) => {
       const v = e.target.value; if (v === o.status) return;
       await patch(o, softOut(o, LM.flow.setStatus(o, v, S.cfg, 'studio')));
-      ui.toast(`הסטטוס עודכן ל"${C.status[v].label}"${C.templates[v] ? ' · נשלח עדכון ללקוח (מדומה)' : ''}`);
+      ui.toast(`הסטטוס עודכן ל"${C.status[v].label}"${C.templates[v] ? ' · העדכון מופיע באזור האישי של הלקוח' : ''}`);
     });
     let tNotes;
     main.addEventListener('input', (e) => {
@@ -355,7 +355,7 @@ window.LM = window.LM || {};
       if (t.id === 'vidIn' && t.files && t.files[0]) {
         const f = t.files[0]; if (f.size > 20 * 1024 * 1024 && LM.data.mode === 'cloud') { ui.toast('הקובץ גדול מ־20MB (מגבלת הדמו)', 'err'); return; }
         const lbl = main.querySelector('[data-for=vidIn] b'); lbl.textContent = 'מעלים…';
-        try { const r = await LM.storage.putFile(f); await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה הועלתה והלקוח קיבל עדכון (מדומה)'); }
+        try { const r = await LM.storage.putFile(f); await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה הועלתה. הלקוח רואה עדכון באזור האישי, ובפעם הראשונה מקבל גם SMS'); }
         catch (err) { console.error(err); ui.toast('ההעלאה נכשלה', 'err'); lbl.textContent = 'בחירת קובץ וידאו'; }
       }
     });
@@ -364,7 +364,7 @@ window.LM = window.LM || {};
       if (d.tab) { ST.tab = d.tab; LM.studio.order(oid); return; }
       if (d.req != null) return requestModal(o);
       if (d.gap != null) { const g = LM.completeness(o).gaps[+d.gap]; return requestModal(o, g.text + (g.kind === 'photos' ? '. יש אולי תמונה אחת או שתיים?' : '. אפילו שני משפטים יעזרו.'), g.kind, g.station); }
-      if (d.autoreq != null) { const reqs = LM.flow.autoRequests(o); if (!Object.keys(reqs).length) return ui.toast('אין חוסרים לבקש'); const p = { requests: reqs, timeline: LM.flow.ev('auto-request', `נשלחו ${Object.keys(reqs).length} בקשות השלמה`, 'studio'), outbox: LM.notify.messages('materials', o, S.cfg) }; if (!['review', 'revision', 'delivered', 'archived'].includes(o.status)) p.status = 'materials'; await patch(o, softOut(o, p)); ui.toast('הבקשות נשלחו ללקוח (מדומה)'); }
+      if (d.autoreq != null) { const reqs = LM.flow.autoRequests(o); if (!Object.keys(reqs).length) return ui.toast('אין חוסרים לבקש'); const p = { requests: reqs, timeline: LM.flow.ev('auto-request', `נשלחו ${Object.keys(reqs).length} בקשות השלמה`, 'studio'), outbox: LM.notify.messages('materials', o, S.cfg) }; if (!['review', 'revision', 'delivered', 'archived'].includes(o.status)) p.status = 'materials'; await patch(o, softOut(o, p)); ui.toast('הבקשות מופיעות באזור האישי של הלקוח'); }
       if (d.closereq) { await patch(o, { requests: { [d.closereq]: { status: 'done', doneAt: U.now() } } }); }
       if (d.purge != null) return purge(o);
       if (d.delorder != null) { if (await ui.confirm('למחוק את ההזמנה?', 'ההזמנה תימחק משני הצדדים. מתאים להזמנות בדיקה.', 'מחיקה', true)) { await LM.data.deleteOrder(o); ui.toast('ההזמנה נמחקה'); location.hash = '#studio-orders'; } }
@@ -390,10 +390,10 @@ window.LM = window.LM || {};
       if (d.shotlist != null) { const sc = sd.script; const txt = `LifeMovie · ${o.code} · ${o.hero.name}\n${sc.logline}\n\n` + sc.scenes.map((x, i) => `${i + 1}. ${x.title} (${x.duration} שנ׳)\nויז׳ואל: ${x.visual}\nקריינות: ${x.narration}\nמוזיקה: ${x.music}\nתמונות: ${(x.photoIds || []).map((pid) => (o.photos[pid] || {}).name).filter(Boolean).join(', ')}\n` + ['image', 'video', 'reenact'].filter((k) => x.prompts && x.prompts[k]).map((k) => `PROMPT ${k}: ${x.prompts[k]}`).join('\n')).join('\n\n'); LM.files.save(`shotlist-${o.code}.txt`, new Blob(['﻿' + txt], { type: 'text/plain;charset=utf-8' })).catch(() => ui.toast('ההורדה בוטלה', 'err')); }
       if (d.mktasks != null) { if ((sd.tasks || []).length && !(await ui.confirm('ליצור מחדש?', 'הרשימה הנוכחית תוחלף.', 'יצירה'))) return; await LM.data.saveStudio(oid, { tasks: LM.makeTasks(o, sd.script) }); if (o.status === 'script' && sd.script && sd.script.approved) await patch(o, LM.flow.setStatus(o, 'production', S.cfg, 'studio')); ui.toast('נוצרו משימות'); }
       if (d.addtask != null) { const v = main.querySelector('#newTask').value.trim(); if (!v) return; await LM.data.saveStudio(oid, { tasks: [...(sd.tasks || []), { id: U.id('t'), group: 'נוספות', text: v, done: false }] }); }
-      if (d.sample != null) { await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { url: 'media/demo/daphna/daphna-720.mp4', name: undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה נמסרה והלקוח קיבל עדכון (מדומה)'); }
+      if (d.sample != null) { await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { url: 'media/demo/daphna/daphna-720.mp4', name: undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה נמסרה. הלקוח רואה עדכון באזור האישי, ובפעם הראשונה מקבל גם SMS'); }
       if (d.watch) { const v = o.delivery.versions[d.watch]; ui.video(U.safeUrl(v.url), v.name); }
       if (d.revdone) { await patch(o, { revisions: { [d.revdone]: { status: 'done', doneAt: U.now() } }, timeline: LM.flow.ev('revision-done', 'תיקון סומן כטופל', 'studio') }); ui.toast('סומן כטופל. העלו גרסה מתוקנת כדי לעדכן את הלקוח'); }
-      if (d.send != null) { const t = main.querySelector('#msgText').value.trim(); if (!t) return; const id = U.id('m'); const ch = (o.contact && o.contact.channel) === 'email' ? 'email' : 'whatsapp'; await patch(o, { outbox: { [id]: { id, at: U.now(), channel: ch, kind: 'custom', to: ch === 'email' ? o.contact.email : o.contact.phone, text: t, simulated: true } }, timeline: LM.flow.ev('message', 'נשלחה הודעה ללקוח (מדומה)', 'studio') }); ui.toast('ההודעה נשמרה (לא נשלחה בפועל)'); }
+      if (d.send != null) { const t = main.querySelector('#msgText').value.trim(); if (!t) return; const id = U.id('m'); await patch(o, { outbox: { [id]: { id, at: U.now(), channel: 'site', kind: 'custom', text: t } }, timeline: LM.flow.ev('message', 'פורסם עדכון באזור האישי של הלקוח', 'studio') }); ui.toast('העדכון מופיע באזור האישי של הלקוח'); }
     });
   }
 
@@ -402,7 +402,7 @@ window.LM = window.LM || {};
       <label class="f">סוג הבקשה</label><div class="seg" id="rqKind">${[['photos', 'תמונות'], ['story', 'סיפור'], ['other', 'אחר']].map(([v, l]) => `<button type="button" data-k="${v}" aria-pressed="${kind === v}">${l}</button>`).join('')}</div>
       <label class="f" for="rqText" style="margin-top:12px">מה לבקש?</label><textarea class="in" id="rqText" placeholder="לדוגמה: יש תמונה מהחתונה?">${esc(text)}</textarea>
       <div class="row" style="margin-top:6px;gap:6px">${['יש תמונה מהחתונה?', 'איך קראו להורים?', 'יש תמונה עדכנית וברורה של הפנים?', 'באיזו עבודה עבד/ה רוב השנים?'].map((q) => `<button type="button" class="chip" data-q="${esc(q)}" style="min-height:34px;font-size:13.5px">${esc(q)}</button>`).join('')}</div>
-      <p class="tiny muted" style="margin-top:10px">${ic('chat', 's')} הלקוח יראה את הבקשה בדף המעקב ויקבל הודעה (מדומה).</p>
+      <p class="tiny muted" style="margin-top:10px">${ic('chat', 's')} הלקוח יראה את הבקשה באזור האישי.</p>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-close>ביטול</button><button class="btn" id="rqSend">${ic('send', 's')} שליחה</button></div>`);
     let k = kind;
     m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-k],[data-q]'); if (!b) return; if (b.dataset.k) { k = b.dataset.k; m.el.querySelectorAll('[data-k]').forEach((x) => x.setAttribute('aria-pressed', x === b)); } else m.el.querySelector('#rqText').value = b.dataset.q; });
@@ -441,7 +441,7 @@ window.LM = window.LM || {};
         </section>
         <div class="stack" style="margin:0">
           <section class="card"><h2 class="as-h3" style="margin-bottom:12px">אוטומציות</h2>
-            <label class="check" style="margin-bottom:10px"><input type="checkbox" data-auto="notify" ${on('notify') ? 'checked' : ''}><span><b>עדכון אוטומטי ללקוח בכל שינוי סטטוס</b><br><span class="small muted">וואטסאפ / אימייל לפי בחירת הלקוח (מדומה)</span></span></label>
+            <label class="check" style="margin-bottom:10px"><input type="checkbox" data-auto="notify" ${on('notify') ? 'checked' : ''}><span><b>עדכון אוטומטי ללקוח בכל שינוי סטטוס</b><br><span class="small muted">מופיע באזור האישי של הלקוח. כשהסרט מוכן נשלח גם SMS (גם כשהאפשרות כבויה)</span></span></label>
             <label class="check" style="margin-bottom:10px"><input type="checkbox" data-auto="autoRequests" ${on('autoRequests') ? 'checked' : ''}><span><b>זיהוי חומרים חסרים ובקשה אוטומטית אחרי תשלום</b><br><span class="small muted">הלקוח מקבל רשימה מדויקת של מה שחסר</span></span></label>
             <label class="check"><input type="checkbox" data-auto="reminders" ${on('reminders') ? 'checked' : ''}><span><b>הצעת תזכורות בדשבורד</b><br><span class="small muted">לבקשות פתוחות מעל יומיים ולהזמנות שלא הושלמו</span></span></label>
           </section>
@@ -459,7 +459,7 @@ window.LM = window.LM || {};
       </section>
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">חיבורים</h2>
         <table class="tb stack"><thead><tr><th>שירות</th><th>מצב</th><th>בהמשך</th></tr></thead><tbody>
-        ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge gold">מדומה</span>', 'Cardcom / Tranzila / Stripe'], ['חשבוניות וקבלות', '<span class="badge gold">מדומה</span>', 'חשבונית ירוקה / iCount'], ['WhatsApp Business', '<span class="badge gold">מדומה</span>', 'WhatsApp Cloud API'], ['אימייל', '<span class="badge gold">מדומה</span>', 'Resend / SendGrid'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
+        ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge gold">מדומה</span>', 'Cardcom / Tranzila / Stripe'], ['חשבוניות וקבלות', '<span class="badge gold">מדומה</span>', 'חשבונית ירוקה / iCount'], ['עדכונים ללקוח', '<span class="badge ok">באזור האישי</span>', 'הסרט מוכן: SMS דרך ActiveTrail'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
         </tbody></table></section>
       <div class="row st-savebar" style="margin-top:16px;justify-content:flex-end"><button class="btn gold" data-savecfg>${ic('check', 's')} שמירת ההגדרות</button></div>`);
     const main = document.getElementById('stMain');

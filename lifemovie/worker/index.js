@@ -171,6 +171,7 @@ async function docRoute(env, req, me, url) {
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
   if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
   await putDoc(env, path, next);
+  if (me.admin && isOrder(path)) await readySms(env, req, path, prev && prev.data, next);
   return J({ ok: true });
 }
 
@@ -226,18 +227,51 @@ async function atSetting(env, k) { return env[k] || (await meta(env, k.toLowerCa
 // The SMS ends with the site's own line "@<host> #<code>" (the origin-bound format of iOS, Safari and Android Chrome's WebOTP),
 // so the phone offers the code above the keyboard, only on this site. Kept within one Hebrew SMS (70 characters).
 const smsText = (code, host) => `קוד LifeMovie: ${code}\n\n@${host} #${code}`;
+// one SMS through ActiveTrail; true when ActiveTrail accepted it
+async function atSms(env, to, text, name) {
+  if (!env.ACTIVETRAIL_API_KEY) return false;
+  const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
+  try {
+    const profile = +(await atSetting(env, 'ACTIVETRAIL_SMS_PROFILE_ID')) || 0;
+    const details = { name, content: text, can_unsubscribe: false };
+    if (profile) details.sms_sending_profile_id = profile; else details.from_name = (await atSetting(env, 'ACTIVETRAIL_SMS_FROM')) || 'LifeMovie';
+    const r = await fetch(AT + 'smscampaign/OperationalMessage', { method: 'POST', headers, body: JSON.stringify({ details, scheduling: { send_now: true }, mobiles: [{ phone_number: to }] }) });
+    if (!r.ok) console.error('activetrail sms', r.status, (await r.text()).slice(0, 300));
+    return r.ok;
+  } catch (e) { console.error('atSms', e); return false; }
+}
+
+/* ---------- "the film is ready" ----------
+   Order updates are read in the personal area (order.outbox, written by the site). The one update that also leaves the site
+   is "the film is ready": the first time the studio moves an order to review (a version to watch) or delivered, the server
+   sends one SMS to the phone the customer proved with the login code (or the order's phone), and marks readySmsAt. */
+const READY = ['review', 'delivered'];
+async function readySms(env, req, path, prev, next) {
+  if (!READY.includes(next.status) || (prev && READY.includes(prev.status)) || next.readySmsAt) return;
+  const c = next.contact || {}; const v = c.verified || {};
+  const to = isMobile(v.to || '') ? v.to : normPhone(c.phone);
+  if (!isMobile(to)) return;
+  const host = new URL(req.url).hostname; const oid = path.split('/')[3];
+  const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid) ? `https://${host}/#track-${oid}` : '';
+  const hero = String((next.hero && (next.hero.nickname || next.hero.name)) || '').replace(/[\s\u0000-\u001f]+/g, ' ').trim().slice(0, 30);
+  const tribute = next.event && next.event.type === 'tribute';
+  const head = tribute ? `הסרט${hero ? ' לזכר ' + hero : ''} מוכן.` : `הסרט${hero ? ' של ' + hero : ''} מוכן!`;
+  const text = `${head} אפשר לצפות בו באזור האישי ב-LifeMovie${link ? ':\n' + link : '.'}`;
+  if (!(await atSms(env, to, text, 'LifeMovie film ready'))) return;
+  // mark the update the customer sees for this step, so the personal area says it went by SMS too
+  const out = Object.values(isObj(next.outbox) ? next.outbox : {}).filter((m) => isObj(m) && READY.includes(m.kind)).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  const patch = { readySmsAt: iso() }; if (out && out.id) patch.outbox = { [out.id]: { sms: true } };
+  const cur = await getDoc(env, path); if (cur) await putDoc(env, path, merge(cur.data, patch));
+}
+
 async function deliver(env, channel, to, code, host) {
   if (!env.ACTIVETRAIL_API_KEY) return false;
   const text = channel === 'sms' && /^[a-z0-9.-]+$/.test(host || '') ? smsText(code, host) : `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
   const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
   try {
     let r;
-    if (channel === 'sms') {
-      const profile = +(await atSetting(env, 'ACTIVETRAIL_SMS_PROFILE_ID')) || 0;
-      const details = { name: 'LifeMovie login code', content: text, can_unsubscribe: false };
-      if (profile) details.sms_sending_profile_id = profile; else details.from_name = (await atSetting(env, 'ACTIVETRAIL_SMS_FROM')) || 'LifeMovie';
-      r = await fetch(AT + 'smscampaign/OperationalMessage', { method: 'POST', headers, body: JSON.stringify({ details, scheduling: { send_now: true }, mobiles: [{ phone_number: to }] }) });
-    } else {
+    if (channel === 'sms') return await atSms(env, to, text, 'LifeMovie login code');
+    {
       const profile = +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || 0;
       const classification = await atSetting(env, 'ACTIVETRAIL_CLASSIFICATION');
       if (!profile || !classification) { console.error('activetrail email: sending profile / classification not set'); return false; }

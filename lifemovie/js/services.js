@@ -4,7 +4,7 @@
  *   LM.data      shared database   (artifact db  |  local browser store)   → later: Supabase/Firestore + server API
  *   LM.storage   private files     (artifact assets | R2 via /api/upload, opened at /f/<id> | local data URLs)
  *   LM.pay       payments          (mock)                                  → later: Cardcom / Tranzila / Stripe
- *   LM.notify    WhatsApp + email  (mock outbox, nothing is sent)          → later: WhatsApp Business API / Resend
+ *   LM.notify    updates shown in the personal area (order.outbox); only "film ready" also goes out, as an SMS from the server
  *   LM.ai        script writer     (local template engine | Claude)        → later: server-side LLM
  *   LM.files     downloads         (artifact downloads | <a download>)
  */
@@ -462,12 +462,11 @@ window.LM = window.LM || {};
     messages(kind, order, cfg) {
       const text = LM.notify.compose(kind, order, cfg);
       if (!text) return {};
-      const out = {};
-      const pref = (order.contact && order.contact.channel) || 'whatsapp';
-      const chans = pref === 'both' ? ['whatsapp', 'email'] : [pref];
-      chans.forEach((ch) => { const id = U.id('m'); out[id] = { id, at: U.now(), channel: ch, kind, to: ch === 'email' ? (order.contact && order.contact.email) : (order.contact && order.contact.phone), text, simulated: true }; });
-      return out;
+      const id = U.id('m');
+      return { [id]: { id, at: U.now(), channel: 'site', kind, text: LM.notify.plain(text) } };
     },
+    // updates are read inside the personal area: drop the "{link}" back to the same page (older messages carry it too)
+    plain: (t) => String(t || '').replace(/\s*:?\s*(?:https?:\/\/)?lifemovie\.co\.il\/t\/[A-Za-z0-9-]*/g, '').replace(/\s*:?\s*\{link\}/g, '').replace(/\s+([.!,])/g, '$1').trim().replace(/([^.!?])$/, '$1.'),
   };
 
   /* ---------------- pricing ---------------- */
