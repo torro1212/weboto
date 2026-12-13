@@ -50,6 +50,9 @@ async function ensureSchema(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS sendlog (dest TEXT NOT NULL, at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS sendlog_dest ON sendlog(dest, at)'),
+    // stored files (R2): one row per object, the key in the bucket is the id
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid TEXT NOT NULL, size INTEGER NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, upload TEXT, done INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS files_uid ON files(uid)'),
   ]);
   schemaReady = true;
 }
@@ -68,9 +71,18 @@ async function makeToken(env, claims) {
   const sig = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode(body)));
   return body + '.' + sig;
 }
-async function readToken(env, req) {
-  const h = req.headers.get('authorization') || '';
-  const t = h.startsWith('Bearer ') ? h.slice(7) : '';
+const bearer = (req) => { const h = req.headers.get('authorization') || ''; return h.startsWith('Bearer ') ? h.slice(7) : ''; };
+// files are opened by <video>/<img>/download links, which cannot send a header: the same token rides in a cookie that only /f/ sees
+const COOKIE = 'lm_t';
+const cookieTok = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)lm_t=([A-Za-z0-9_.-]+)/); return m ? m[1] : ''; };
+const setCookie = (token, to) => `${COOKIE}=${token}; Path=/f/; Max-Age=${(to ? 180 : 365) * 86400}; HttpOnly; Secure; SameSite=Lax`;
+// the studio's check pages under /qa/ open only for an admin: a pages link sends no header, so an admin's token rides in a cookie that only /qa/ sees, for 12 hours
+const QA_COOKIE = 'lm_qa';
+const qaTok = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)lm_qa=([A-Za-z0-9_.-]+)/); return m ? m[1] : ''; };
+const qaCookie = (token) => token ? `${QA_COOKIE}=${token}; Path=/qa/; Max-Age=${12 * 3600}; HttpOnly; Secure; SameSite=Lax` : `${QA_COOKIE}=; Path=/qa/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+const withCookies = (res, list) => { for (const c of list) res.headers.append('set-cookie', c); return res; };
+async function readToken(env, req, raw) {
+  const t = raw != null ? raw : bearer(req);
   const [body, sig] = t.split('.');
   if (!body || !sig) return null;
   const want = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode(body)));
@@ -86,8 +98,8 @@ async function readToken(env, req) {
   } catch (e) { return null; }
 }
 async function admins(env) { try { return JSON.parse((await meta(env, 'admins')) || '[]').map(normTo); } catch (e) { return []; } }
-async function who(env, req) {
-  const c = await readToken(env, req);
+async function who(env, req, raw) {
+  const c = await readToken(env, req, raw);
   if (!c) return { uid: null, to: null, admin: false };
   const admin = !!(c.to && (await admins(env)).includes(c.to));
   return { uid: c.uid, to: c.to || null, admin };
@@ -159,6 +171,7 @@ async function docRoute(env, req, me, url) {
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
   if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
   await putDoc(env, path, next);
+  if (me.admin && isOrder(path)) await readySms(env, req, path, prev && prev.data, next);
   return J({ ok: true });
 }
 
@@ -196,7 +209,7 @@ async function sendOtp(env, req) {
     env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?)').bind(to, now(), 'ip:' + ip, now()),
     env.DB.prepare('DELETE FROM sendlog WHERE at<?').bind(now() - 86400000),
   ]);
-  const sent = await deliver(env, channel, to, code);
+  const sent = await deliver(env, channel, to, code, new URL(req.url).hostname);
   if (sent) return J({ ok: true, channel });
   if (env.OTP_DEV === '1') return J({ ok: true, channel, dev: code }); // until sending is connected: the page shows the code
   return bad('send', 502);
@@ -211,18 +224,54 @@ async function sendOtp(env, req) {
 //   ACTIVETRAIL_EMAIL_PROFILE_ID (sending profile) and ACTIVETRAIL_CLASSIFICATION (required by ActiveTrail for email).
 const AT = 'https://webapi.mymarketing.co.il/api/';
 async function atSetting(env, k) { return env[k] || (await meta(env, k.toLowerCase())) || ''; }
-async function deliver(env, channel, to, code) {
+// The SMS ends with the site's own line "@<host> #<code>" (the origin-bound format of iOS, Safari and Android Chrome's WebOTP),
+// so the phone offers the code above the keyboard, only on this site. Kept within one Hebrew SMS (70 characters).
+const smsText = (code, host) => `קוד LifeMovie: ${code}\n\n@${host} #${code}`;
+// one SMS through ActiveTrail; true when ActiveTrail accepted it
+async function atSms(env, to, text, name) {
   if (!env.ACTIVETRAIL_API_KEY) return false;
-  const text = `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
+  const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
+  try {
+    const profile = +(await atSetting(env, 'ACTIVETRAIL_SMS_PROFILE_ID')) || 0;
+    const details = { name, content: text, can_unsubscribe: false };
+    if (profile) details.sms_sending_profile_id = profile; else details.from_name = (await atSetting(env, 'ACTIVETRAIL_SMS_FROM')) || 'LifeMovie';
+    const r = await fetch(AT + 'smscampaign/OperationalMessage', { method: 'POST', headers, body: JSON.stringify({ details, scheduling: { send_now: true }, mobiles: [{ phone_number: to }] }) });
+    if (!r.ok) console.error('activetrail sms', r.status, (await r.text()).slice(0, 300));
+    return r.ok;
+  } catch (e) { console.error('atSms', e); return false; }
+}
+
+/* ---------- "the film is ready" ----------
+   Order updates are read in the personal area (order.outbox, written by the site). The one update that also leaves the site
+   is "the film is ready": the first time the studio moves an order to review (a version to watch) or delivered, the server
+   sends one SMS to the phone the customer proved with the login code (or the order's phone), and marks readySmsAt. */
+const READY = ['review', 'delivered'];
+async function readySms(env, req, path, prev, next) {
+  if (!READY.includes(next.status) || (prev && READY.includes(prev.status)) || next.readySmsAt) return;
+  const c = next.contact || {}; const v = c.verified || {};
+  const to = isMobile(v.to || '') ? v.to : normPhone(c.phone);
+  if (!isMobile(to)) return;
+  const host = new URL(req.url).hostname; const oid = path.split('/')[3];
+  const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid) ? `https://${host}/#track-${oid}` : '';
+  const hero = String((next.hero && (next.hero.nickname || next.hero.name)) || '').replace(/[\s\u0000-\u001f]+/g, ' ').trim().slice(0, 30);
+  const tribute = next.event && next.event.type === 'tribute';
+  const head = tribute ? `הסרט${hero ? ' לזכר ' + hero : ''} מוכן.` : `הסרט${hero ? ' של ' + hero : ''} מוכן!`;
+  const text = `${head} אפשר לצפות בו באזור האישי ב-LifeMovie${link ? ':\n' + link : '.'}`;
+  if (!(await atSms(env, to, text, 'LifeMovie film ready'))) return;
+  // mark the update the customer sees for this step, so the personal area says it went by SMS too
+  const out = Object.values(isObj(next.outbox) ? next.outbox : {}).filter((m) => isObj(m) && READY.includes(m.kind)).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  const patch = { readySmsAt: iso() }; if (out && out.id) patch.outbox = { [out.id]: { sms: true } };
+  const cur = await getDoc(env, path); if (cur) await putDoc(env, path, merge(cur.data, patch));
+}
+
+async function deliver(env, channel, to, code, host) {
+  if (!env.ACTIVETRAIL_API_KEY) return false;
+  const text = channel === 'sms' && /^[a-z0-9.-]+$/.test(host || '') ? smsText(code, host) : `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
   const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
   try {
     let r;
-    if (channel === 'sms') {
-      const profile = +(await atSetting(env, 'ACTIVETRAIL_SMS_PROFILE_ID')) || 0;
-      const details = { name: 'LifeMovie login code', content: text, can_unsubscribe: false };
-      if (profile) details.sms_sending_profile_id = profile; else details.from_name = (await atSetting(env, 'ACTIVETRAIL_SMS_FROM')) || 'LifeMovie';
-      r = await fetch(AT + 'smscampaign/OperationalMessage', { method: 'POST', headers, body: JSON.stringify({ details, scheduling: { send_now: true }, mobiles: [{ phone_number: to }] }) });
-    } else {
+    if (channel === 'sms') return await atSms(env, to, text, 'LifeMovie login code');
+    {
       const profile = +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || 0;
       const classification = await atSetting(env, 'ACTIVETRAIL_CLASSIFICATION');
       if (!profile || !classification) { console.error('activetrail email: sending profile / classification not set'); return false; }
@@ -267,7 +316,8 @@ async function verifyOtp(env, req) {
       st.push(env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(np, parentOf(np), body, now()));
       st.push(env.DB.prepare('DELETE FROM docs WHERE path=?').bind(r.path));
     }
-    if (st.length) await env.DB.batch(st);
+    st.push(env.DB.prepare('UPDATE files SET uid=? WHERE uid=?').bind(uid, prev.uid)); // stored files belong to the account now
+    await env.DB.batch(st);
   }
   // proof of the code on the order it was asked for (only the server writes this)
   const verified = { to, via, at: iso() };
@@ -276,7 +326,8 @@ async function verifyOtp(env, req) {
     if (d) { const c = d.data.contact || {}; if (normPhone(c.phone) === to || String(c.email || '').trim().toLowerCase() === to) await putDoc(env, p, merge(d.data, { contact: { verified } })); }
   }
   const token = await makeToken(env, { uid, to });
-  return J({ ok: true, token, uid, to, verified, admin: (await admins(env)).includes(to) });
+  const admin = (await admins(env)).includes(to);
+  return withCookies(J({ ok: true, token, uid, to, verified, admin }), [setCookie(token, to), qaCookie(admin ? token : '')]);
 }
 
 /* ---------- payment ---------- */
@@ -320,6 +371,47 @@ const fileRefs = (uid, data) => {
   return [...out];
 };
 const uidOf = (path) => path.split('/')[1];
+// stored files (R2) are referenced as "/f/<id>"; the id is random, so the same id never means two files
+const r2Refs = (data) => {
+  const out = new Set(); const re = /\/f\/([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/g;
+  const s = typeof data === 'string' ? data : JSON.stringify(data); let m;
+  while ((m = re.exec(s))) out.add(m[1]);
+  return [...out];
+};
+// what the customer's other docs (and the studio notes of their orders) still point to
+async function usedR2(env, uid, skipPath) {
+  const docs = (await env.DB.prepare("SELECT path, data FROM docs WHERE (path=? OR path LIKE ?) AND path<>? AND path NOT LIKE ?").bind('clients/' + uid, 'clients/' + uid + '/%', skipPath || '', 'clients/' + uid + '/img/%').all()).results;
+  const used = new Set();
+  for (const o of docs) {
+    r2Refs(o.data).forEach((f) => used.add(f));
+    if (isOrder(o.path)) { const st = await env.DB.prepare('SELECT data FROM docs WHERE path=?').bind('studio/' + o.path.split('/')[3]).first(); if (st) r2Refs(st.data).forEach((f) => used.add(f)); }
+  }
+  return used;
+}
+async function ownR2(env, path, data) {
+  const mine = r2Refs(data); if (!mine.length) return [];
+  const used = await usedR2(env, uidOf(path), path);
+  return mine.filter((f) => !used.has(f));
+}
+// removes stored objects and their rows; without the bucket nothing is touched, so no row is lost while its object stays
+async function removeObjects(env, rows) {
+  if (!rows.length || !env.FILES) return 0;
+  for (const r of rows) if (!r.done && r.upload) { try { await env.FILES.resumeMultipartUpload(r.id, r.upload).abort(); } catch (e) {} }
+  const keys = rows.filter((r) => r.done).map((r) => r.id);
+  for (let i = 0; i < keys.length; i += 1000) await env.FILES.delete(keys.slice(i, i + 1000));
+  await runBatches(env, rows.map((r) => env.DB.prepare('DELETE FROM files WHERE id=?').bind(r.id)));
+  return rows.length;
+}
+// only files of this customer: a doc cannot delete someone else's file by naming its id
+async function dropFiles(env, uid, ids) {
+  if (!ids.length || !env.FILES) return 0;
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50);
+    rows.push(...(await env.DB.prepare(`SELECT id, upload, done FROM files WHERE uid=? AND id IN (${part.map(() => '?').join(',')})`).bind(uid, ...part).all()).results);
+  }
+  return removeObjects(env, rows);
+}
 // files of this order that no other doc of the same customer points to (a photo reused in another order stays)
 async function ownFiles(env, path, data) {
   const uid = uidOf(path); const mine = fileRefs(uid, data); if (!mine.length) return [];
@@ -334,8 +426,9 @@ async function retentionDays(env) { const c = await getDoc(env, 'config/main'); 
 // an unpaid draft: everything goes
 async function deleteDraft(env, path, data) {
   const files = await ownFiles(env, path, data);
+  const stored = await ownR2(env, path, data);
   await runBatches(env, delPaths(env, [...files, 'studio/' + path.split('/')[3], path]));
-  return files.length;
+  return files.length + (await dropFiles(env, uidOf(path), stored));
 }
 // a delivered order: the materials and the film go, the record stays
 function stripMaterials(o) {
@@ -350,10 +443,11 @@ function stripMaterials(o) {
     if (isObj(o.delivery.versions)) { n.delivery.versions = {}; for (const [k, v] of Object.entries(o.delivery.versions)) n.delivery.versions[k] = { ...v, url: '', assetId: null, expired: true }; }
   }
   // anything else still pointing at a stored file
-  return JSON.parse(JSON.stringify(n).replace(/lmdb:clients\/[A-Za-z0-9_-]+\/img\/[A-Za-z0-9_-]+/g, ''));
+  return JSON.parse(JSON.stringify(n).replace(/lmdb:clients\/[A-Za-z0-9_-]+\/img\/[A-Za-z0-9_-]+/g, '').replace(/\/f\/[A-Za-z0-9_-]{22}(?![A-Za-z0-9_-])/g, ''));
 }
 async function purgeMaterials(env, path, data, by) {
   const files = await ownFiles(env, path, data);
+  const stored = await ownR2(env, path, data);
   const nPhotos = Object.values(data.photos || {}).filter((p) => p && !p.removed).length;
   const id = 'e' + rand(6).replace(/[-_]/g, 'x');
   const next = stripMaterials(data);
@@ -361,12 +455,12 @@ async function purgeMaterials(env, path, data, by) {
   next.timeline = { ...(isObj(data.timeline) ? data.timeline : {}), [id]: { id, at: next.materialsDeletedAt, type: 'purge', text: `החומרים המקוריים נמחקו (${nPhotos} תמונות, הסיפור, הקלטות וקבצים) והסרט הוסר מהאחסון, לפי מדיניות הפרטיות`, by } };
   await putDoc(env, path, next);
   await runBatches(env, delPaths(env, [...files, 'studio/' + path.split('/')[3]]));
-  return files.length;
+  return files.length + (await dropFiles(env, uidOf(path), stored));
 }
 
 async function runRetention(env, at = now()) {
   await ensureSchema(env);
-  const sum = { drafts: 0, purged: 0, files: 0, orphans: 0 };
+  const sum = { drafts: 0, purged: 0, files: 0, orphans: 0, stored: 0 };
   const ret = await retentionDays(env);
   // a) unpaid drafts
   const dCut = at - DRAFT_DAYS * DAY;
@@ -394,6 +488,15 @@ async function runRetention(env, at = now()) {
     orphans.push(...paths.filter((p) => !used.has(p)));
   }
   await runBatches(env, delPaths(env, orphans)); sum.orphans = orphans.length;
+  // stored files: uploads never finished after a day, and finished files that nothing points to after 30 days
+  if (env.FILES) {
+    sum.stored += await removeObjects(env, (await env.DB.prepare('SELECT id, upload, done FROM files WHERE done=0 AND created<? LIMIT ?').bind(at - DAY, PER_RUN).all()).results);
+    const oldF = (await env.DB.prepare('SELECT id, uid, upload, done FROM files WHERE done=1 AND created<? ORDER BY random() LIMIT ?').bind(dCut, PER_RUN * 5).all()).results;
+    const fByUid = {}; for (const r of oldF) (fByUid[r.uid] = fByUid[r.uid] || []).push(r);
+    const gone = [];
+    for (const [uid, rows] of Object.entries(fByUid)) { const used = await usedR2(env, uid); gone.push(...rows.filter((r) => !used.has(r.id))); }
+    sum.stored += await removeObjects(env, gone);
+  }
   console.log('retention', JSON.stringify({ retentionDays: ret, ...sum }));
   return sum;
 }
@@ -451,10 +554,133 @@ async function video(req, env) {
   return new Response(fixed, { status: 206, headers: h });
 }
 
+/* ---------- stored files (R2) ----------
+   Photos, the customer's documents and the finished film go to the R2 bucket bound as FILES.
+   Uploads come in parts (a Worker takes at most 100 MB per request, a film is bigger): start → part … → finish.
+   A file belongs to one customer (uid). The customer and the studio may open it at /f/<id>; nobody else, even with the link. */
+const MB = 1024 * 1024;
+const PART = 16 * MB; // every part but the last has exactly this size (R2 wants equal parts)
+const FILE_RE = /^[A-Za-z0-9_-]{22}$/;
+const UID_RE = /^[au]-[A-Za-z0-9_-]{6,40}$/;
+// only types the site itself makes or asks for; never html/svg/js, which would run on this origin
+const FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/webm', 'audio/ogg', 'application/pdf']);
+// per file, and all of one customer's files together (the studio has no total)
+const LIMITS = { account: { file: 600 * MB, total: 4096 * MB }, admin: { file: 8192 * MB } }; // no uploads before login: the order wizard asks for the code first
+const MAX_PENDING = 6;
+const fileRow = (env, id) => env.DB.prepare('SELECT * FROM files WHERE id=?').bind(id).first();
+const mayTouch = (me, row) => !!row && (me.admin || (!!me.uid && row.uid === me.uid));
+
+async function uploadRoute(env, req, me, url, step) {
+  if (!env.FILES) return bad('nofiles', 503);
+  if (!me.uid) return bad('auth', 401);
+  if (step === 'start' && req.method === 'POST') {
+    const b = await req.json().catch(() => ({}));
+    const type = String(b.type || '').toLowerCase(); const size = Number(b.size);
+    const owner = me.admin && b.for ? String(b.for) : me.uid;
+    if (!UID_RE.test(owner)) return bad('for');
+    if (!FILE_TYPES.has(type)) return bad('type', 415);
+    if (!me.to) return bad('login', 401); // anonymous visitors cannot store files (anyone can make any number of them)
+    const lim = me.admin ? LIMITS.admin : LIMITS.account;
+    if (!Number.isInteger(size) || size <= 0 || size > lim.file) return bad('too_big', 413);
+    const use = await env.DB.prepare('SELECT COUNT(*) AS n, IFNULL(SUM(size),0) AS total, IFNULL(SUM(done=0),0) AS pending FROM files WHERE uid=?').bind(owner).first();
+    if (!me.admin && use.total + size > lim.total) return bad('quota', 413);
+    if (!me.admin && use.pending >= MAX_PENDING) return bad('pending', 429);
+    const id = rand(16); // 22 characters, not guessable
+    const name = String(b.name || 'file').replace(/[\u0000-\u001f"\\/]/g, '').slice(0, 120) || 'file';
+    const mpu = await env.FILES.createMultipartUpload(id, { httpMetadata: { contentType: type }, customMetadata: { uid: owner } });
+    await env.DB.prepare('INSERT INTO files(id,uid,size,type,name,upload,done,created) VALUES(?,?,?,?,?,?,0,?)').bind(id, owner, size, type, name, mpu.uploadId, now()).run();
+    return J({ ok: true, id, partSize: PART, parts: Math.ceil(size / PART) });
+  }
+  if (step === 'part' && req.method === 'PUT') {
+    const id = url.searchParams.get('id') || ''; const n = parseInt(url.searchParams.get('n'), 10);
+    if (!FILE_RE.test(id)) return bad('id');
+    const row = await fileRow(env, id);
+    if (!mayTouch(me, row) || row.done) return bad('missing', 404);
+    const parts = Math.ceil(row.size / PART);
+    const len = parseInt(req.headers.get('content-length'), 10);
+    const want = n === parts ? row.size - (parts - 1) * PART : PART;
+    if (!(n >= 1 && n <= parts)) return bad('part');
+    if (len !== want || !req.body) return bad('length', 411);
+    const part = await env.FILES.resumeMultipartUpload(id, row.upload).uploadPart(n, req.body);
+    return J({ ok: true, n, etag: part.etag });
+  }
+  if (step === 'finish' && req.method === 'POST') {
+    const b = await req.json().catch(() => ({}));
+    const id = String(b.id || ''); const row = FILE_RE.test(id) && (await fileRow(env, id));
+    if (!mayTouch(me, row) || row.done) return bad('missing', 404);
+    const parts = Array.isArray(b.parts) ? b.parts : [];
+    if (parts.length !== Math.ceil(row.size / PART) || parts.some((p, i) => !p || p.n !== i + 1 || typeof p.etag !== 'string')) return bad('parts');
+    const obj = await env.FILES.resumeMultipartUpload(id, row.upload).complete(parts.map((p) => ({ partNumber: p.n, etag: p.etag })));
+    if (!obj || obj.size !== row.size) { await env.FILES.delete(id); await env.DB.prepare('DELETE FROM files WHERE id=?').bind(id).run(); return bad('size'); }
+    await env.DB.prepare('UPDATE files SET done=1, upload=NULL WHERE id=?').bind(id).run();
+    return J({ ok: true, id, size: obj.size, url: '/f/' + id });
+  }
+  if (step === 'delete' && req.method === 'POST') {
+    const b = await req.json().catch(() => ({}));
+    const id = String(b.id || ''); const row = FILE_RE.test(id) && (await fileRow(env, id));
+    if (!row) return J({ ok: true, already: true });
+    if (!mayTouch(me, row)) return bad('forbidden', 403);
+    await removeObjects(env, [row]);
+    return J({ ok: true });
+  }
+  return bad('not_found', 404);
+}
+
+// GET /f/<id>: the file itself, with byte ranges (Safari plays video only with 206 answers)
+async function fileGet(req, env, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return bad('method', 405);
+  if (!env.FILES) return bad('nofiles', 503);
+  const id = url.pathname.slice(3);
+  if (!FILE_RE.test(id)) return bad('missing', 404);
+  await ensureSchema(env);
+  const me = await who(env, req, cookieTok(req) || bearer(req));
+  const row = await fileRow(env, id);
+  if (!row || !row.done || !mayTouch(me, row)) return bad('missing', 404); // the same answer for "not yours" and "not there"
+  const h = new Headers({
+    'content-type': FILE_TYPES.has(row.type) ? row.type : 'application/octet-stream',
+    'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; img-src 'self'; media-src 'self'; sandbox", 'referrer-policy': 'no-referrer',
+    'content-disposition': `${url.searchParams.has('dl') ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+  });
+  if (row.type === 'application/pdf') h.delete('content-security-policy'); // the browser's PDF viewer does not open under a sandbox
+  const size = row.size;
+  const m = /^bytes=(\d*)-(\d*)$/.exec((req.headers.get('range') || '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) {
+    h.set('content-length', String(size));
+    if (req.method === 'HEAD') return new Response(null, { status: 200, headers: h });
+    const obj = await env.FILES.get(id);
+    if (!obj) return bad('missing', 404);
+    return new Response(obj.body, { status: 200, headers: h });
+  }
+  let start, end;
+  if (m[1] === '') { start = Math.max(0, size - +m[2]); end = size - 1; }
+  else { start = +m[1]; end = m[2] === '' ? Math.min(size - 1, start + VIDEO_CHUNK - 1) : Math.min(+m[2], size - 1); } // an open range gets 4 MB, as in video()
+  if (start >= size || start > end) { h.set('content-range', `bytes */${size}`); h.set('content-length', '0'); return new Response(null, { status: 416, headers: h }); }
+  h.set('content-range', `bytes ${start}-${end}/${size}`); h.set('content-length', String(end - start + 1));
+  if (req.method === 'HEAD') return new Response(null, { status: 206, headers: h });
+  const obj = await env.FILES.get(id, { range: { offset: start, length: end - start + 1 } });
+  if (!obj) return bad('missing', 404);
+  return new Response(obj.body, { status: 206, headers: h });
+}
+
+// GET /qa/…: check pages for the studio. Anyone else gets the same 404 as a page that is not there.
+async function qaPage(req, env) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return bad('method', 405);
+  const tok = qaTok(req);
+  const me = tok ? (await ensureSchema(env), await who(env, req, tok)) : { admin: false };
+  if (!me.admin) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+  const a = await env.ASSETS.fetch(req);
+  const res = new Response(a.body, a);
+  res.headers.set('cache-control', 'no-store'); res.headers.set('x-robots-tag', 'noindex'); res.headers.set('referrer-policy', 'no-referrer');
+  return res;
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/f/')) { try { return await fileGet(req, env, url); } catch (e) { console.error(e); return bad('server', 500); } }
+    if (url.pathname.startsWith('/qa/')) { try { return await qaPage(req, env); } catch (e) { console.error(e); return bad('server', 500); } }
     if (!url.pathname.startsWith('/api/')) {
       return url.pathname.endsWith('.mp4') ? video(req, env) : env.ASSETS.fetch(req);
     }
@@ -465,21 +691,24 @@ export default {
         if (o && o !== url.origin) return bad('origin', 403);
       }
       const r = url.pathname.slice(5);
-      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', send: !!env.ACTIVETRAIL_API_KEY });
-      if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); return J({ ok: true, uid, token: await makeToken(env, { uid }) }); }
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', send: !!env.ACTIVETRAIL_API_KEY, files: !!env.FILES });
+      if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
       const me = await who(env, req);
       if (r === 'me') {
         const c = me.uid ? await readToken(env, req) : null;
         const fresh = c && c.to && now() - c.iat > 86400000 ? await makeToken(env, { uid: c.uid, to: c.to }) : null; // renew once a day
-        return J({ ok: true, ...me, ...(fresh ? { token: fresh } : {}) });
+        // the cookie that opens files follows the token (pages loaded before files existed get it here)
+        const res = J({ ok: true, ...me, ...(fresh ? { token: fresh } : {}) });
+        return withCookies(res, c ? [setCookie(fresh || bearer(req), c.to), qaCookie(me.admin ? fresh || bearer(req) : '')] : [qaCookie('')]);
       }
       if (r === 'doc') return docRoute(env, req, me, url);
       if (r === 'list') return listRoute(env, me, url);
       if (r === 'orders') return allOrders(env, me);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);
+      if (r.startsWith('upload/')) return uploadRoute(env, req, me, url, r.slice(7));
       return bad('not_found', 404);
     } catch (e) {
       console.error(e);
