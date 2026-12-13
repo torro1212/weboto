@@ -124,7 +124,7 @@ window.LM = window.LM || {};
           <div class="card pk ${p.featured ? 'feat' : ''}">
             <div class="row between"><h3 style="font-size:22px">${esc(p.name)}</h3>${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}</div>
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
-            <div class="price">${U.money(p.price)} <small>כולל מע״מ</small></div>
+            <div class="price">${U.money(p.price)} <small>מחיר סופי</small></div>
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>מוכן תוך ${C.timeLabel(p.days)}</span></li></ul>
             <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה</a>
           </div>`).join('')}</div>
@@ -327,7 +327,7 @@ window.LM = window.LM || {};
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>מוכן תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
-      <p class="small muted" style="margin-top:8px">המחירים כוללים מע״מ.</p>
+      <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי תוספות.</p>
       ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = LM.extraUnit(e, o, S.cfg); if (e.max) return qtyRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
 </div>` : ''}
       <h3 class="st-title wz-sec">לאן לשלוח עדכונים?</h3><p class="small muted">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
@@ -953,13 +953,13 @@ window.LM = window.LM || {};
       <p>זמני המסירה הם הערכה ונספרים מהמועד המאוחר מבין שניים: יום התשלום, או היום שבו התקבלו כל החומרים. עיכוב בהעברת חומרים או באישורים מצד הלקוח דוחה את המסירה בהתאם.</p>
       <h2>3. הזמנה ותשלום</h2>
       <ul>
-        <li>המחירים באתר בשקלים וכוללים מע"מ ככל שחל.</li>
+        <li>המחירים באתר בשקלים, והם המחיר הסופי לתשלום.</li>
         <li>ההזמנה נבנית בשלבים: בחירת חבילה ופרטי קשר, הסיפור, העלאת התמונות והחומרים, ובסוף התשלום. עד התשלום ההזמנה נשמרת כטיוטה בחשבון הלקוח.</li>
         <li>ההזמנה נכנסת לתוקף לאחר אישור התשלום. אישור יישלח בהודעה למספר הטלפון או לכתובת האימייל שנמסרו. המחיר שמוצג לפני התשלום הוא המחיר הסופי.</li>
         <li>אפשר לשלם גם לפני שכל החומרים הועלו, ולהשלים אותם אחר כך מהאזור האישי.</li>
         <li>טיוטה שלא שולמה, וכל החומרים שהועלו אליה, נמחקות ${DRAFT_DAYS} ימים לאחר השינוי האחרון בה.</li>
         <li>התשלום מתבצע בדף מאובטח של חברת סליקה. פרטי כרטיס האשראי אינם נשמרים אצל העסק.</li>
-        <li>חשבונית או קבלה יישלחו בדואר אלקטרוני.</li>
+        <li>קבלה על התשלום תישלח בדואר אלקטרוני.</li>
       </ul>
       <h2>4. ביטול עסקה</h2>
       <p>הביטול כפוף לחוק הגנת הצרכן, התשמ"א-1981, ולתקנות הגנת הצרכן (ביטול עסקה), התשע"א-2010:</p>
