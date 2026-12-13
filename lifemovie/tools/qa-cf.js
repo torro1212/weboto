@@ -58,7 +58,7 @@ const PHONE = '05' + String(Math.floor(10000000 + Math.random() * 89999999));
   await A.click('[data-next]'); await A.waitForFunction(() => document.body.innerText.includes('סך הכול לתשלום'), null, { timeout: 15000 }).catch(() => {});
   ok('payment is the last step (4 of 4)', (await txt(A)).includes('סך הכול לתשלום') && (await txt(A)).includes('שלב 4 מתוך 4'));
   const pre = await A.evaluate(async (id) => (await LM.data.db.doc(`clients/${LM.data.uid}/orders/${id}`).get()).data(), oid);
-  ok('server doc before payment: draft, verified, story kept', pre && pre.status === 'draft' && !pre.payment && pre.contact.verified && pre.hero.people[0].name === 'גיבור בדיקה' && pre.event.type === 'birthday' && /^lmdb:clients\/u-/.test(pre.hero.people[0].photo && pre.hero.people[0].photo.url || '') && /מסמך פרטי/.test(pre.story.doc && pre.story.doc.text || ''), JSON.stringify([pre && pre.status, pre && pre.hero, pre && pre.story && pre.story.doc]));
+  ok('server doc before payment: draft, verified, story kept', pre && pre.status === 'draft' && !pre.payment && pre.contact.verified && pre.hero.people[0].name === 'גיבור בדיקה' && pre.event.type === 'birthday' && /^\/f\/[\w-]+$/.test(pre.hero.people[0].photo && pre.hero.people[0].photo.url || '') && /מסמך פרטי/.test(pre.story.doc && pre.story.doc.text || ''), JSON.stringify([pre && pre.status, pre && pre.hero, pre && pre.story && pre.story.doc]));
   await A.reload(); await A.waitForFunction(() => document.body.innerText.includes('סך הכול לתשלום'), null, { timeout: 15000 }).catch(() => {});
   ok('after reload: still logged in, draft resumes at payment', (await txt(A)).includes('סך הכול לתשלום') && (await A.evaluate(() => !!LM.auth.session())));
   await A.click('[data-paybar]');
@@ -75,6 +75,7 @@ const PHONE = '05' + String(Math.floor(10000000 + Math.random() * 89999999));
   await A.setInputFiles('#phIn', [f('portrait-before.jpg'), f('party-before.jpg')]);
   await A.waitForFunction(() => document.querySelectorAll('.ph[data-ph] img').length >= 2, null, { timeout: 20000 }).catch(() => {});
   ok('photos upload to the server', (await A.$$('.ph[data-ph] img')).length >= 2);
+  await A.waitForFunction(() => [...document.querySelectorAll('.ph[data-ph] img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 10000 }).catch(() => {}); // files load from /f/<id> after the upload finishes
   const imgOk = await A.$$eval('.ph[data-ph] img', (is) => is.every((i) => i.complete && i.naturalWidth > 0));
   ok('photos display', imgOk);
 
@@ -153,17 +154,17 @@ const PHONE = '05' + String(Math.floor(10000000 + Math.random() * 89999999));
       await C.evaluate(async (id) => { const o = LM.state.all.find((x) => x.id === id); await LM.data.patch(o.clientId, id, { status: 'delivered', deliveredAt: new Date().toISOString() }); }, oid);
       const r = d1(`SELECT path, data FROM docs WHERE path LIKE ${q('clients/%/orders/' + oid)}`)[0];
       if (r) {
-        const refs = [...new Set((r.data.match(/lmdb:clients\/[\w-]+\/img\/[\w-]+/g) || []).map((x) => x.slice(5)))];
+        const refs = [...new Set((r.data.match(/"\/f\/[\w-]+"/g) || []).map((x) => x.slice(4, -1)))]; // photos and documents live in R2 as /f/<id>
         d1(`UPDATE docs SET data=json_set(data,'$.deliveredAt',${q(iso(ret + 1))}) WHERE path=${q(r.path)};`);
-        real = { path: r.path, refs, have: d1(`SELECT path FROM docs WHERE path IN (${refs.map(q).join(',') || "''"})`).length };
+        real = { path: r.path, refs, have: d1(`SELECT id FROM files WHERE done=1 AND id IN (${refs.map(q).join(',') || "''"})`).length };
       }
     }
     ok('real order: hero photo + photos stored as files before the job', real && real.refs.length >= 3 && real.have === real.refs.length, real && JSON.stringify([real.refs.length, real.have]));
     ok('scheduled job runs (/__scheduled)', await run());
     if (real) {
       const after = d1(`SELECT data FROM docs WHERE path=${q(real.path)}`)[0]; const ad = after && JSON.parse(after.data);
-      const left = d1(`SELECT path FROM docs WHERE path IN (${real.refs.map(q).join(',') || "''"})`).length;
-      ok('real order: every file deleted, no file reference left, doc and story cleared', ad && ad.materialsDeletedAt && left === 0 && !/lmdb:/.test(after.data) && !ad.story.doc && !/מסמך פרטי/.test(after.data) && ad.payment.status === 'paid', JSON.stringify([left, ad && ad.materialsDeletedAt]));
+      const left = d1(`SELECT id FROM files WHERE id IN (${real.refs.map(q).join(',') || "''"})`).length;
+      ok('real order: every file deleted, no file reference left, doc and story cleared', ad && ad.materialsDeletedAt && left === 0 && !/lmdb:|"\/f\//.test(after.data) && !ad.story.doc && !/מסמך פרטי/.test(after.data) && ad.payment.status === 'paid', JSON.stringify([left, ad && ad.materialsDeletedAt]));
     }
     let H = have();
     ok('old unpaid draft deleted with its files and studio doc', !H.has(O.oldDraft.path) && files(O.oldDraft).every((f) => !H.has(f)) && !H.has('studio/ord-qa-d1'));

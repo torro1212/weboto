@@ -78,7 +78,7 @@ const f = (n) => path.join(FIX, n);
   // contact
   await A.fill('#cName', 'מאיה שמעוני'); await A.fill('#cPhone', '1234'); await next();
   ok('validation: phone + consent', (await txt(A)).includes('מספר נייד ישראלי') && (await txt(A)).includes('נדרש אישור'));
-  await A.fill('#cPhone', '052-1234567'); await A.fill('#cMail', 'maya@example.com'); await A.click('[data-chan="both"]'); await A.check('[data-bind="contact.consent"]');
+  await A.fill('#cPhone', '052-1234567'); await A.fill('#cMail', 'maya@example.com'); await A.check('[data-bind="contact.consent"]');
   await next();
   await A.waitForSelector('#otpCode', { timeout: 4000 }).catch(() => {});
   ok('login: code step after details', !!(await A.$('#otpCode')) && (await txt(A)).includes('0521234567'));
