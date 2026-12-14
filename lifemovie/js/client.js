@@ -2,6 +2,7 @@
 window.LM = window.LM || {};
 (() => {
   const { U, C, ui } = LM; const ic = ui.ic, esc = U.esc;
+  const SEEN = {}; // per order: the last update seen before this visit, kept while the page is open
   const S = LM.state;
   const app = () => document.getElementById('app');
 
@@ -832,6 +833,7 @@ window.LM = window.LM || {};
     const reqs = U.sortBy(U.vals(o.requests), 'at', -1); const open = reqs.filter((r) => r.status === 'open');
     const versions = U.sortBy(U.vals(o.delivery && o.delivery.versions), 'n', -1); const cur = o.delivery && o.delivery.versions && o.delivery.versions[o.delivery.current];
     const pk = LM.pkg(o.pkg, S.cfg) || { revisions: 1 };
+    const myRevs = U.sortBy(U.vals(o.revisions), 'at', -1);
     const usedRev = U.vals(o.revisions).length; const leftRev = Math.max(0, pk.revisions - usedRev);
     const days = o.event && o.event.date ? U.daysUntil(o.event.date) : null;
     const paid = !!(o.payment && o.payment.status === 'paid');
@@ -840,6 +842,11 @@ window.LM = window.LM || {};
     const TR = C.isTribute(o); const gh = (t) => U.g(o.hero, t);
     const photosN = U.vals(o.photos).length; const keepUntil = o.deliveredAt ? U.addDays(String(o.deliveredAt).slice(0, 10), S.cfg.retentionDays || 60) : null;
     const msgs = U.sortBy(U.vals(o.outbox), 'at', -1);
+    // what the customer has not seen yet on this device; the first visit marks only the newest update
+    const seenKey = 'lm-seen-' + o.id; let seen = SEEN[o.id];
+    if (seen === undefined) { try { seen = localStorage.getItem(seenKey); } catch (e) { seen = null; } if (seen == null && msgs.length) seen = String(msgs[1] ? msgs[1].at : ''); SEEN[o.id] = seen; }
+    const fresh = seen == null ? 0 : msgs.filter((m) => String(m.at || '') > seen).length;
+    if (msgs.length) { try { localStorage.setItem(seenKey, String(msgs[0].at || '')); } catch (e) { /* private mode */ } }
     const explain = {
       new: 'ההזמנה אצלנו. הצוות עובר על החומרים ויתחיל בתסריט בימים הקרובים.', materials: 'כדי להתחיל להפיק אנחנו צריכים עוד כמה דברים קטנים. ריכזנו אותם כאן למטה.',
       script: 'אנחנו כותבים את התסריט על בסיס הסיפור שלכם. עוד אפשר להוסיף תמונות וסיפורים.', production: 'שחזור, הנפשה, קריינות ומוזיקה. נעדכן כשהגרסה הראשונה מוכנה.',
@@ -862,7 +869,7 @@ window.LM = window.LM || {};
         ${building ? `<section class="card build-cta"><h2 class="as-h3">${ic('film')} ממשיכים לבנות את הסרט</h2><p class="muted" style="margin:6px 0 14px">התשלום התקבל. נשארו הסיפור והתמונות. הכול נשמר אוטומטית, ואפשר לעצור ולהמשיך בכל זמן.</p><a class="btn gold block" href="#edit-${esc(o.id)}-${LM.client.STEP.story}">השלמת הסיפור והתמונות ${ic('left', 's')}</a></section>` : ''}
 
         ${open.length && !building ? `<section class="card" id="reqs"><h2 class="as-h3" style="margin-bottom:12px">${ic('bell')} הסטודיו מבקש ממך</h2>
-          ${open.map((r) => `<div class="req"><p>${esc(r.text)}</p>
+          ${open.map((r) => `<div class="req"><p dir="rtl">${U.bidi(r.text)}</p>
             <div class="row" style="margin-top:12px">
               ${r.kind === 'photos' ? `<span class="btn sm" data-for="rq-${esc(r.id)}" role="button" tabindex="0">${ic('upload', 's')} העלאת תמונות</span><input type="file" id="rq-${esc(r.id)}" class="sr" tabindex="-1" aria-label="העלאת תמונות" accept="image/*" multiple data-rqup="${esc(r.id)}">` : ''}
               ${r.kind === 'story' ? `<a class="btn sm" href="#edit-${esc(o.id)}-${LM.client.STEP.story}">${ic('edit', 's')} השלמת הסיפור</a>` : ''}
@@ -894,9 +901,10 @@ window.LM = window.LM || {};
       </div>
 
       <aside class="stack" style="margin:0">
-        <section class="card"><h2 class="as-h3" style="margin-bottom:6px">עדכונים מהסטודיו</h2>
-          ${msgs.length ? msgs.slice(0, 6).map((m) => `<div class="msg"><span class="ch site">${ic('bell', 's')}</span><div><p class="small">${esc(LM.notify.plain(m.text))}</p><span class="tiny muted">${m.sms ? 'נשלח גם ב-SMS · ' : ''}${U.fmtTime(m.at)}</span></div></div>`).join('') : '<p class="small muted">אין הודעות עדיין.</p>'}
+        <section class="card upd-card"><h2 class="as-h3">עדכונים מהסטודיו${fresh ? ` <span class="badge gold">${fresh} ${fresh === 1 ? 'חדש' : 'חדשים'}</span>` : ''}</h2>
+          ${LM.updates.list(msgs, { show: 3, seenAt: seen, empty: 'עוד אין עדכונים. נכתוב לכם כאן על כל שלב בהפקה.' })}
         </section>
+        ${myRevs.length ? `<section class="card"><h2 class="as-h3">התיקונים ששלחתם</h2>${myRevs.map((r, ri) => { const its = Array.isArray(r.items) && r.items.length ? r.items : [{ time: r.time, text: r.text }]; return `<div class="rv-sent"><div class="row between"><b class="small">סבב ${myRevs.length - ri} · ${U.fmtTime(r.at)}</b><span class="badge ${r.status === 'done' ? 'ok' : 'warn'}">${r.status === 'done' ? 'טופל' : 'בטיפול'}</span></div><ol class="rv-ol">${its.map((x) => `<li>${x.time ? `<span class="rv-at" dir="ltr">${esc(x.time)}</span>` : ''}<p dir="rtl">${U.bidi(x.text)}</p></li>`).join('')}</ol></div>`; }).join('')}</section>` : ''}
         <section class="card"><h2 class="as-h3" style="margin-bottom:10px">ההזמנה</h2>
           <dl class="kv"><dt>חבילה</dt><dd>${esc(pk.name || '')}</dd><dt>סכום</dt><dd>${U.money(o.payment && o.payment.amount)}</dd><dt>תשלום</dt><dd>${!o.payment ? '—' : o.payment.status === 'pending' ? '<span class="badge warn">ממתין לתשלום</span>' : '<span class="badge ok">שולם</span>'}</dd><dt>מספר הזמנה</dt><dd>${U.ltr(o.code || '')}</dd>${o.payment && o.payment.ref ? `<dt>אסמכתת תשלום</dt><dd>${U.ltr(o.payment.ref)}</dd>` : ''}</dl>
         </section>
@@ -927,12 +935,24 @@ window.LM = window.LM || {};
       if (d.alldone != null) { await p(LM.flow.clientDone(o)); ui.toast('מעולה! הסטודיו קיבל עדכון'); }
       if (d.approve != null) { if (await ui.confirm('לאשר את הסרט?', 'אחרי האישור הסרט יהיה זמין להורדה, וההפקה תיסגר.', 'כן, מאשרים')) { await p(LM.flow.approve(o, S.cfg)); ui.toast(C.isTribute(o) ? 'הסרט אושר ומוכן להורדה' : 'מזל טוב! הסרט מאושר ומוכן להורדה'); } }
       if (d.revise != null) {
-        const v = document.getElementById('vid'); const tm = v && v.currentTime ? Math.floor(v.currentTime) : 0; v && v.pause();
+        const v = document.getElementById('vid'); const at = () => { const t = v && v.currentTime ? Math.floor(v.currentTime) : 0; return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }; v && v.pause();
+        const row = (n, time) => `<div class="rv-item"><div class="rv-head"><b>תיקון ${n}</b><input class="in ltr rv-time" value="${esc(time)}" aria-label="באיזה רגע בסרט, תיקון ${n}" placeholder="0:00"><button type="button" class="icon-btn rv-del" aria-label="הסרת תיקון ${n}">${ic('x', 's')}</button></div><textarea class="in rv-text" aria-label="מה לשנות, תיקון ${n}" placeholder="לדוגמה: השם של הדוד כתוב לא נכון"></textarea></div>`;
         const m = ui.modal(`<div class="mh"><h3>מה לתקן?</h3><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div>
-          <label class="f" for="rvTime">באיזה רגע בסרט?</label><input class="in ltr" id="rvTime" value="${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}" style="max-width:140px"><p class="f-help">מילאנו לפי המקום שבו עצרתם את הסרט.</p>
-          <label class="f" for="rvText" style="margin-top:12px">מה לשנות?</label><textarea class="in" id="rvText" placeholder="לדוגמה: השם של הדוד כתוב לא נכון"></textarea>
+          <p class="f-help" style="margin-bottom:10px">כל תיקון בשורה משלו, עם הרגע בסרט. מילאנו את הרגע לפי המקום שבו עצרתם. כל הרשימה נשלחת יחד, כסבב תיקונים אחד.</p>
+          <div id="rvList" class="rv-list">${row(1, at())}</div>
+          <button type="button" class="btn sm ghost" id="rvAdd" style="margin-top:10px">${ic('plus', 's')} עוד תיקון</button>
           <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="rvSend">שליחת בקשת תיקון</button></div>`);
-        m.el.querySelector('#rvSend').onclick = async () => { const t = m.el.querySelector('#rvText').value.trim(); if (!t) { m.el.querySelector('#rvText').classList.add('err'); return; } await p(LM.flow.revise(o, t, m.el.querySelector('#rvTime').value)); m.close(); ui.toast('בקשת התיקון נשלחה'); };
+        const list = m.el.querySelector('#rvList');
+        const renumber = () => { const items = Array.from(list.children); items.forEach((el, i) => { el.querySelector('.rv-head b').textContent = 'תיקון ' + (i + 1); el.querySelector('.rv-del').hidden = items.length === 1; }); m.el.querySelector('#rvAdd').hidden = items.length >= 20; };
+        renumber();
+        m.el.querySelector('#rvAdd').onclick = () => { list.insertAdjacentHTML('beforeend', row(list.children.length + 1, at())); renumber(); list.lastElementChild.querySelector('.rv-text').focus(); };
+        list.addEventListener('click', (e) => { const x = e.target.closest('.rv-del'); if (!x || list.children.length === 1) return; x.closest('.rv-item').remove(); renumber(); });
+        m.el.querySelector('#rvSend').onclick = async () => {
+          const items = Array.from(list.children).map((el) => ({ time: el.querySelector('.rv-time').value.trim(), text: el.querySelector('.rv-text').value.trim(), el }));
+          const full = items.filter((x) => x.text);
+          if (!full.length) { list.querySelector('.rv-text').classList.add('err'); list.querySelector('.rv-text').focus(); return; }
+          await p(LM.flow.revise(o, full.map(({ time, text }) => ({ time, text })))); m.close(); ui.toast(full.length > 1 ? `${full.length} תיקונים נשלחו לסטודיו` : 'בקשת התיקון נשלחה');
+        };
       }
       if (d.dl != null) { const cur = o.delivery.versions[o.delivery.current]; b.disabled = true; try { await LM.files.save(`LifeMovie-${o.code}.mp4`, U.safeUrl(cur.url)); if (!o.delivery.downloadedAt) p({ delivery: { downloadedAt: U.now() } }); } catch (err) { ui.toast('ההורדה בוטלה או נחסמה', 'err'); } b.disabled = false; }
       if (d.zipme != null) zipMine(o, b);

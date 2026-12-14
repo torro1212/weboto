@@ -154,6 +154,8 @@ function cleanTypes(o) {
       const q = { ...e, id: asStr(e.id) || id };
       for (const f of ['text', 'note', 'reply', 'name', 'cat', 'kind', 'by', 'time', 'type', 'status']) if (q[f] != null) q[f] = asStr(q[f]);
       if (q.at != null && typeof q.at !== 'string' && typeof q.at !== 'number') delete q.at;
+      // a revision round may list several changes: keep plain strings only, 20 at most
+      if (k === 'revisions' && q.items !== undefined) q.items = Array.isArray(q.items) ? q.items.filter(isObj).slice(0, 20).map((x) => ({ time: asStr(x.time).slice(0, 12), text: asStr(x.text).slice(0, 2000) })).filter((x) => x.text) : [];
       m[id] = q;
     }
     o[k] = m;

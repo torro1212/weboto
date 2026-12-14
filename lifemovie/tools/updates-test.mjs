@@ -1,0 +1,25 @@
+// Client helpers for the updates area: bidi isolation, revision items, the updates list. Run: node tools/updates-test.mjs <lifemovie dir>
+import fs from 'node:fs'; import vm from 'node:vm';
+const dir = process.argv[2];
+const ctx = { console, setTimeout, clearTimeout, URL, Intl, Date, Math, JSON, crypto: globalThis.crypto, fetch: async () => ({ ok: false, json: async () => ({}) }), localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { hash: '', search: '', host: 'x', origin: 'https://x', pathname: '/' }, navigator: { userAgent: 'node' }, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+ctx.MutationObserver = class { observe() {} }; ctx.window = ctx; ctx.self = ctx; ctx.document = { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ style: {}, setAttribute() {}, append() {}, appendChild() {} }), documentElement: { dataset: {}, style: {} }, body: { append() {}, appendChild() {} } };
+vm.createContext(ctx);
+for (const f of ['catalog', 'ui', 'services', 'flow']) vm.runInContext(fs.readFileSync(`${dir}/js/${f}.js`, 'utf8'), ctx, { filename: f });
+const { LM } = ctx; const U = LM.U;
+const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
+let h = U.bidi('היי shahar, כדי שהסרט של משה יהיה מושלם.');
+console.log(h);
+assert(h.includes('<bdi class="lt" dir="ltr">shahar</bdi>,'), 'name isolated, comma outside');
+h = U.bidi('<script>alert("x")</script> and a@b.co.il.'); console.log(h);
+assert(!h.includes('<script'), 'escaped'); assert(h.includes('a@b.co.il</bdi>.'), 'email isolated, period outside');
+const back = (x) => x.replace(/<\/?bdi[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+for (const t of ['&amp; test', 'a<b>c "d" \'e\'', 'ש shahar bar ע', '']) assert(back(U.bidi(t)) === t, 'round trip ' + t);
+const o = { delivery: { current: 'v1' } };
+let p = LM.flow.revise(o, [{ time: '0:12', text: 'שם הדוד' }, { time: '', text: '  ' }, { time: '1:05', text: 'Music louder' }]);
+const r = Object.values(p.revisions)[0]; console.log(JSON.stringify(r), Object.values(p.timeline)[0].text);
+assert(r.items.length === 2 && r.text === '1. 0:12 · שם הדוד\n2. 1:05 · Music louder' && r.time === '0:12', 'items');
+p = LM.flow.revise(o, 'old style', '0:03'); const r2 = Object.values(p.revisions)[0]; assert(r2.items.length === 1 && r2.text === 'old style', 'string form');
+const list = LM.updates.list([{ id: 'm2', at: '2026-12-14T10:00:00Z', kind: 'materials', text: 'היי shahar, חסרים לנו פרטים: {link}', sms: true }, { id: 'm1', at: '2026-12-13T10:00:00Z', kind: 'weird<x>', text: '<b>x</b>' }], { show: 1, seenAt: '2026-12-13T12:00:00Z' });
+console.log(list);
+assert(list.includes('upd t-warn new') && list.includes('עוד עדכון אחד קודם') && !list.includes('<b>x') && list.includes('&lt;<bdi'), 'list');
+console.log('client helpers passed');

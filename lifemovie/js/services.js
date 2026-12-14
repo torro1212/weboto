@@ -23,6 +23,10 @@ window.LM = window.LM || {};
   U.fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); };
   U.money = (n) => '₪' + Math.round(n || 0).toLocaleString('he-IL');
   U.ltr = (s) => `<bdi dir="ltr">${U.esc(s)}</bdi>`;
+  // Hebrew text with Latin words in it (a name, an email, a brand): escape every part and isolate each Latin run,
+  // so the Hebrew around it keeps its order and a final period stays at the end of the line
+  U.bidi = (s) => String(s == null ? '' : s).split(/([A-Za-z](?:[A-Za-z0-9@._'’+/-]*[A-Za-z0-9])?(?:[ \t]+[A-Za-z0-9](?:[A-Za-z0-9@._'’+/-]*[A-Za-z0-9])?)*)/)
+    .map((x, i) => (i % 2 ? `<bdi class="lt" dir="ltr">${U.esc(x)}</bdi>` : U.esc(x))).join('');
   U.esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   U.clone = (o) => JSON.parse(JSON.stringify(o ?? null));
   U.isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -469,6 +473,28 @@ window.LM = window.LM || {};
     },
     // updates are read inside the personal area: drop the "{link}" back to the same page (older messages carry it too)
     plain: (t) => String(t || '').replace(/\s*:?\s*(?:https?:\/\/)?lifemovie\.co\.il\/t\/[A-Za-z0-9-]*/g, '').replace(/\s*:?\s*\{link\}/g, '').replace(/\s+([.!,])/g, '$1').trim().replace(/([^.!?])$/, '$1.'),
+  };
+
+  // the updates list, shared by the customer's personal area and the studio
+  LM.updates = {
+    meta: {
+      paid: ['check', 'ההזמנה התקבלה', 'ok'], materials: ['photo', 'בקשת חומרים', 'warn'], reminder: ['clock', 'תזכורת', 'warn'],
+      script: ['wand', 'תסריט', 'blue'], production: ['film', 'בהפקה', 'blue'], review: ['play', 'גרסה לצפייה', 'gold'],
+      revision: ['edit', 'תיקונים', 'blue'], delivered: ['star', 'הסרט מוכן', 'gold'], offer: ['spark', 'הצעה מהסטודיו', 'gold'], custom: ['chat', 'הודעה מהסטודיו', 'blue'],
+    },
+    item(m, isNew) {
+      const ic = LM.ui.ic; const [icon, label, tone] = LM.updates.meta[m.kind] || ['bell', 'עדכון', 'blue'];
+      return `<article class="upd t-${tone}${isNew ? ' new' : ''}"><span class="upd-ic">${ic(icon, 's')}</span><div class="upd-body">
+        <div class="upd-top"><b>${label}</b>${isNew ? '<span class="badge gold">חדש</span>' : ''}<time datetime="${U.esc(m.at || '')}">${U.fmtTime(m.at)}</time></div>
+        <p dir="rtl">${U.bidi(LM.notify.plain(m.text))}</p>${m.sms ? `<span class="upd-sms">${ic('send', 's')} נשלח גם ב-SMS</span>` : ''}</div></article>`;
+    },
+    // msgs newest first; the first `show` stay open and the rest fold under one line
+    list(msgs, { show = 4, seenAt = null, empty = 'אין עדכונים עדיין.' } = {}) {
+      if (!msgs.length) return `<p class="small muted">${empty}</p>`;
+      const it = (m) => LM.updates.item(m, seenAt != null && String(m.at || '') > seenAt);
+      const head = msgs.slice(0, show).map(it).join(''); const rest = msgs.slice(show);
+      return `<div class="upd-list">${head}${rest.length ? `<details class="upd-more"><summary>${rest.length === 1 ? 'עוד עדכון אחד קודם' : `עוד ${rest.length} עדכונים קודמים`}</summary><div class="upd-list">${rest.map(it).join('')}</div></details>` : ''}</div>`;
+    },
   };
 
   /* ---------------- pricing ---------------- */

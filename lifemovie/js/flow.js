@@ -97,9 +97,14 @@ window.LM = window.LM || {};
 
   flow.approve = (o, cfg) => ({ status: 'delivered', deliveredAt: U.now(), delivery: { approvedAt: U.now() }, timeline: ev('approved', 'הלקוח אישר את הסרט', 'client'), outbox: LM.notify.messages('delivered', o, cfg) });
 
-  flow.revise = (o, text, time) => {
-    const id = U.id('x');
-    return { status: 'revision', revisions: { [id]: { id, at: U.now(), text, time: time || '', status: 'open', version: o.delivery && o.delivery.current } }, timeline: ev('revision', 'הלקוח ביקש תיקון: ' + text.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
+  // items: [{ time, text }], one revision round however many items it holds.
+  // text and time stay on the entry for older screens: text joins the items, time is the first item's
+  flow.revise = (o, items, time) => {
+    if (typeof items === 'string') items = [{ time, text: items }];
+    items = (items || []).map((x) => ({ time: String(x.time || '').slice(0, 12), text: String(x.text || '').trim().slice(0, 2000) })).filter((x) => x.text).slice(0, 20);
+    const id = U.id('x'); const n = items.length;
+    const text = n === 1 ? items[0].text : items.map((x, i) => `${i + 1}. ${x.time ? x.time + ' · ' : ''}${x.text}`).join('\n');
+    return { status: 'revision', revisions: { [id]: { id, at: U.now(), text, time: (items[0] && items[0].time) || '', items, status: 'open', version: o.delivery && o.delivery.current } }, timeline: ev('revision', n > 1 ? `הלקוח ביקש ${n} תיקונים` : 'הלקוח ביקש תיקון: ' + text.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
   };
 
   flow.ev = ev;

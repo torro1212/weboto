@@ -12,6 +12,7 @@ window.LM = window.LM || {};
   const patch = (o, p) => LM.data.patch(o.clientId, o.id, p);
   const openReqs = (o) => U.vals(o.requests).filter((r) => r.status === 'open');
   const openRev = (o) => U.vals(o.revisions).filter((r) => r.status === 'open');
+  const revSub = (r) => { const n = Array.isArray(r.items) ? r.items.length : 1; const t = n > 1 ? r.items[0].text : r.text; return (n > 1 ? `${n} תיקונים · ` : '') + String(t || '').slice(0, 70); };
   const daysTxt = (d) => (d == null ? '—' : d === 0 ? 'היום' : d > 0 ? `בעוד ${d} ימים` : `לפני ${-d} ימים`);
   // retention (same rules as the server's daily job, worker/index.js runRetention, which runs at 03:17 UTC)
   const DAY = 86400000;
@@ -68,7 +69,7 @@ window.LM = window.LM || {};
     const L = live();
     L.forEach((o) => {
       const d = U.daysUntil(o.deadline);
-      if (openRev(o).length && o.status === 'revision') t.push({ o, pr: 0, tone: 'bad', ic: 'edit', title: `בקשת תיקון · ${heroOf(o)}`, sub: openRev(o)[0].text.slice(0, 70), act: 'פתיחה', go: 'deliver' });
+      if (openRev(o).length && o.status === 'revision') t.push({ o, pr: 0, tone: 'bad', ic: 'edit', title: `בקשת תיקון · ${heroOf(o)}`, sub: revSub(openRev(o)[0]), act: 'פתיחה', go: 'deliver' });
       if (!['delivered', 'archived', 'review'].includes(o.status) && d != null && d <= 3) t.push({ o, pr: 1, tone: 'bad', ic: 'clock', title: `מועד מסירה ${d < 0 ? 'עבר' : 'קרוב'} · ${heroOf(o)}`, sub: `יעד: ${U.fmtShort(o.deadline)} (${daysTxt(d)}) · ${C.status[o.status].label}`, act: 'פתיחה' });
       if (o.status === 'new') t.push({ o, pr: 2, tone: 'gold', ic: 'wand', title: o.materialsSubmittedAt ? `החומרים הושלמו · ${heroOf(o)}` : `הזמנה חדשה · ${heroOf(o)}`, sub: `${evLabel(o)} · ${LM.completeness(o).score}% מוכנות`, act: 'יצירת תסריט', go: 'script' });
       if (o.status === 'materials') { const r = openReqs(o); const age = r.length ? Math.round((Date.now() - new Date(r[0].at)) / 86400000) : 0; if (age >= 2 && (!o.lastReminderAt || (Date.now() - new Date(o.lastReminderAt)) / 86400000 > 2)) t.push({ o, pr: 3, tone: 'warn', ic: 'bell', title: `ממתין לחומרים ${age} ימים · ${heroOf(o)}`, sub: 'אפשר לשלוח תזכורת אוטומטית', act: 'שליחת תזכורת', remind: true }); }
@@ -312,7 +313,7 @@ window.LM = window.LM || {};
           ${versions.length ? `<h2 class="as-h3" style="margin:20px 0 10px">גרסאות</h2>${versions.map((v) => `<div class="todo"><span class="av ${v.id === o.delivery.current ? 'gold' : 'mute'}">${Number.isFinite(+v.n) ? +v.n : ''}</span><div class="grow"><b>${esc(v.name)}</b><span>${U.fmtTime(v.at)}${v.id === o.delivery.current ? ' · נוכחית' : ''}${o.delivery.approvedAt && v.id === o.delivery.current ? ' · אושרה' : ''}</span></div><button class="btn sm ghost" data-watch="${esc(v.id)}">${ic('eye', 's')} צפייה</button></div>`).join('')}` : ''}
         </section>
         <section class="card"><h2 class="as-h3" style="margin-bottom:12px">בקשות תיקון <span class="muted small" style="font-weight:400">· ${usedRev}/${pk.revisions || 0} סבבים</span></h2>
-          ${revs.length ? revs.map((r) => `<div class="req" style="${r.status === 'done' ? 'background:var(--paper);border-color:var(--line2)' : ''}"><div class="row between"><b>${r.time ? 'בדקה ' + esc(r.time) : 'תיקון'}</b><span class="badge ${r.status === 'open' ? 'bad' : 'ok'}">${r.status === 'open' ? 'פתוח' : 'טופל'}</span></div><p style="margin-top:6px">${esc(r.text)}</p><p class="tiny muted" style="margin-top:4px">${U.fmtTime(r.at)}</p>${r.status === 'open' ? `<button class="btn sm ghost" style="margin-top:8px" data-revdone="${esc(r.id)}">${ic('check', 's')} סימון כטופל</button>` : ''}</div>`).join('') : '<p class="small muted">אין בקשות תיקון.</p>'}
+          ${revs.length ? revs.map((r, ri) => { const its = Array.isArray(r.items) && r.items.length ? r.items : [{ time: r.time, text: r.text }]; return `<div class="req" style="${r.status === 'done' ? 'background:var(--paper);border-color:var(--line2)' : ''}"><div class="row between"><b>סבב ${revs.length - ri} · ${its.length === 1 ? 'תיקון אחד' : its.length + ' תיקונים'}</b><span class="badge ${r.status === 'open' ? 'bad' : 'ok'}">${r.status === 'open' ? 'פתוח' : 'טופל'}</span></div><ol class="rv-ol">${its.map((x) => `<li>${x.time ? `<span class="rv-at" dir="ltr">${esc(x.time)}</span>` : ''}<p dir="rtl">${U.bidi(x.text)}</p></li>`).join('')}</ol><p class="tiny muted" style="margin-top:4px">${U.fmtTime(r.at)}</p>${r.status === 'open' ? `<button class="btn sm ghost" style="margin-top:8px" data-revdone="${esc(r.id)}">${ic('check', 's')} סימון כטופל</button>` : ''}</div>`; }).join('') : '<p class="small muted">אין בקשות תיקון.</p>'}
           ${o.delivery && o.delivery.approvedAt ? `<div class="notice" style="margin-top:12px;background:var(--okBg);color:var(--ok)">${ic('check', 's')}<span>הלקוח אישר את הסרט ב־${U.fmtTime(o.delivery.approvedAt)}${o.delivery.downloadedAt ? ' והוריד אותו' : ''}.</span></div>` : ''}
         </section></div>`;
     }
@@ -322,9 +323,9 @@ window.LM = window.LM || {};
         <section class="card"><h2 class="as-h3" style="margin-bottom:6px">עדכונים ללקוח</h2><p class="tiny muted" style="margin-bottom:10px">כל שינוי סטטוס מוסיף עדכון באזור האישי של הלקוח, לפי התבנית בהגדרות. כשהסרט מוכן (גרסה לצפייה או מסירה) הלקוח מקבל גם SMS, פעם אחת להזמנה.</p>
           <div class="row" style="margin-bottom:8px"><select class="in" id="tplSel" style="flex:1" aria-label="תבנית הודעה"><option value="">הודעה חופשית</option>${Object.keys(C.templates).map((k) => `<option value="${k}">תבנית: ${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'תסריט', production: 'הפקה', review: 'גרסה לצפייה', revision: 'תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</option>`).join('')}</select></div>
           <textarea class="in" id="msgText" placeholder="כתבו הודעה ללקוח"></textarea><button class="btn sm" style="margin-top:8px" data-send>${ic('send', 's')} פרסום באזור האישי</button>
-          <div style="margin-top:14px">${out.map((m) => `<div class="msg"><span class="ch site">${ic('bell', 's')}</span><div><p class="small">${esc(LM.notify.plain(m.text))}</p><span class="tiny muted">${m.sms ? 'נשלח גם ב-SMS · ' : ''}${U.fmtTime(m.at)}</span></div></div>`).join('') || '<p class="small muted">לא נשלחו הודעות.</p>'}</div>
+          <h3 class="as-h4" style="margin:18px 0 0">מה הלקוח רואה <span class="muted small" style="font-weight:400">· ${out.length} עדכונים</span></h3>${LM.updates.list(out, { show: 5, empty: 'לא נשלחו עדכונים.' })}
         </section>
-        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">ציר זמן</h2><ul class="tl">${tl.map((e) => `<li class="${esc(e.by)}"><div>${esc(e.text)}</div><div class="when">${U.fmtTime(e.at)} · ${{ client: 'לקוח', studio: 'סטודיו', system: 'אוטומציה' }[e.by] || ''}</div></li>`).join('') || '<li>אין אירועים</li>'}</ul></section></div>`;
+        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">ציר זמן</h2><ul class="tl">${tl.map((e) => `<li class="${esc(e.by)}"><div dir="rtl">${U.bidi(e.text)}</div><div class="when">${U.fmtTime(e.at)} · ${{ client: 'לקוח', studio: 'סטודיו', system: 'אוטומציה' }[e.by] || ''}</div></li>`).join('') || '<li>אין אירועים</li>'}</ul></section></div>`;
     }
     return '';
   }

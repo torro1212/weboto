@@ -111,6 +111,15 @@ assert.equal(doc(`clients/${A.uid}/orders/n3`).contact.verified, undefined);
 await put(tA, `clients/${A.uid}/orders/n2`, { contact: { phone: '0509999999' } }, 'PATCH'); assert.equal(doc(`clients/${A.uid}/orders/n2`).contact.verified.to, '0501111111');
 x = await go('POST', '/api/pay', { tok: B.token, body: { order: 'n2', patch: {} } }); assert.equal(x.status, 404);
 
+// 10. a revision round may list several changes: only plain strings stay, 20 at most; the studio's own rounds cannot be rewritten
+{ const PR = `clients/${A.uid}/orders/rv1`; await put(tA, PR, { status: 'draft' }); await put(ADM.token, PR, { status: 'review' }, 'PATCH');
+  const many = Array.from({ length: 25 }, (_, i) => ({ time: '0:' + i, text: 't' + i }));
+  await put(tA, PR, { status: 'revision', revisions: { x1: { id: 'x1', text: 'a', status: 'open', items: [{ time: 61, text: '<img src=x onerror=alert(1)>' }, { text: { evil: 1 } }, 'str', null, { time: 'x'.repeat(50), text: 'y'.repeat(3000) }] }, x2: { id: 'x2', status: 'open', items: many }, x3: { id: 'x3', status: 'open', items: 'nope' } } }, 'PATCH');
+  const R = doc(PR).revisions;
+  assert.deepEqual(R.x1.items.map((x) => typeof x.text), ['string', 'string']); assert.equal(R.x1.items[0].time, '61'); assert.equal(R.x1.items[1].time.length, 12); assert.equal(R.x1.items[1].text.length, 2000);
+  assert.equal(R.x2.items.length, 20); assert.deepEqual(R.x3.items, []);
+  await put(tA, PR, { revisions: { x1: { items: [{ text: 'rewritten' }] } } }, 'PATCH'); assert.equal(doc(PR).revisions.x1.items.length, 2); }
+
 // 7. OTP: per address 10 an hour; wrong codes 10 a day across new codes; site-wide daily cap
 sends = 0;
 for (let i = 0; i < 10; i++) { x = await go('POST', '/api/otp/send', { ip: '4.4.4.4', body: { to: '05200000' + String(i).padStart(2, '0') } }); assert.equal(x.status, 200, JSON.stringify(x.j)); }
