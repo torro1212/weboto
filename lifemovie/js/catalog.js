@@ -168,19 +168,15 @@ window.LM = window.LM || {};
     { id: 'orchestral', label: 'תזמורתית' }, { id: 'upbeat', label: 'שמחה וקצבית' },
     { id: 'special', label: 'בסגנון של שיר שאנחנו אוהבים' }, { id: 'strings', label: 'מיתרים עדינים' },
   ];
-  // the song brief (orders with a song): Hebrew for the customer, English words for Suno's style box
+  // the song brief (orders with a song): the customer answers a few plain questions; tempo, instruments, voice and arc are derived for Suno
   C.songBrief = {
-    songGenre: { label: 'סגנון השיר', opts: [['pop', 'פופ', 'pop'], ['ballad', 'בלדה', 'ballad'], ['israeli', 'ישראלי קלאסי', 'classic Israeli folk-pop'], ['mizrahi', 'מזרחי', 'Mizrahi, Middle Eastern pop'], ['rock', 'רוק', 'rock'], ['acoustic', 'אקוסטי', 'acoustic guitar'], ['kids', 'שיר ילדים', "children's song"]] },
+    songGenre: { label: 'סגנון השיר', opts: [['pop', 'פופ', 'pop'], ['ballad', 'בלדה', 'ballad'], ['israeli', 'ישראלי קלאסי', 'classic Israeli folk-pop'], ['mizrahi', 'מזרחי', 'Mizrahi, Middle Eastern pop'], ['rock', 'רוק', 'rock'], ['acoustic', 'אקוסטי', 'acoustic'], ['kids', 'שיר ילדים', "children's song"]] },
     songVoice: { label: 'מי שר', opts: [['male', 'זמר', 'male vocals'], ['female', 'זמרת', 'female vocals'], ['duet', 'דואט', 'male and female duet'], ['choir', 'מקהלה', 'choir vocals'], ['none', 'בלי שירה', 'instrumental']] },
-    songLang: { label: 'שפה', opts: [['he', 'עברית', 'Hebrew'], ['en', 'אנגלית', 'English']] },
-    songTempo: { label: 'קצב', opts: [['slow', 'איטי', 'slow tempo'], ['mid', 'בינוני', 'mid-tempo'], ['fast', 'קצבי', 'upbeat, fast tempo']] },
-    songEra: { label: 'תקופה', opts: [['modern', 'מודרני של היום', 'modern production'], ['00s', 'שנות ה-2000', '2000s'], ['90s', 'שנות ה-90', '90s'], ['80s', 'שנות ה-80', '80s'], ['classic', 'ישן וטוב (60-70)', '60s-70s vintage']] },
-    songInstr: { label: 'כלים בולטים (אפשר כמה)', multi: true, opts: [['piano', 'פסנתר', 'piano'], ['aguitar', 'גיטרה אקוסטית', 'acoustic guitar'], ['eguitar', 'גיטרה חשמלית', 'electric guitar'], ['strings', 'כלי מיתר', 'strings'], ['beat', 'תופים וביט', 'drums'], ['oud', 'עוד ודרבוקה', 'oud, darbuka'], ['synth', 'סינתיסייזר', 'synth']] },
-    songVocal: { label: 'אופי הקול', opts: [['warm', 'חם', 'warm'], ['powerful', 'עוצמתי', 'powerful'], ['soft', 'רך ועדין', 'soft, intimate'], ['young', 'צעיר ורענן', 'youthful, bright']] },
-    songEnergy: { label: 'איך השיר מתפתח', opts: [['builds', 'מתחיל שקט ונבנה', 'starts soft, builds to a big final chorus'], ['steady', 'רגוע לאורך כל הדרך', 'steady and gentle throughout'], ['high', 'אנרגטי מההתחלה', 'high energy throughout']] },
-    songPlace: { label: 'איפה השיר בסרט', opts: [['full', 'לאורך כל הסרט', ''], ['open', 'בפתיחה', ''], ['end', 'בסיום', '']] },
     songMood: { label: 'אווירה של השיר', opts: [['happy', 'שמח', 'happy'], ['moving', 'מרגש', 'emotional, heartfelt'], ['festive', 'חגיגי', 'festive, celebratory'], ['nostalgic', 'נוסטלגי', 'nostalgic'], ['calm', 'שקט', 'calm, gentle'], ['hopeful', 'מחזק', 'hopeful, warm']] },
   };
+  // derived, not asked: what each style usually sounds like, and what each mood does to the voice and the arc
+  C.songGenreSound = { pop: 'mid-tempo, piano, drums', ballad: 'slow tempo, piano, strings', israeli: 'mid-tempo, acoustic guitar, piano', mizrahi: 'mid-tempo, oud, darbuka, strings', rock: 'driving tempo, electric guitar, drums', acoustic: 'mid-tempo, acoustic guitar, light percussion', kids: 'bouncy, ukulele, glockenspiel' };
+  C.songMoodShape = { happy: ['bright', 'upbeat throughout'], moving: ['warm', 'starts soft, builds to a big final chorus'], festive: ['powerful', 'high energy throughout'], nostalgic: ['warm', 'gentle build'], calm: ['soft, intimate', 'steady and gentle'], hopeful: ['warm', 'builds to an uplifting final chorus'] };
   C.songMoodsFor = (o) => (C.isTribute(o) ? ['moving', 'nostalgic', 'calm', 'hopeful'] : ['happy', 'moving', 'festive', 'nostalgic']);
   C.musicFor = (o) => (C.isTribute(o) ? [C.music[0], C.music[5], { id: 'special', label: tpl(o, '{בסגנון השיר שהוא אהב|בסגנון השיר שהיא אהבה|בסגנון השיר שהם אהבו}') }] : C.music.slice(0, 5));
   C.memorial = [['azkara', 'אזכרה'], ['shloshim', 'שלושים'], ['year', 'שנה'], ['other', 'אחר']];
