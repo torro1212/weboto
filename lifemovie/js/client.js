@@ -857,6 +857,16 @@ window.LM = window.LM || {};
   };
 
   /* ---------- the studio's second step: a 6-digit code from an authenticator app ---------- */
+  // The setup QR is drawn here in the browser (vendor/qrcode.js, MIT), so the key never goes to another site.
+  const loadQr = () => window.qrcode ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  const drawQr = async (el, text) => {
+    if (!el) return;
+    try { await loadQr(); } catch (e) { el.remove(); return; }
+    const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+    const n = q.getModuleCount(), m = 4, size = n + 2 * m; let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+    el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" role="img" aria-label="קוד QR להגדרת אפליקציית האימות" shape-rendering="crispEdges" style="display:block;width:100%;height:auto;background:#fff;border-radius:8px"><path fill="#000" d="${d}"/></svg>`;
+  };
   const M = { setup: null, loading: false, err: '', busy: false };
   LM.client.mfa = (target) => {
     const enroll = LM.data.mfa === 'enroll';
@@ -866,6 +876,7 @@ window.LM = window.LM || {};
         <h1>${enroll ? 'הגדרת אימות דו־שלבי לסטודיו' : 'כניסה לסטודיו'}</h1>
         ${enroll ? (s ? `<ol class="sub" style="padding-inline-start:18px;margin:0 0 12px">
             <li>פתחו אפליקציית אימות (Google Authenticator, Microsoft Authenticator או אחרת) והוסיפו חשבון.</li>
+            <li>סרקו את הקוד:<div data-mqr style="margin:8px 0;width:200px;max-width:100%"></div></li>
             <li><a href="${esc(s.uri)}">פתיחה באפליקציה</a>, או הקלדה של המפתח: <b class="ltr" dir="ltr" style="word-break:break-all">${esc(s.secret.replace(/(.{4})/g, '$1 ').trim())}</b> <button type="button" class="link" data-mcopy>העתקה</button></li>
             <li>הקלידו כאן את הקוד בן 6 הספרות שהאפליקציה מציגה.</li></ol>
             <p class="sub" style="margin:0 0 12px">כבר הוספתם LifeMovie לאפליקציה קודם? מחקו שם את הרשומות הישנות של LifeMovie והוסיפו אותה מחדש מהמפתח שכאן. המפתח לא משתנה אם מרעננים את הדף.</p>` : `<p class="sub">מכינים את ההגדרה…</p>`)
@@ -877,6 +888,7 @@ window.LM = window.LM || {};
       </section></main>` + footer();
       const box = app();
       box.querySelector('[data-mcopy]')?.addEventListener('click', () => ui.copy(M.setup.secret));
+      if (s) drawQr(box.querySelector('[data-mqr]'), s.uri);
       box.querySelector('#mfaCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; if (v.length === 6) go(); });
       box.querySelector('[data-mgo]')?.addEventListener('click', go);
       box.querySelector('#mfaCode')?.focus();
