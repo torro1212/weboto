@@ -126,7 +126,7 @@ const isOrder = (path) => /^clients\/[^/]+\/orders\/[^/]+$/.test(path);
 //   - after payment the package and extras are fixed (the price was paid for them);
 //   - studio entries already on the timeline / outbox / requests / revisions cannot be edited (new ones may be added);
 //   - the status moves only along the customer's own steps: draft, materials → new, review → delivered (approve) or revision.
-const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt'];
+const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt', 'extraRounds', 'roundPayments'];
 const PRICE_KEYS = ['pkg', 'extras', 'extraMinutes', 'extraQty'];
 const KEEP_ENTRIES = ['timeline', 'outbox', 'requests', 'revisions'];
 const CLIENT_STEPS = { draft: ['draft'], materials: ['new'], review: ['delivered', 'revision'] };
@@ -162,6 +162,16 @@ function cleanTypes(o) {
   }
   return o;
 }
+// revision rounds: what the package includes (with the studio's overrides) plus rounds the customer bought
+function roundsOf(o, cfg) {
+  const pk = pkgOf(o && o.pkg, cfg);
+  const included = pk && Number.isFinite(+pk.revisions) ? Math.max(0, Math.floor(+pk.revisions)) : 1;
+  const allowed = included + Math.max(0, Math.floor(+(o && o.extraRounds) || 0));
+  const used = isObj(o && o.revisions) ? Object.values(o.revisions).filter((r) => isObj(r)).length : 0;
+  return { allowed, used, left: Math.max(0, allowed - used) };
+}
+function roundPrice(cfg) { const v = Math.round(+(cfg && cfg.revisionRoundPrice) || 0); return v > 0 && v <= 100000 ? v : 0; }
+
 function guardOrder(prev, next, ids) {
   const out = { ...next, id: ids.oid, clientId: ids.uid };
   for (const k of SERVER_KEYS) { if (prev && prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
@@ -177,6 +187,12 @@ function guardOrder(prev, next, ids) {
   out.status = ok ? next.status : ps;
   if (prev && (ps !== 'draft' || (prev.payment && prev.payment.status === 'paid'))) for (const k of PRICE_KEYS) { if (prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
   if (prev) for (const k of KEEP_ENTRIES) if (isObj(prev[k])) out[k] = { ...(isObj(out[k]) ? out[k] : {}), ...prev[k] };
+  // a revision round: one new entry, sent while the film is in review, within the rounds the order has (package + bought)
+  if (prev && isObj(out.revisions)) {
+    const added = Object.keys(out.revisions).filter((id) => !(isObj(prev.revisions) && prev.revisions[id] !== undefined));
+    const fits = added.length === 1 && ps === 'review' && out.status === 'revision' && roundsOf(prev, ids.cfg).left > 0;
+    if (!fits) { for (const id of added) delete out.revisions[id]; if (ps === 'review' && out.status === 'revision') out.status = ps; }
+  } else if (prev && ps === 'review' && out.status === 'revision') out.status = ps;
   // entries the customer adds: their own words only (answers to a request, a revision), with what the studio set kept
   if (prev) {
     if (isObj(out.requests) && isObj(next.requests)) for (const [id, r] of Object.entries(next.requests)) if (isObj(r) && isObj(prev.requests && prev.requests[id])) out.requests[id] = { ...prev.requests[id], ...(r.status === 'done' ? { status: 'done', doneAt: iso() } : {}), ...(typeof r.reply === 'string' ? { reply: r.reply.slice(0, 4000) } : {}) };
@@ -249,7 +265,8 @@ async function docRoute(env, req, me, url) {
   if (!me.admin && isOrder(path)) {
     const [, uid, , oid] = path.split('/');
     if (!prev && (await orderIdTaken(env, oid, path))) return bad('id', 409);
-    next = guardOrder(prev && prev.data, next, { uid, oid, to: me.to });
+    const cfgDoc = prev ? await getDoc(env, 'config/main') : null;
+    next = guardOrder(prev && prev.data, next, { uid, oid, to: me.to, cfg: cfgDoc ? cfgDoc.data : {} });
   }
   if (!me.admin) { const q = await docQuota(env, req, me, path, next, !prev); if (q) return q; }
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
@@ -459,6 +476,33 @@ async function pay(env, req, me) {
   return J({ ok: true, payment });
 }
 
+// An extra revision round, bought when the package's rounds are used up. The price is the studio's setting in
+// config/main, never the page's; with no price set there is nothing to buy. Mock: marked paid without charging anyone.
+async function payRound(env, req, me) {
+  const b = await req.json().catch(() => null);
+  if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '')) return bad('body');
+  if (!me.uid || !me.to) return bad('login', 401);
+  const path = `clients/${me.uid}/orders/${b.order}`;
+  const d = await getDoc(env, path);
+  if (!d) return bad('missing', 404);
+  const o = d.data;
+  if (!(o.payment && o.payment.status === 'paid') || o.status !== 'review') return bad('state', 409);
+  const cfgDoc = await getDoc(env, 'config/main'); const cfg = cfgDoc ? cfgDoc.data : {};
+  const amount = roundPrice(cfg);
+  if (!amount) return bad('price', 409);
+  if (roundsOf(o, cfg).left > 0) return bad('left', 409);
+  if (env.PAY_MODE !== 'mock') return bad('provider', 501);
+  const id = 'rp' + rand(6).replace(/[-_]/g, 'x');
+  const ref = 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5);
+  const n = Math.max(0, Math.floor(+o.extraRounds || 0)) + 1;
+  await putDoc(env, path, merge(o, {
+    extraRounds: n,
+    roundPayments: { [id]: { id, amount, ref, at: iso(), method: 'בדיקה (ללא חיוב)', mock: true } },
+    timeline: { ['t' + id]: { id: 't' + id, at: iso(), type: 'paid', by: 'client', text: `נקנה סבב תיקונים נוסף (${amount} ₪)` } },
+  }));
+  return J({ ok: true, extraRounds: n, amount });
+}
+
 /* ---------- retention: what is deleted, and when ----------
    Stored materials of an order: the order doc's own fields (story, hero texts, photo list, voice, greetings, uploads)
    and the binary files it points to. On this server a file is a doc of its own, clients/<uid>/img/<id>, referenced
@@ -547,7 +591,7 @@ function stripMaterials(o) {
   if (isObj(o.requests)) { n.requests = {}; for (const [k, r] of Object.entries(o.requests)) { const q = { ...r }; for (const f of [...MATERIAL_KEYS, 'photos', 'reply', 'answer']) delete q[f]; n.requests[k] = q; } }
   if (isObj(o.delivery)) {
     n.delivery = { ...o.delivery, filmExpiredAt: iso() };
-    if (isObj(o.delivery.versions)) { n.delivery.versions = {}; for (const [k, v] of Object.entries(o.delivery.versions)) n.delivery.versions[k] = { ...v, url: '', assetId: null, expired: true }; }
+    if (isObj(o.delivery.versions)) { n.delivery.versions = {}; for (const [k, v] of Object.entries(o.delivery.versions)) if (isObj(v)) n.delivery.versions[k] = { ...v, url: '', assetId: null, expired: true }; }
   }
   // anything else still pointing at a stored file
   return JSON.parse(JSON.stringify(n).replace(/lmdb:clients\/[A-Za-z0-9_-]+\/img\/[A-Za-z0-9_-]+/g, '').replace(/\/f\/[A-Za-z0-9_-]{22}(?![A-Za-z0-9_-])/g, ''));
@@ -622,6 +666,7 @@ async function purgeRoute(env, req, me) {
 }
 
 import MEDIA_SIZES from './media-sizes.json';
+import { pkgOf } from './pricing.js';
 /* ---------- video byte ranges ----------
    Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
    So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */
@@ -816,6 +861,7 @@ export default {
       if (r === 'list') return listRoute(env, me, url);
       if (r === 'orders') return allOrders(env, me);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
+      if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);
       if (r.startsWith('upload/')) return uploadRoute(env, req, me, url, r.slice(7));
       return bad('not_found', 404);

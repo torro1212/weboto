@@ -59,7 +59,8 @@ await put(tA, P, { status: 'delivered', deliveredAt: '1999-01-01', delivery: { a
 d = doc(P); assert.equal(d.status, 'delivered'); assert.ok(d.deliveredAt > '2026'); assert.ok(d.delivery.approvedAt > '2026'); assert.equal(d.delivery.current, 'v1');
 // a draft cannot be moved to delivered, and review → revision is allowed
 const P2 = `clients/${A.uid}/orders/o2`; await put(tA, P2, { status: 'draft' }); await put(tA, P2, { status: 'delivered' }, 'PATCH'); assert.equal(doc(P2).status, 'draft');
-await put(ADM.token, P2, { status: 'review' }, 'PATCH'); await put(tA, P2, { status: 'revision' }, 'PATCH'); assert.equal(doc(P2).status, 'revision');
+await put(ADM.token, P2, { status: 'review' }, 'PATCH'); await put(tA, P2, { status: 'revision' }, 'PATCH'); assert.equal(doc(P2).status, 'review'); // no round sent: stays
+await put(tA, P2, { status: 'revision', revisions: { q1: { id: 'q1', text: 'fix', status: 'open' } } }, 'PATCH'); assert.equal(doc(P2).status, 'revision');
 // admin writes stay unguarded
 await put(ADM.token, P2, { delivery: { x: 1 }, demo: true }, 'PATCH'); assert.equal(doc(P2).demo, true);
 
@@ -112,13 +113,49 @@ await put(tA, `clients/${A.uid}/orders/n2`, { contact: { phone: '0509999999' } }
 x = await go('POST', '/api/pay', { tok: B.token, body: { order: 'n2', patch: {} } }); assert.equal(x.status, 404);
 
 // 10. a revision round may list several changes: only plain strings stay, 20 at most; the studio's own rounds cannot be rewritten
-{ const PR = `clients/${A.uid}/orders/rv1`; await put(tA, PR, { status: 'draft' }); await put(ADM.token, PR, { status: 'review' }, 'PATCH');
+{ const PR = `clients/${A.uid}/orders/rv1`; await put(tA, PR, { status: 'draft', pkg: 'premiere' }); await put(ADM.token, PR, { status: 'review' }, 'PATCH');
   const many = Array.from({ length: 25 }, (_, i) => ({ time: '0:' + i, text: 't' + i }));
-  await put(tA, PR, { status: 'revision', revisions: { x1: { id: 'x1', text: 'a', status: 'open', items: [{ time: 61, text: '<img src=x onerror=alert(1)>' }, { text: { evil: 1 } }, 'str', null, { time: 'x'.repeat(50), text: 'y'.repeat(3000) }] }, x2: { id: 'x2', status: 'open', items: many }, x3: { id: 'x3', status: 'open', items: 'nope' } } }, 'PATCH');
+  const send = async (id, r) => { await put(ADM.token, PR, { status: 'review' }, 'PATCH'); await put(tA, PR, { status: 'revision', revisions: { [id]: { id, status: 'open', ...r } } }, 'PATCH'); };
+  await send('x1', { text: 'a', items: [{ time: 61, text: '<img src=x onerror=alert(1)>' }, { text: { evil: 1 } }, 'str', null, { time: 'x'.repeat(50), text: 'y'.repeat(3000) }] });
+  await send('x2', { items: many }); await send('x3', { items: 'nope' });
   const R = doc(PR).revisions;
   assert.deepEqual(R.x1.items.map((x) => typeof x.text), ['string', 'string']); assert.equal(R.x1.items[0].time, '61'); assert.equal(R.x1.items[1].time.length, 12); assert.equal(R.x1.items[1].text.length, 2000);
   assert.equal(R.x2.items.length, 20); assert.deepEqual(R.x3.items, []);
   await put(tA, PR, { revisions: { x1: { items: [{ text: 'rewritten' }] } } }, 'PATCH'); assert.equal(doc(PR).revisions.x1.items.length, 2); }
+
+// 11. revision rounds: one round per send, only from review, never past the package's rounds plus bought ones;
+//     an extra round is bought at the studio's price (never the page's), only once the rounds are used up
+{ const PR = `clients/${A.uid}/orders/rv2`; await put(tA, PR, { status: 'draft', pkg: 'story' });
+  await put(ADM.token, PR, { status: 'review', payment: { status: 'paid', amount: 790 } }, 'PATCH');
+  // two rounds in one send: nothing kept, status unchanged
+  await put(tA, PR, { status: 'revision', revisions: { a1: { id: 'a1', text: '1' }, a2: { id: 'a2', text: '2' } } }, 'PATCH');
+  assert.equal(doc(PR).status, 'review'); assert.equal(Object.keys(doc(PR).revisions || {}).length, 0);
+  // a round while not in review is dropped
+  await put(ADM.token, PR, { status: 'production' }, 'PATCH'); await put(tA, PR, { revisions: { b1: { id: 'b1', text: 'x' } } }, 'PATCH'); assert.equal((doc(PR).revisions || {}).b1, undefined);
+  await put(ADM.token, PR, { status: 'review' }, 'PATCH');
+  await put(tA, PR, { status: 'revision', revisions: { c1: { id: 'c1', text: 'one' } } }, 'PATCH'); assert.equal(doc(PR).status, 'revision');
+  // story includes one round: the second is refused
+  await put(ADM.token, PR, { status: 'review' }, 'PATCH');
+  await put(tA, PR, { status: 'revision', revisions: { c2: { id: 'c2', text: 'two' } } }, 'PATCH'); assert.equal(doc(PR).status, 'review'); assert.equal(doc(PR).revisions.c2, undefined);
+  // the page cannot give itself rounds
+  await put(tA, PR, { extraRounds: 9, roundPayments: { z: { amount: 0 } } }, 'PATCH'); assert.equal(doc(PR).extraRounds, undefined); assert.equal(doc(PR).roundPayments, undefined);
+  // no price set in the studio: nothing to buy
+  x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2', amount: 1 } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'price');
+  await put(ADM.token, 'config/main', { revisionRoundPrice: 150 });
+  // another customer, or no login: not their order
+  x = await go('POST', '/api/pay/round', { tok: B.token, body: { order: 'rv2' } }); assert.equal(x.status, 404);
+  x = await go('POST', '/api/pay/round', { body: { order: 'rv2' } }); assert.ok(x.status === 401 || x.status === 403, String(x.status));
+  x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2', amount: 1 } }); assert.equal(x.status, 200, JSON.stringify(x.j)); assert.equal(x.j.amount, 150);
+  let d = doc(PR); assert.equal(d.extraRounds, 1); const rp = Object.values(d.roundPayments); assert.equal(rp.length, 1); assert.equal(rp[0].amount, 150); assert.equal(d.payment.amount, 790);
+  // a round is open again, so a second purchase is refused until it is used
+  x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2' } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'left');
+  await put(tA, PR, { status: 'revision', revisions: { c3: { id: 'c3', text: 'three' } } }, 'PATCH'); assert.equal(doc(PR).status, 'revision'); assert.ok(doc(PR).revisions.c3);
+  // only while the film waits for the customer's answer
+  x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2' } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'state');
+  // the studio raising the package's rounds opens another
+  await put(ADM.token, 'config/main', { revisionRoundPrice: 150, packages: { story: { revisions: 3 } } }); await put(ADM.token, PR, { status: 'review' }, 'PATCH');
+  await put(tA, PR, { status: 'revision', revisions: { c4: { id: 'c4', text: 'four' } } }, 'PATCH'); assert.equal(doc(PR).status, 'revision');
+  await put(ADM.token, 'config/main', {}); }
 
 // 7. OTP: per address 10 an hour; wrong codes 10 a day across new codes; site-wide daily cap
 sends = 0;

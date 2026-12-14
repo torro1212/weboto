@@ -666,3 +666,22 @@ bdi.lt{white-space:normal}
 .rv-ol .rv-at{flex:none;font-size:12.5px;font-weight:600;background:var(--ivory2);border-radius:6px;padding:2px 7px;margin-top:1px}
 .rv-ol p{flex:1;min-width:60%;margin:0;white-space:pre-line;overflow-wrap:anywhere}
 .rv-sent{padding:10px 0;border-top:1px solid var(--line2)}.rv-sent:first-of-type{border-top:0;padding-top:4px}
+/* studio: versions of the film */
+.vl{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.vrow{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;border:1px solid var(--line2);border-radius:14px;padding:12px;background:var(--paper)}
+.vrow.draft{border-style:dashed;background:var(--ivory)}
+.vrow .grow{display:flex;flex-direction:column;gap:2px;min-width:160px}
+.vact{display:flex;gap:6px;flex-wrap:wrap;width:100%;justify-content:flex-end}
+/* the customer's revision panel: one change at a time, then the whole list as one round */
+.rv-panel{flex-basis:100%;margin-top:16px;padding:16px;border:1px solid var(--line2);border-radius:16px;background:var(--paper)}
+.rv-panel h3{margin-bottom:4px}
+.rv-form{margin-top:12px}
+.rv-tm{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:10px}
+.tm{display:inline-flex;align-items:center;gap:4px}
+.tm .in{width:52px;text-align:center;font-variant-numeric:tabular-nums;padding-inline:4px}
+.tm .icon-btn{width:40px;height:40px;font-size:20px;line-height:1}
+.rv-form textarea{min-height:72px}
+.in.err{border-color:var(--red,#c0392b)}
+button.rv-at{border:0;cursor:pointer;color:inherit;font:inherit}
+button.rv-at:hover{background:var(--line2)}
+.rv-ops{display:flex;gap:10px;flex-basis:100%;padding-inline-start:30px}

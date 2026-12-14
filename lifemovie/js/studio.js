@@ -194,7 +194,7 @@ window.LM = window.LM || {};
     if (o.story && o.story.doc && o.story.doc.assetId) await LM.storage.remove(o.story.doc.assetId);
     for (const v of U.vals(o.delivery && o.delivery.versions)) await LM.storage.remove(v.assetId);
     const pp = {}; Object.keys(o.photos || {}).forEach((k) => (pp[k] = { removed: true, url: '', purged: true }));
-    const vv = {}; Object.keys((o.delivery && o.delivery.versions) || {}).forEach((k) => (vv[k] = { url: '', assetId: null, expired: true }));
+    const vv = {}; Object.entries((o.delivery && o.delivery.versions) || {}).forEach(([k, v]) => { if (v) vv[k] = { url: '', assetId: null, expired: true }; });
     const gone = {}; ['voice', 'voices', 'recordings', 'greetings', 'uploads', 'attachments', 'files', 'materials'].forEach((k) => { if (k in o) gone[k] = Array.isArray(o[k]) ? [] : {}; });
     await patch(o, { ...gone, photos: pp, story: { stations: {}, free: '', people: {}, doc: null }, hero: { about: '', photo: null }, delivery: { versions: vv, filmExpiredAt: U.now() }, materialsDeletedAt: U.now(), timeline: LM.flow.ev('purge', `נמחקו ${photos.length} תמונות, הסיפור והקבצים לפי מדיניות הפרטיות`, 'studio') });
     ui.toast('החומרים נמחקו');
@@ -305,12 +305,13 @@ window.LM = window.LM || {};
       const versions = U.sortBy(U.vals(o.delivery && o.delivery.versions), 'n', -1); const revs = U.sortBy(U.vals(o.revisions), 'at', -1);
       const usedRev = revs.length;
       return `<div class="two">
-        <section class="card"><h2 class="as-h3" style="margin-bottom:12px">העלאת גרסה ללקוח</h2>
+        <section class="card"><h2 class="as-h3" style="margin-bottom:4px">גרסאות הסרט</h2><p class="tiny muted" style="margin-bottom:12px">גרסה שהעליתם נשארת אצלכם עד שלוחצים "שליחה ללקוח".</p>
           <span class="drop" data-for="vidIn" role="button" tabindex="0"><span class="ic">${ic('film', 'l')}</span><b>בחירת קובץ וידאו</b><span class="muted small">MP4 · עד 20MB בדמו</span></span><input type="file" id="vidIn" class="sr" tabindex="-1" aria-label="קובץ וידאו" accept="video/mp4,video/webm,video/*">
           <label class="f" for="vNote" style="margin-top:12px">הערה ללקוח <span class="muted">(לא חובה)</span></label><input class="in" id="vNote" placeholder="לדוגמה: גרסה ראשונה, נשמח לשמוע!">
-          <button class="btn ghost block" style="margin-top:10px" data-sample>${ic('play', 's')} מסירת סרט הדוגמה (לבדיקת התהליך)</button>
+          <button class="btn ghost block" style="margin-top:10px" data-sample>${ic('play', 's')} הוספת סרט הדוגמה (לבדיקת התהליך)</button>
           <p class="tiny muted" style="margin-top:8px">${LM.data.mode === 'cloud' ? 'הקובץ נשמר באחסון הפרטי של המערכת.' : 'בדמו המקומי קובץ שהועלה זמין רק בלשונית הזו. סרט הדוגמה זמין תמיד.'}</p>
-          ${versions.length ? `<h2 class="as-h3" style="margin:20px 0 10px">גרסאות</h2>${versions.map((v) => `<div class="todo"><span class="av ${v.id === o.delivery.current ? 'gold' : 'mute'}">${Number.isFinite(+v.n) ? +v.n : ''}</span><div class="grow"><b>${esc(v.name)}</b><span>${U.fmtTime(v.at)}${v.id === o.delivery.current ? ' · נוכחית' : ''}${o.delivery.approvedAt && v.id === o.delivery.current ? ' · אושרה' : ''}</span></div><button class="btn sm ghost" data-watch="${esc(v.id)}">${ic('eye', 's')} צפייה</button></div>`).join('')}` : ''}
+          ${versions.length ? `<div class="vl">${versions.map((v) => { const cur = v.id === o.delivery.current; const sent = v.sent !== false; const locked = cur && o.delivery.approvedAt; return `<div class="vrow ${sent ? '' : 'draft'}"><span class="av ${cur ? 'gold' : 'mute'}">${Number.isFinite(+v.n) ? +v.n : ''}</span><div class="grow"><b dir="rtl">${U.bidi(v.name)}</b><span class="tiny muted">${U.fmtTime(v.at)}</span><div class="row" style="gap:6px;margin-top:4px">${sent ? `<span class="badge ok">נשלחה ללקוח</span>` : '<span class="badge warn">עוד לא נשלחה</span>'}${cur ? '<span class="badge gold">מה שהלקוח רואה</span>' : ''}${locked ? '<span class="badge">הלקוח אישר</span>' : ''}</div></div>
+            <div class="vact"><button class="btn sm ghost" data-watch="${esc(v.id)}">${ic('eye', 's')} צפייה</button>${sent && cur ? '' : `<button class="btn sm" data-sendv="${esc(v.id)}" ${o.delivery.approvedAt ? 'disabled title="הלקוח כבר אישר גרסה"' : ''}>${ic('send', 's')} ${sent ? 'החזרה ללקוח' : 'שליחה ללקוח'}</button>`}${locked ? '' : `<button class="btn sm ghost danger" data-delv="${esc(v.id)}">${ic('trash', 's')} מחיקה</button>`}</div></div>`; }).join('')}</div>` : ''}
         </section>
         <section class="card"><h2 class="as-h3" style="margin-bottom:12px">בקשות תיקון <span class="muted small" style="font-weight:400">· ${usedRev}/${pk.revisions || 0} סבבים</span></h2>
           ${revs.length ? revs.map((r, ri) => { const its = Array.isArray(r.items) && r.items.length ? r.items : [{ time: r.time, text: r.text }]; return `<div class="req" style="${r.status === 'done' ? 'background:var(--paper);border-color:var(--line2)' : ''}"><div class="row between"><b>סבב ${revs.length - ri} · ${its.length === 1 ? 'תיקון אחד' : its.length + ' תיקונים'}</b><span class="badge ${r.status === 'open' ? 'bad' : 'ok'}">${r.status === 'open' ? 'פתוח' : 'טופל'}</span></div><ol class="rv-ol">${its.map((x) => `<li>${x.time ? `<span class="rv-at" dir="ltr">${esc(x.time)}</span>` : ''}<p dir="rtl">${U.bidi(x.text)}</p></li>`).join('')}</ol><p class="tiny muted" style="margin-top:4px">${U.fmtTime(r.at)}</p>${r.status === 'open' ? `<button class="btn sm ghost" style="margin-top:8px" data-revdone="${esc(r.id)}">${ic('check', 's')} סימון כטופל</button>` : ''}</div>`; }).join('') : '<p class="small muted">אין בקשות תיקון.</p>'}
@@ -356,7 +357,7 @@ window.LM = window.LM || {};
       if (t.id === 'vidIn' && t.files && t.files[0]) {
         const f = t.files[0]; if (f.size > 20 * 1024 * 1024 && LM.data.mode === 'cloud') { ui.toast('הקובץ גדול מ־20MB (מגבלת הדמו)', 'err'); return; }
         const lbl = main.querySelector('[data-for=vidIn] b'); lbl.textContent = 'מעלים…';
-        try { const r = await LM.storage.putFile(f); await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה הועלתה. הלקוח רואה עדכון באזור האישי, ובפעם הראשונה מקבל גם SMS'); }
+        try { const r = await LM.storage.putFile(f); await patch(o, LM.flow.addVersion(o, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value)); ui.toast('הגרסה הועלתה. היא אצלכם בלבד עד שתלחצו "שליחה ללקוח"'); }
         catch (err) { console.error(err); ui.toast('ההעלאה נכשלה', 'err'); lbl.textContent = 'בחירת קובץ וידאו'; }
       }
     });
@@ -391,7 +392,20 @@ window.LM = window.LM || {};
       if (d.shotlist != null) { const sc = sd.script; const txt = `LifeMovie · ${o.code} · ${o.hero.name}\n${sc.logline}\n\n` + sc.scenes.map((x, i) => `${i + 1}. ${x.title} (${x.duration} שנ׳)\nויז׳ואל: ${x.visual}\nקריינות: ${x.narration}\nמוזיקה: ${x.music}\nתמונות: ${(x.photoIds || []).map((pid) => (o.photos[pid] || {}).name).filter(Boolean).join(', ')}\n` + ['image', 'video', 'reenact'].filter((k) => x.prompts && x.prompts[k]).map((k) => `PROMPT ${k}: ${x.prompts[k]}`).join('\n')).join('\n\n'); LM.files.save(`shotlist-${o.code}.txt`, new Blob(['﻿' + txt], { type: 'text/plain;charset=utf-8' })).catch(() => ui.toast('ההורדה בוטלה', 'err')); }
       if (d.mktasks != null) { if ((sd.tasks || []).length && !(await ui.confirm('ליצור מחדש?', 'הרשימה הנוכחית תוחלף.', 'יצירה'))) return; await LM.data.saveStudio(oid, { tasks: LM.makeTasks(o, sd.script) }); if (o.status === 'script' && sd.script && sd.script.approved) await patch(o, LM.flow.setStatus(o, 'production', S.cfg, 'studio')); ui.toast('נוצרו משימות'); }
       if (d.addtask != null) { const v = main.querySelector('#newTask').value.trim(); if (!v) return; await LM.data.saveStudio(oid, { tasks: [...(sd.tasks || []), { id: U.id('t'), group: 'נוספות', text: v, done: false }] }); }
-      if (d.sample != null) { await patch(o, softOut(o, LM.flow.deliver(o, S.cfg, { url: 'media/demo/daphna/daphna-720.mp4', name: undefined }, main.querySelector('#vNote').value))); ui.toast('הגרסה נמסרה. הלקוח רואה עדכון באזור האישי, ובפעם הראשונה מקבל גם SMS'); }
+      if (d.sample != null) { await patch(o, LM.flow.addVersion(o, { url: 'media/demo/daphna/daphna-720.mp4', name: undefined }, main.querySelector('#vNote').value)); ui.toast('סרט הדוגמה נוסף. הוא אצלכם בלבד עד שתלחצו "שליחה ללקוח"'); }
+      if (d.sendv) {
+        const v = o.delivery.versions[d.sendv]; if (!v) return;
+        const sms = !o.readySmsAt && LM.flow.sentVersions(o).length === 0;
+        if (!(await ui.confirm(`לשלוח את גרסה ${v.n} ללקוח?`, `הגרסה תופיע באזור האישי של הלקוח, עם עדכון שגרסה מוכנה לצפייה${sms ? ', והלקוח יקבל SMS שהסרט מוכן (פעם אחת להזמנה)' : ''}.`, 'שליחה ללקוח'))) return;
+        await patch(o, softOut(o, LM.flow.sendVersion(o, S.cfg, d.sendv))); ui.toast('הגרסה נשלחה ללקוח');
+      }
+      if (d.delv) {
+        const v = o.delivery.versions[d.delv]; if (!v) return; const sent = v.sent !== false; const cur = o.delivery.current === d.delv;
+        const others = LM.flow.sentVersions(o).filter((x) => x.id !== d.delv);
+        const txt = !sent ? 'הגרסה תימחק. הלקוח לא ראה אותה.' : `הגרסה תיעלם גם מהאזור האישי של הלקוח, יחד עם העדכון עליה. ${cur ? (others.length ? 'הלקוח יראה שוב את הגרסה הקודמת ששלחתם.' : 'לא תישאר גרסה אצל הלקוח, וההזמנה תחזור לשלב ההפקה.') : ''}${o.readySmsAt && cur && !others.length ? ' הלקוח כבר קיבל SMS שהסרט מוכן, וה-SMS לא יישלח שוב בשליחה הבאה.' : ''}`;
+        if (!(await ui.confirm(`למחוק את גרסה ${v.n}?`, txt, 'מחיקה', true))) return;
+        await patch(o, LM.flow.removeVersion(o, d.delv)); await LM.storage.remove(v.assetId); ui.toast('הגרסה נמחקה');
+      }
       if (d.watch) { const v = o.delivery.versions[d.watch]; ui.video(U.safeUrl(v.url), v.name); }
       if (d.revdone) { await patch(o, { revisions: { [d.revdone]: { status: 'done', doneAt: U.now() } }, timeline: LM.flow.ev('revision-done', 'תיקון סומן כטופל', 'studio') }); ui.toast('סומן כטופל. העלו גרסה מתוקנת כדי לעדכן את הלקוח'); }
       if (d.send != null) { const t = main.querySelector('#msgText').value.trim(); if (!t) return; const id = U.id('m'); await patch(o, { outbox: { [id]: { id, at: U.now(), channel: 'site', kind: 'custom', text: t } }, timeline: LM.flow.ev('message', 'פורסם עדכון באזור האישי של הלקוח', 'studio') }); ui.toast('העדכון מופיע באזור האישי של הלקוח'); }
@@ -439,6 +453,8 @@ window.LM = window.LM || {};
       <div class="two">
         <section class="card"><h2 class="as-h3" style="margin-bottom:4px">חבילות ומחירים</h2><p class="tiny muted" style="margin-bottom:12px">נתוני דמו. השינוי מתעדכן מיד באתר הלקוחות.</p>
           ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">זמן הפקה (ימים)</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div></div>`; }).join('')}
+          <div style="margin-top:6px;padding-top:12px;border-top:1px solid var(--line)"><label class="f" for="rvPrice">מחיר סבב תיקונים נוסף (₪)</label><input class="in" id="rvPrice" inputmode="numeric" value="${+cfg.revisionRoundPrice > 0 ? esc(cfg.revisionRoundPrice) : ''}" placeholder="לא נקבע" style="max-width:140px">
+            <p class="tiny muted" style="margin-top:6px">לקוח שניצל את סבבי התיקונים בחבילה יוכל לקנות סבב נוסף במחיר הזה. כל עוד השדה ריק, הכפתור לא מופיע ללקוח.</p></div>
         </section>
         <div class="stack" style="margin:0">
           <section class="card"><h2 class="as-h3" style="margin-bottom:12px">אוטומציות</h2>
@@ -472,6 +488,7 @@ window.LM = window.LM || {};
       n.legal = n.legal || {}; main.querySelectorAll('[data-legal]').forEach((i) => { n.legal[i.dataset.legal] = i.value.trim(); });
       main.querySelectorAll('[data-auto]').forEach((i) => { n.automation[i.dataset.auto] = i.checked; });
       const r = parseInt(main.querySelector('#ret').value, 10); if (r > 0) n.retentionDays = r;
+      const rp = String(main.querySelector('#rvPrice').value || '').replace(/[^\d]/g, ''); if (rp && +rp > 0) n.revisionRoundPrice = Math.min(+rp, 100000); else delete n.revisionRoundPrice;
       e.target.disabled = true;
       try { await LM.data.saveConfig(n); ui.toast('ההגדרות נשמרו'); } catch (err) { ui.toast('השמירה נכשלה', 'err'); }
       e.target.disabled = false;

@@ -22,4 +22,19 @@ p = LM.flow.revise(o, 'old style', '0:03'); const r2 = Object.values(p.revisions
 const list = LM.updates.list([{ id: 'm2', at: '2026-12-14T10:00:00Z', kind: 'materials', text: 'היי shahar, חסרים לנו פרטים: {link}', sms: true }, { id: 'm1', at: '2026-12-13T10:00:00Z', kind: 'weird<x>', text: '<b>x</b>' }], { show: 1, seenAt: '2026-12-13T12:00:00Z' });
 console.log(list);
 assert(list.includes('upd t-warn new') && list.includes('עוד עדכון אחד קודם') && !list.includes('<b>x') && list.includes('&lt;<bdi'), 'list');
+// versions: an upload waits for the studio's send; deleting a sent one takes it (and its update) away from the customer
+{ const F = LM.flow; const cfg = { automation: { notify: true } };
+  let ord = { id: 'o1', code: 'A1', status: 'production', contact: { name: 'x' }, delivery: {}, outbox: {} };
+  const up1 = F.addVersion(ord, { url: '/f/1', name: 'v1' }); ord = U.merge(ord, up1); const v1 = Object.keys(up1.delivery.versions)[0];
+  assert(ord.status === 'production' && !ord.delivery.current && F.sentVersions(ord).length === 0 && !up1.outbox, 'upload is not sent');
+  const s1 = F.sendVersion(ord, cfg, v1); ord = U.merge(ord, s1);
+  assert(ord.status === 'review' && ord.delivery.current === v1 && F.sentVersions(ord).length === 1 && ord.delivery.versions[v1].msg && ord.outbox[ord.delivery.versions[v1].msg], 'send');
+  const up2 = F.addVersion(ord, { url: '/f/2' }); ord = U.merge(ord, up2); const v2 = Object.keys(up2.delivery.versions)[0];
+  assert(ord.delivery.versions[v2].n === 2 && ord.delivery.current === v1 && F.sentVersions(ord).length === 1, 'second upload waits');
+  ord = U.merge(ord, F.sendVersion(ord, cfg, v2)); assert(ord.delivery.current === v2, 'second send');
+  let rm = F.removeVersion(ord, v2); ord = U.merge(ord, rm);
+  assert(ord.delivery.current === v1 && ord.status === 'review' && ord.delivery.versions[v2] === null && F.sentVersions(ord).length === 1, 'delete falls back to v1');
+  rm = F.removeVersion(ord, v1); const msg = ord.delivery.versions[v1].msg; ord = U.merge(ord, rm);
+  assert(ord.delivery.current === null && ord.status === 'production' && ord.outbox[msg] === null && U.vals(ord.outbox).every((m) => m.id !== msg), 'delete last: back to production, update gone');
+  const up3 = F.addVersion(ord, { url: '/f/3' }); assert(Object.values(up3.delivery.versions)[0].n === 3, 'numbering continues'); }
 console.log('client helpers passed');

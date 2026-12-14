@@ -824,6 +824,40 @@ window.LM = window.LM || {};
   };
 
   /* ---------- tracking ---------- */
+  /* ---- revision requests: the customer writes changes one by one while watching, then sends them as one round ----
+     The list waits in this browser (per order and version) until it is sent, so leaving the page loses nothing. */
+  const RVF = {}; // per order: the form being filled { t: seconds, text }
+  const rvKey = (o, cur) => `lm-rvd-${o.id}-${cur ? cur.id : ''}`;
+  const rvLoad = (o, cur) => { try { const a = JSON.parse(localStorage.getItem(rvKey(o, cur)) || '[]'); return Array.isArray(a) ? a.filter((x) => x && typeof x.text === 'string').slice(0, 20) : []; } catch (e) { return []; } };
+  const rvSave = (o, cur, list) => { try { if (list.length) localStorage.setItem(rvKey(o, cur), JSON.stringify(list)); else localStorage.removeItem(rvKey(o, cur)); } catch (e) { /* private mode */ } };
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  const rounds = (o, pk) => { const allowed = (+pk.revisions || 0) + (+o.extraRounds || 0); const used = U.vals(o.revisions).length; return { allowed, used, left: Math.max(0, allowed - used) }; };
+  const roundPrice = () => { const v = +(S.cfg && S.cfg.revisionRoundPrice); return v > 0 ? Math.round(v) : 0; };
+  function revPanel(o, cur, pk) {
+    const r = rounds(o, pk); const list = rvLoad(o, cur); const f = RVF[o.id] || (RVF[o.id] = { t: 0, text: '' });
+    const price = roundPrice(); const canBuy = !r.left && price && LM.data.buyRound;
+    const items = list.map((x, i) => `<li><button type="button" class="rv-at" dir="ltr" data-rvseek="${i}" title="מעבר לרגע הזה בסרט">${esc(x.time)}</button><p dir="rtl">${U.bidi(x.text)}</p><span class="rv-ops"><button type="button" class="link small" data-rvedit="${i}">עריכה</button><button type="button" class="link small" data-rvdel="${i}">הסרה</button></span></li>`).join('');
+    return `<section class="rv-panel" id="rvPanel" aria-labelledby="rvH">
+      <h3 class="as-h4" id="rvH">יש לכם תיקונים?</h3>
+      <p class="small muted">${r.left ? `הוסיפו כמה תיקונים שתרצו, אחד אחד. כשתסיימו לחצו "סיימתי, שלח לתיקון", וכל הרשימה תישלח יחד כסבב תיקונים אחד. נותרו ${r.left} מתוך ${r.allowed} סבבים.` : `ניצלתם את ${r.allowed === 1 ? 'סבב התיקונים' : `כל ${r.allowed} סבבי התיקונים`} בחבילה.`}</p>
+      ${r.left ? `<div class="rv-form">
+        <div class="rv-tm"><span class="small">הרגע בסרט</span><div class="tm" dir="ltr" role="group" aria-label="הרגע בסרט, דקות ושניות">
+          <button type="button" class="icon-btn" data-rvstep="-1" aria-label="שנייה אחורה">−</button>
+          <input class="in" id="rvMin" inputmode="numeric" maxlength="2" value="${Math.floor(f.t / 60)}" aria-label="דקות">
+          <b>:</b>
+          <input class="in" id="rvSec" inputmode="numeric" maxlength="2" value="${String(f.t % 60).padStart(2, '0')}" aria-label="שניות">
+          <button type="button" class="icon-btn" data-rvstep="1" aria-label="שנייה קדימה">+</button></div>
+          <span class="tiny muted">מתעדכן לפי המקום שבו עצרתם את הסרט</span></div>
+        <label class="f" for="rvNew">מה לשנות ברגע הזה?</label>
+        <textarea class="in" id="rvNew" placeholder="לדוגמה: השם של הדוד כתוב לא נכון">${esc(f.text)}</textarea>
+        <button type="button" class="btn sm" data-rvadd style="margin-top:8px" ${list.length >= 20 ? 'disabled' : ''}>${ic('plus', 's')} הוספה לרשימה</button>
+      </div>
+      ${list.length ? `<h4 class="small" style="margin-top:16px">הרשימה שלכם · ${list.length === 1 ? 'תיקון אחד' : list.length + ' תיקונים'}</h4><ol class="rv-ol">${items}</ol>` : ''}
+      <button type="button" class="btn gold block" data-rvsend style="margin-top:14px" ${list.length ? '' : 'disabled'}>${ic('send', 's')} סיימתי, שלח לתיקון${list.length ? ` (${list.length})` : ''}</button>`
+      : canBuy ? `<button type="button" class="btn block" data-buyround style="margin-top:10px">${ic('plus', 's')} קניית סבב תיקונים נוסף · ${U.money(price)}</button>` : ''}
+    </section>`;
+  }
+
   LM.client.track = (oid) => {
     const o = S.mine.find((x) => x.id === oid);
     if (!o) { app().innerHTML = header() + `<main class="loading">${S.mineLoaded ? `<div class="empty"><h1 class="as-h3">ההזמנה לא נמצאה</h1><p>ייתכן שהיא שייכת לחשבון אחר.</p><a class="btn" href="#my" style="margin-top:14px">ההזמנות שלי</a></div>` : '<h1 class="sr-only">טוען את ההזמנה</h1><div class="spin dark"></div>'}</main>`; return; }
@@ -831,10 +865,9 @@ window.LM = window.LM || {};
     if (!ownedBy(o)) { app().innerHTML = header() + `<main class="loading"><div class="empty"><h1 class="as-h3">ההזמנה לא שייכת לחשבון הזה</h1><p>התחברו עם הטלפון או המייל שאיתם הוזמן הסרט.</p><button class="btn" data-relog style="margin-top:14px">כניסה עם פרטים אחרים</button></div></main>`; app().querySelector('[data-relog]').onclick = () => { LM.auth.logout(); LM.client.login('track-' + oid); }; return; }
     const si = C.stepIndex(o.status); const c = LM.completeness(o); const ev = C.events.find((e) => e.id === (o.event && o.event.type));
     const reqs = U.sortBy(U.vals(o.requests), 'at', -1); const open = reqs.filter((r) => r.status === 'open');
-    const versions = U.sortBy(U.vals(o.delivery && o.delivery.versions), 'n', -1); const cur = o.delivery && o.delivery.versions && o.delivery.versions[o.delivery.current];
+    const versions = U.sortBy(LM.flow.sentVersions(o), 'n', -1); const cur0 = o.delivery && o.delivery.versions && o.delivery.versions[o.delivery.current]; const cur = cur0 && cur0.sent !== false ? cur0 : null;
     const pk = LM.pkg(o.pkg, S.cfg) || { revisions: 1 };
     const myRevs = U.sortBy(U.vals(o.revisions), 'at', -1);
-    const usedRev = U.vals(o.revisions).length; const leftRev = Math.max(0, pk.revisions - usedRev);
     const days = o.event && o.event.date ? U.daysUntil(o.event.date) : null;
     const paid = !!(o.payment && o.payment.status === 'paid');
     const canEdit = paid && ['new', 'materials', 'script'].includes(o.status);
@@ -883,7 +916,7 @@ window.LM = window.LM || {};
           <div class="row between" style="margin-bottom:12px"><h2 class="as-h3">${ic('film')} ${esc(cur.name || 'הסרט')}</h2>${versions.length > 1 ? `<span class="badge mute">${versions.length} גרסאות</span>` : ''}</div>
           <div class="player"><video controls playsinline preload="metadata"  src="${esc(U.safeUrl(cur.url))}" id="vid"></video></div>
           ${cur.note ? `<p class="small muted" style="margin-top:10px">מהסטודיו: ${esc(cur.note)}</p>` : ''}
-          ${o.status === 'review' ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-approve>${ic('check', 's')} מאשרים את הסרט</button><button class="btn ghost grow" data-revise ${leftRev ? '' : 'disabled'}>${ic('edit', 's')} בקשת תיקון</button></div><p class="small muted" style="margin-top:8px">נותרו ${leftRev} מתוך ${pk.revisions} סבבי תיקונים בחבילה.</p>` : ''}
+          ${o.status === 'review' ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-approve>${ic('check', 's')} מאשרים את הסרט</button></div>${revPanel(o, cur, pk)}` : ''}
           ${o.status === 'revision' ? `<div class="notice warn" style="margin-top:12px">${ic('clock', 's')}<span>בקשת התיקון התקבלה. נעדכן כשהגרסה המתוקנת מוכנה.</span></div>` : ''}
           ${['delivered', 'archived'].includes(o.status) ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-dl>${ic('download', 's')} הורדת הסרט</button></div><p class="small muted" style="margin-top:8px">הקישור פרטי. שמרו את הקובץ אצלכם: החומרים יימחקו ${S.cfg.retentionDays || 60} יום אחרי המסירה.</p>` : ''}
         </section>` : ''}
@@ -917,6 +950,22 @@ window.LM = window.LM || {};
 
   function bindTrack(o) {
     const root = app().querySelector('main'); const p = (patch) => LM.data.patch(LM.data.uid, o.id, patch);
+    const pk = LM.pkg(o.pkg, S.cfg) || { revisions: 1 }; const cur0 = o.delivery && o.delivery.versions && o.delivery.versions[o.delivery.current]; const cur = cur0 && cur0.sent !== false ? cur0 : null;
+    const vid = root.querySelector('#vid');
+    const rvForm = () => RVF[o.id] || (RVF[o.id] = { t: 0, text: '' });
+    const maxT = () => (vid && Number.isFinite(vid.duration) && vid.duration > 0 ? Math.floor(vid.duration) : 99 * 60 + 59);
+    const clampT = (t) => Math.max(0, Math.min(maxT(), Math.floor(+t || 0)));
+    const showT = () => { const f = rvForm(); const m = root.querySelector('#rvMin'), sEl = root.querySelector('#rvSec'); if (m) m.value = Math.floor(f.t / 60); if (sEl) sEl.value = String(f.t % 60).padStart(2, '0'); };
+    const readT = () => { const m = root.querySelector('#rvMin'), sEl = root.querySelector('#rvSec'); if (!m || !sEl) return; const f = rvForm(); f.t = clampT((parseInt(m.value, 10) || 0) * 60 + Math.min(59, parseInt(sEl.value, 10) || 0)); showT(); };
+    const rvRefresh = () => { const el = root.querySelector('#rvPanel'); if (el && o.status === 'review') el.outerHTML = revPanel(o, cur, pk); };
+    if (vid) { const sync = () => { if (!root.querySelector('#rvMin')) return; rvForm().t = clampT(vid.currentTime); showT(); }; vid.addEventListener('pause', sync); vid.addEventListener('seeked', () => { if (vid.paused) sync(); }); }
+    root.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.id === 'rvMin' || t.id === 'rvSec') t.value = t.value.replace(/\D/g, '').slice(0, 2);
+      if (t.id === 'rvNew') { rvForm().text = t.value; t.classList.remove('err'); }
+    });
+    root.addEventListener('focusout', (e) => { if (e.target.id === 'rvMin' || e.target.id === 'rvSec') readT(); });
+    root.addEventListener('keydown', (e) => { if ((e.target.id === 'rvMin' || e.target.id === 'rvSec') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); readT(); const f = rvForm(); f.t = clampT(f.t + (e.key === 'ArrowUp' ? 1 : -1)); showT(); } });
     root.addEventListener('change', async (e) => {
       const t = e.target; if (!t.dataset.rqup) return;
       const files = Array.from(t.files || []); if (!files.length) return;
@@ -933,26 +982,38 @@ window.LM = window.LM || {};
         m.el.querySelector('#rsend').onclick = async () => { const v = m.el.querySelector('#rtext').value.trim(); if (!v) return; await p(LM.flow.answerRequest(o, d.reply, v)); m.close(); ui.toast('נשלח לסטודיו'); };
       }
       if (d.alldone != null) { await p(LM.flow.clientDone(o)); ui.toast('מעולה! הסטודיו קיבל עדכון'); }
-      if (d.approve != null) { if (await ui.confirm('לאשר את הסרט?', 'אחרי האישור הסרט יהיה זמין להורדה, וההפקה תיסגר.', 'כן, מאשרים')) { await p(LM.flow.approve(o, S.cfg)); ui.toast(C.isTribute(o) ? 'הסרט אושר ומוכן להורדה' : 'מזל טוב! הסרט מאושר ומוכן להורדה'); } }
-      if (d.revise != null) {
-        const v = document.getElementById('vid'); const at = () => { const t = v && v.currentTime ? Math.floor(v.currentTime) : 0; return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }; v && v.pause();
-        const row = (n, time) => `<div class="rv-item"><div class="rv-head"><b>תיקון ${n}</b><input class="in ltr rv-time" value="${esc(time)}" aria-label="באיזה רגע בסרט, תיקון ${n}" placeholder="0:00"><button type="button" class="icon-btn rv-del" aria-label="הסרת תיקון ${n}">${ic('x', 's')}</button></div><textarea class="in rv-text" aria-label="מה לשנות, תיקון ${n}" placeholder="לדוגמה: השם של הדוד כתוב לא נכון"></textarea></div>`;
-        const m = ui.modal(`<div class="mh"><h3>מה לתקן?</h3><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div>
-          <p class="f-help" style="margin-bottom:10px">כל תיקון בשורה משלו, עם הרגע בסרט. מילאנו את הרגע לפי המקום שבו עצרתם. כל הרשימה נשלחת יחד, כסבב תיקונים אחד.</p>
-          <div id="rvList" class="rv-list">${row(1, at())}</div>
-          <button type="button" class="btn sm ghost" id="rvAdd" style="margin-top:10px">${ic('plus', 's')} עוד תיקון</button>
-          <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="rvSend">שליחת בקשת תיקון</button></div>`);
-        const list = m.el.querySelector('#rvList');
-        const renumber = () => { const items = Array.from(list.children); items.forEach((el, i) => { el.querySelector('.rv-head b').textContent = 'תיקון ' + (i + 1); el.querySelector('.rv-del').hidden = items.length === 1; }); m.el.querySelector('#rvAdd').hidden = items.length >= 20; };
-        renumber();
-        m.el.querySelector('#rvAdd').onclick = () => { list.insertAdjacentHTML('beforeend', row(list.children.length + 1, at())); renumber(); list.lastElementChild.querySelector('.rv-text').focus(); };
-        list.addEventListener('click', (e) => { const x = e.target.closest('.rv-del'); if (!x || list.children.length === 1) return; x.closest('.rv-item').remove(); renumber(); });
-        m.el.querySelector('#rvSend').onclick = async () => {
-          const items = Array.from(list.children).map((el) => ({ time: el.querySelector('.rv-time').value.trim(), text: el.querySelector('.rv-text').value.trim(), el }));
-          const full = items.filter((x) => x.text);
-          if (!full.length) { list.querySelector('.rv-text').classList.add('err'); list.querySelector('.rv-text').focus(); return; }
-          await p(LM.flow.revise(o, full.map(({ time, text }) => ({ time, text })))); m.close(); ui.toast(full.length > 1 ? `${full.length} תיקונים נשלחו לסטודיו` : 'בקשת התיקון נשלחה');
-        };
+      if (d.approve != null) { const pend = rvLoad(o, cur).length; if (await ui.confirm('לאשר את הסרט?', (pend ? `ברשימה שלכם ${pend === 1 ? 'תיקון אחד שלא נשלח' : pend + ' תיקונים שלא נשלחו'}, והם לא יישלחו. ` : '') + 'אחרי האישור הסרט יהיה זמין להורדה, וההפקה תיסגר.', 'כן, מאשרים')) { rvSave(o, cur, []); await p(LM.flow.approve(o, S.cfg)); ui.toast(C.isTribute(o) ? 'הסרט אושר ומוכן להורדה' : 'מזל טוב! הסרט מאושר ומוכן להורדה'); } }
+      if (d.rvstep) { const f = rvForm(); f.t = clampT(f.t + +d.rvstep); showT(); }
+      if (d.rvadd != null) {
+        const f = rvForm(); readT(); const ta = root.querySelector('#rvNew'); f.text = ta.value; const text = f.text.trim();
+        if (!text) { ta.classList.add('err'); ta.focus(); return; }
+        const list = rvLoad(o, cur); if (list.length >= 20) return;
+        list.push({ t: f.t, time: mmss(f.t), text: text.slice(0, 2000) }); list.sort((a, b) => (+a.t || 0) - (+b.t || 0)); rvSave(o, cur, list); f.text = '';
+        rvRefresh(); root.querySelector('#rvNew')?.focus(); ui.toast(`נוסף לרשימה (${list.length})`);
+      }
+      if (d.rvdel != null) { const list = rvLoad(o, cur); list.splice(+d.rvdel, 1); rvSave(o, cur, list); rvRefresh(); }
+      if (d.rvedit != null) {
+        const list = rvLoad(o, cur); const x = list.splice(+d.rvedit, 1)[0]; if (!x) return; const f = rvForm();
+        if (f.text.trim()) list.push({ t: f.t, time: mmss(f.t), text: f.text.trim() }); // what was in the form goes back to the list
+        f.t = clampT(+x.t || 0); f.text = x.text; rvSave(o, cur, list); rvRefresh(); root.querySelector('#rvNew')?.focus();
+      }
+      if (d.rvseek != null) { const x = rvLoad(o, cur)[+d.rvseek]; const v = root.querySelector('#vid'); if (x && v) { v.currentTime = +x.t || 0; v.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+      if (d.rvsend != null) {
+        const list = rvLoad(o, cur); const f = rvForm(); const ta = root.querySelector('#rvNew'); if (ta) f.text = ta.value;
+        if (f.text.trim()) { readT(); list.push({ t: f.t, time: mmss(f.t), text: f.text.trim().slice(0, 2000) }); }
+        if (!list.length) return;
+        const r = rounds(o, pk);
+        if (!(await ui.confirm(`לשלוח ${list.length === 1 ? 'תיקון אחד' : list.length + ' תיקונים'} לסטודיו?`, `זה סבב התיקונים ה-${r.used + 1} מתוך ${r.allowed}. אחרי השליחה אי אפשר להוסיף לסבב הזה, והסטודיו יתחיל לעבוד על גרסה מתוקנת.`, 'שליחה לתיקון'))) { if (f.text.trim()) { rvSave(o, cur, list); f.text = ''; rvRefresh(); } return; }
+        b.disabled = true;
+        try { await p(LM.flow.revise(o, list.map((x) => ({ time: x.time, text: x.text })))); rvSave(o, cur, []); RVF[o.id] = { t: 0, text: '' }; ui.toast('בקשת התיקון נשלחה לסטודיו'); }
+        catch (err) { b.disabled = false; rvSave(o, cur, list); ui.toast('השליחה נכשלה. הרשימה נשמרה, נסו שוב', 'err'); }
+      }
+      if (d.buyround != null) {
+        const price = roundPrice(); if (!price || !LM.data.buyRound) return;
+        if (!(await ui.confirm(`לקנות סבב תיקונים נוסף ב-${U.money(price)}?`, 'אחרי התשלום ייפתח לכם סבב נוסף, ותוכלו לשלוח עוד רשימת תיקונים.', `לתשלום · ${U.money(price)}`))) return;
+        b.disabled = true;
+        try { const res = await LM.data.buyRound(o.id); if (res && res.redirect) { location.href = res.redirect; return; } ui.toast('נוסף סבב תיקונים. אפשר לשלוח עוד רשימה'); }
+        catch (err) { b.disabled = false; ui.toast(err && err.code === 'price' ? 'אי אפשר לקנות סבב כרגע' : 'התשלום לא הצליח. נסו שוב', 'err'); }
       }
       if (d.dl != null) { const cur = o.delivery.versions[o.delivery.current]; b.disabled = true; try { await LM.files.save(`LifeMovie-${o.code}.mp4`, U.safeUrl(cur.url)); if (!o.delivery.downloadedAt) p({ delivery: { downloadedAt: U.now() } }); } catch (err) { ui.toast('ההורדה בוטלה או נחסמה', 'err'); } b.disabled = false; }
       if (d.zipme != null) zipMine(o, b);

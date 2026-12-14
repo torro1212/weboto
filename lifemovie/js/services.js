@@ -216,6 +216,7 @@ window.LM = window.LM || {};
     data.watchAll = (cb, err) => db.watch(async () => { const j = await db.call('GET', 'orders'); return [j.docs.map((d) => d.path + ':' + d.updated).join('|'), j.docs.map((d) => { const s = d.path.split('/'); return { ...d.data, id: s[3], clientId: s[1] }; })]; }, cb, err);
     // payment is recorded by the server, never by the page
     data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.payment; };
+    data.buyRound = async (oid) => { const j = await db.call('POST', 'pay/round', { order: oid }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j; };
     // stored files (R2): only when the server has the bucket; without it photos stay as docs and big files are not offered
     if (hello.files) data.assets = { upload: (blob, opts) => uploadFile(db, blob, opts), delete: (id) => db.call('POST', 'upload/delete', { id }) };
   }

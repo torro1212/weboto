@@ -87,12 +87,39 @@ window.LM = window.LM || {};
     return patch;
   };
 
-  flow.deliver = (o, cfg, file, note) => {
+  // the studio's videos: an upload stays with the studio until it is sent; a sent one is what the customer watches
+  const sentOf = (o) => U.vals(o.delivery && o.delivery.versions).filter((v) => v.sent !== false);
+  flow.sentVersions = sentOf;
+  flow.addVersion = (o, file, note) => {
     const id = U.id('v');
-    const n = U.vals(o.delivery && o.delivery.versions).length + 1;
-    const patch = { status: 'review', delivery: { current: id, versions: { [id]: { id, n, at: U.now(), url: file.url, assetId: file.assetId || null, name: file.name || `גרסה ${n}`, note: note || '', sessionOnly: !!file.sessionOnly } } }, timeline: ev('version', `הועלתה גרסה ${n} לצפייה`, 'studio') };
-    if (cfgOn(cfg, 'notify')) patch.outbox = LM.notify.messages('review', o, cfg);
+    // a deleted version keeps its number used, so the next upload never repeats one the customer may have seen
+    const n = U.vals(o.delivery && o.delivery.versions).reduce((a, v) => Math.max(a, +v.n || 0), +(o.delivery && o.delivery.lastN) || 0) + 1;
+    return { delivery: { lastN: n, versions: { [id]: { id, n, at: U.now(), url: file.url, assetId: file.assetId || null, name: file.name || `גרסה ${n}`, note: note || '', sessionOnly: !!file.sessionOnly, sent: false } } }, timeline: ev('version-upload', `הועלתה גרסה ${n} (עוד לא נשלחה ללקוח)`, 'studio') };
+  };
+  flow.sendVersion = (o, cfg, vid) => {
+    const v = o.delivery.versions[vid];
+    const patch = { status: 'review', delivery: { current: vid, versions: { [vid]: { sent: true, sentAt: U.now() } } }, timeline: ev('version', `גרסה ${v.n} נשלחה ללקוח לצפייה`, 'studio') };
+    if (cfgOn(cfg, 'notify')) { patch.outbox = LM.notify.messages('review', o, cfg); const mid = Object.keys(patch.outbox)[0]; if (mid) patch.delivery.versions[vid].msg = mid; }
     return patch;
+  };
+  // a version sent by mistake: it disappears for the customer too, and the update that announced it goes with it.
+  // The newest other sent version (if any) becomes the one they watch; with none left, the order is back in production.
+  flow.removeVersion = (o, vid) => {
+    const v = o.delivery.versions[vid];
+    const rest = sentOf(o).filter((x) => x.id !== vid).sort((a, b) => (+b.n || 0) - (+a.n || 0));
+    const patch = { delivery: { versions: { [vid]: null } }, timeline: ev('version-removed', `גרסה ${v.n} נמחקה${v.sent !== false ? ' (גם אצל הלקוח)' : ''}`, 'studio') };
+    if (o.delivery.current === vid) {
+      patch.delivery.current = rest[0] ? rest[0].id : null;
+      if (!rest[0] && ['review', 'revision'].includes(o.status)) patch.status = 'production';
+    }
+    if (v.msg && o.outbox && o.outbox[v.msg]) patch.outbox = { [v.msg]: null };
+    return patch;
+  };
+  // the sample film in one step (for trying the flow)
+  flow.deliver = (o, cfg, file, note) => {
+    const add = flow.addVersion(o, file, note); const vid = Object.keys(add.delivery.versions)[0];
+    const o2 = U.merge(o, add); const send = flow.sendVersion(o2, cfg, vid);
+    return U.merge(add, send);
   };
 
   flow.approve = (o, cfg) => ({ status: 'delivered', deliveredAt: U.now(), delivery: { approvedAt: U.now() }, timeline: ev('approved', 'הלקוח אישר את הסרט', 'client'), outbox: LM.notify.messages('delivered', o, cfg) });
