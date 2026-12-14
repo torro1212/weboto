@@ -17,7 +17,7 @@
  * Fields only the server may set on a customer's order: payment, contact.verified, and the status moves past "new".
  */
 
-const J = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', ...extra } });
+const J = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000; includeSubDomains', ...extra } });
 const bad = (msg, status = 400) => J({ ok: false, error: msg }, status);
 const enc = new TextEncoder();
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -96,14 +96,18 @@ async function makeToken(env, claims) {
 }
 const bearer = (req) => { const h = req.headers.get('authorization') || ''; return h.startsWith('Bearer ') ? h.slice(7) : ''; };
 // files are opened by <video>/<img>/download links, which cannot send a header: the same token rides in a cookie that only /f/ sees
-const COOKIE = 'lm_t';
-const cookieTok = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)lm_t=([A-Za-z0-9_.-]+)/); return m ? m[1] : ''; };
+// __Secure- names: the browser keeps such a cookie only if it came over HTTPS with Secure, so a page on plain HTTP cannot plant one.
+// The old names (lm_t, lm_qa) are still read, and cleared whenever a new cookie is set.
+const COOKIE = '__Secure-lm_t';
+const cookieOf = (req, name) => { const m = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([A-Za-z0-9_.-]+)')); return m ? m[1] : ''; };
+const cookieTok = (req) => cookieOf(req, '__Secure-lm_t') || cookieOf(req, 'lm_t');
 const setCookie = (token, to) => `${COOKIE}=${token}; Path=/f/; Max-Age=${(to ? 180 : 365) * 86400}; HttpOnly; Secure; SameSite=Lax`;
 // the studio's check pages under /qa/ open only for an admin: a pages link sends no header, so an admin's token rides in a cookie that only /qa/ sees, for 12 hours
-const QA_COOKIE = 'lm_qa';
-const qaTok = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)lm_qa=([A-Za-z0-9_.-]+)/); return m ? m[1] : ''; };
+const QA_COOKIE = '__Secure-lm_qa';
+const qaTok = (req) => cookieOf(req, '__Secure-lm_qa') || cookieOf(req, 'lm_qa');
 const qaCookie = (token) => token ? `${QA_COOKIE}=${token}; Path=/qa/; Max-Age=${12 * 3600}; HttpOnly; Secure; SameSite=Lax` : `${QA_COOKIE}=; Path=/qa/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
-const withCookies = (res, list) => { for (const c of list) res.headers.append('set-cookie', c); return res; };
+const OLD_COOKIES = ['lm_t=; Path=/f/; Max-Age=0; HttpOnly; Secure; SameSite=Lax', 'lm_qa=; Path=/qa/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'];
+const withCookies = (res, list) => { for (const c of [...list, ...OLD_COOKIES]) res.headers.append('set-cookie', c); return res; };
 async function readToken(env, req, raw) {
   const t = raw != null ? raw : bearer(req);
   const [body, sig] = t.split('.');
@@ -1011,6 +1015,7 @@ async function fileGet(req, env, url) {
     'content-type': FILE_TYPES.has(row.type) ? row.type : 'application/octet-stream',
     'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
     'content-security-policy': "default-src 'none'; img-src 'self'; media-src 'self'; sandbox", 'referrer-policy': 'no-referrer',
+    'strict-transport-security': 'max-age=31536000; includeSubDomains', 'cross-origin-resource-policy': 'same-origin',
     'content-disposition': `${url.searchParams.has('dl') ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.name)}`,
   });
   if (row.type === 'application/pdf') h.delete('content-security-policy'); // the browser's PDF viewer does not open under a sandbox

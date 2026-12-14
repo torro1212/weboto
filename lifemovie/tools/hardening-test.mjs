@@ -56,4 +56,10 @@ for (let c = 100000; c < 100050; c++) assert.notEqual(row.hash, sha('0508888888:
 sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run('0508888889', sha('0508888889:123456'), Date.now() + 600000, Date.now() - 60000);
 x = await go('POST', '/api/otp/verify', { body: { to: '0508888889', code: '123456' }, ip: '9.9.9.2' }); assert.equal(x.j.ok, false);
 
+// 4. login cookies use the __Secure- names; the old names are still read and are cleared
+const an = await W.fetch(new Request('https://lm.test/api/anon', { method: 'POST' }), env);
+const sc = an.headers.get('set-cookie'); assert.match(sc, /^__Secure-lm_t=[^;]+; Path=\/f\/;.*HttpOnly; Secure/); assert.match(sc, /lm_t=; Path=\/f\/; Max-Age=0/);
+// 5. HSTS covers subdomains
+assert.match(an.headers.get('strict-transport-security'), /includeSubDomains/);
+
 console.log('hardening passed');
