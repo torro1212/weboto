@@ -312,11 +312,21 @@ async function docQuota(env, req, me, path, next, isNew) {
 
 /* ---------- documents ---------- */
 async function getDoc(env, path) { const r = await env.DB.prepare('SELECT data, updated FROM docs WHERE path=?').bind(path).first(); return r ? { data: JSON.parse(r.data), updated: r.updated } : null; }
-async function putDoc(env, path, data) {
+// prev: the doc as read before this write (or null when it did not exist). With it, the write lands only if nobody
+// changed the doc since that read, and the answer says whether it landed; without it, the write always lands.
+async function putDoc(env, path, data, prev) {
   const s = JSON.stringify(data);
   if (s.length > MAX_DOC) { const e = new Error('too_big'); e.status = 413; throw e; }
-  await env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, parent=excluded.parent, updated=excluded.updated').bind(path, parentOf(path), s, now()).run();
+  if (prev === undefined) {
+    await env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, parent=excluded.parent, updated=excluded.updated').bind(path, parentOf(path), s, now()).run();
+    return true;
+  }
+  const r = prev
+    ? await env.DB.prepare('UPDATE docs SET data=?, parent=?, updated=? WHERE path=? AND updated=?').bind(s, parentOf(path), Math.max(now(), prev.updated + 1), path, prev.updated).run()
+    : await env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO NOTHING').bind(path, parentOf(path), s, now()).run();
+  return !!(r && r.meta && r.meta.changes);
 }
+const busy = () => bad('busy', 409);
 async function listDocs(env, parent) {
   const r = await env.DB.prepare('SELECT path, data, updated FROM docs WHERE parent=? ORDER BY path').bind(parent).all();
   return r.results.map((x) => ({ path: x.path, data: JSON.parse(x.data), updated: x.updated }));
@@ -338,11 +348,20 @@ async function docRoute(env, req, me, url) {
   }
   const body = await req.json().catch(() => null);
   if (!body || !isObj(body.data)) return bad('body');
+  if (req.method !== 'PUT' && req.method !== 'PATCH') return bad('method', 405);
+  // two saves at once (the studio and the customer, or two tabs) used to overwrite each other: each save now lands only
+  // on the version it was built from, and is built again from the newer version when another save got there first
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await saveDoc(env, req, me, path, body);
+    if (r !== 'retry') return r;
+  }
+  return busy();
+}
+async function saveDoc(env, req, me, path, body) {
   const prev = await getDoc(env, path);
   let next;
   if (req.method === 'PUT') next = body.data;
-  else if (req.method === 'PATCH') { if (!prev) return bad('missing', 404); next = merge(prev.data, body.data); }
-  else return bad('method', 405);
+  else { if (!prev) return bad('missing', 404); next = merge(prev.data, body.data); }
   if (!me.admin && isOrder(path)) {
     const [, uid, , oid] = path.split('/');
     if (!prev && (await orderIdTaken(env, oid, path))) return bad('id', 409);
@@ -352,7 +371,7 @@ async function docRoute(env, req, me, url) {
   if (!me.admin) { const q = await docQuota(env, req, me, path, next, !prev); if (q) return q; }
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
   if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
-  await putDoc(env, path, next);
+  if (!(await putDoc(env, path, next, prev))) return 'retry';
   if (me.admin && isOrder(path)) await readySms(env, req, path, prev && prev.data, next);
   return J({ ok: true });
 }
@@ -632,7 +651,7 @@ async function pay(env, req, me) {
   const next = merge(o, { ...patch, status: 'materials', paidAt: iso(), payment });
   const cfgDoc = await getDoc(env, 'config/main');
   next.txDoc = txDocOf(next, payment, cfgDoc ? cfgDoc.data : {});
-  await putDoc(env, path, next);
+  if (!(await putDoc(env, path, next, d))) return busy(); // a second press while the first was being saved
   // the transaction document goes out by SMS with a link to the personal area, once a real provider charges (never for a mock payment)
   if (env.PAY_MODE !== 'mock') await txDocSms(env, req, path, next);
   return J({ ok: true, payment, txDoc: next.txDoc });
@@ -684,11 +703,12 @@ async function payRound(env, req, me) {
   const id = 'rp' + rand(6).replace(/[-_]/g, 'x');
   const ref = 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5);
   const n = Math.max(0, Math.floor(+o.extraRounds || 0)) + 1;
-  await putDoc(env, path, merge(o, {
+  const saved = await putDoc(env, path, merge(o, {
     extraRounds: n,
     roundPayments: { [id]: { id, amount, ref, at: iso(), method: 'בדיקה (ללא חיוב)', mock: true } },
     timeline: { ['t' + id]: { id: 't' + id, at: iso(), type: 'paid', by: 'client', text: `נקנה סבב תיקונים נוסף (${amount} ₪)` } },
-  }));
+  }), d);
+  if (!saved) return busy(); // a double press buys one round, not two
   return J({ ok: true, extraRounds: n, amount });
 }
 
