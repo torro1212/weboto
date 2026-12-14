@@ -74,6 +74,9 @@ window.LM = window.LM || {};
     const badge = { approved: ['ok', 'הלקוח אישר'], changes: ['bad', 'הלקוח ביקש שינוי'], review: ['gold', 'אצל הלקוח לשמיעה'], waiting: ['mute', 'עוד לא נשלח'] }[sg.state];
     return `<section class="card" style="margin-bottom:16px"><div class="row between" style="margin-bottom:6px"><h2 class="as-h3">${ic('music')} השיר לסרט</h2><span class="badge ${badge[0]}">${badge[1]}</span></div>
       <p class="small" style="margin-bottom:12px">${asked}</p>
+      ${(() => { const br = LM.flow.songBrief(o); if (br.empty) return '<p class="small muted" style="margin-bottom:12px">הלקוח לא מילא פרטים לשיר.</p>'; return `<dl class="kv" style="margin-bottom:10px">${br.lines.map(([k, v]) => `<dt>${esc(k)}</dt><dd dir="rtl">${U.bidi(v)}</dd>`).join('')}</dl>
+        ${br.style ? `<label class="f tiny">סגנון ל-Suno (Style of Music)</label><div class="row" style="gap:6px;margin-bottom:8px"><code class="in sm grow" dir="ltr" style="white-space:normal">${esc(br.style)}</code><button class="btn sm ghost" data-copysong="style">${ic('copy', 's')} העתקה</button></div>` : ''}
+        ${br.lyrics ? `<div class="row" style="gap:6px;margin-bottom:12px"><button class="btn sm ghost" data-copysong="lyrics">${ic('copy', 's')} העתקת ההנחיות למילים</button><span class="tiny muted">שם השיר והאמן להשראה בלבד. לא כותבים אותם בסגנון ב-Suno.</span></div>` : ''}`; })()}
       ${sg.open ? `<div class="req" style="margin-bottom:12px"><b class="small">הלקוח ביקש שינוי (גרסה ${esc(String((sg.s.versions[sg.open.version] || {}).n || ''))}):</b><p dir="rtl">${U.bidi(sg.open.text)}</p><p class="tiny muted">${U.fmtTime(sg.open.at)} · העלו גרסה חדשה ושלחו אותה ללקוח</p></div>` : ''}
       ${sg.s.approvedAt ? `<div class="notice" style="margin-bottom:12px;background:var(--okBg);color:var(--ok)">${ic('check', 's')}<span>הלקוח אישר את השיר ב־${U.fmtTime(sg.s.approvedAt)}. אפשר לשלב אותו בסרט.</span></div>` : ''}
       ${!sg.s.approvedAt ? `<span class="drop" data-for="songIn" role="button" tabindex="0"><span class="ic">${ic('music', 'l')}</span><b>בחירת קובץ שמע</b><span class="muted small">MP3, M4A או WAV מ-Suno</span></span><input type="file" id="songIn" class="sr" tabindex="-1" aria-label="קובץ שמע של השיר" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/ogg,audio/webm,.mp3,.m4a,.wav">
@@ -450,6 +453,7 @@ window.LM = window.LM || {};
         if (!(await ui.confirm(`למחוק את גרסה ${v.n}?`, txt, 'מחיקה', true))) return;
         await patch(o, LM.flow.removeVersion(o, d.delv)); await LM.storage.remove(v.assetId); ui.toast('הגרסה נמחקה');
       }
+      if (d.copysong) { const br = LM.flow.songBrief(o); return ui.copy(d.copysong === 'style' ? br.style : br.lyrics); }
       if (d.sendsong) {
         const v = o.song.versions[d.sendsong]; if (!v) return;
         if (!(await ui.confirm(`לשלוח את השיר (גרסה ${v.n}) ללקוח?`, 'השיר יופיע באזור האישי של הלקוח, עם עדכון שהוא מוכן לשמיעה. הלקוח יוכל לאשר אותו או לבקש שינוי. לא נשלח SMS.', 'שליחה ללקוח'))) return;

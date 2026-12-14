@@ -467,7 +467,7 @@ window.LM = window.LM || {};
       <div class="st-sec"><h4>קריינות</h4><div class="pick-grid">${narr.map((n) => `<button type="button" class="pick" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${narrOk ? '' : '<p class="f-help">קריינות מקצועית כלולה בחבילות קלאסי ופרימיירה.</p>'}</div>
       <div class="st-sec"><h4>מוזיקה</h4><div class="pick-grid">${music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${esc(n.label)}</button>`).join('')}</div>
         ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="איזה שיר או אמן? (שם השיר והאמן)" value="${esc(o.style.song)}" placeholder="שם השיר והאמן"><p class="f-help">נלחין לסרט מוזיקה מקורית בסגנון הזה. בשיר עצמו לא נשתמש, בגלל זכויות יוצרים.</p>` : ''}
-        ${o.extras.includes('song') ? `<label class="f" for="sSong" style="margin-top:12px">השיר המקורי: מה חשוב שיהיה בו? <span class="muted">(לא חובה)</span></label><textarea class="in" id="sSong" data-bind="style.songBrief" rows="3" placeholder="מילים, ביטויים, שמות, סגנון מוזיקלי שהוא אוהב">${esc(o.style.songBrief || '')}</textarea>` : ''}</div>
+        ${LM.flow.hasSong(o) ? songBriefForm(o) : ''}</div>
       ${C.qtyOf(o, 'dream') ? `<div class="st-sec"><h4>החלומות שמתגשמים: איזה חלום להגשים בכל סצנה?</h4>${Array.from({ length: C.qtyOf(o, 'dream') }, (_, i) => `<label class="f" for="sDream${i}">חלום ${i + 1}</label><textarea class="in" id="sDream${i}" data-bind="style.dreams.${i}" rows="2" placeholder="${i ? 'חלום נוסף' : 'למשל: להבקיע בגמר בטדי, להטיס מטוס קרב, לשיר על במה בקיסריה'}">${esc(LM.dreamText(o, i))}</textarea>`).join('')}</div>` : ''}
       ${tr ? '' : `<div class="st-sec"><h4>הומור</h4><div class="pick-grid four">${C.humor.map((h, i) => `<button type="button" class="pick" data-hum="${i}" aria-pressed="${i === +o.style.humor}">${h}</button>`).join('')}</div></div>`}
       <div class="st-sec"><h4>מה ייכנס לסרט</h4><div class="chips">${C.elements.map((e) => `<button type="button" class="chip" data-el="${e.id}" aria-pressed="${o.style.elements.includes(e.id)}">${esc(e.label)}</button>`).join('')}</div></div>
@@ -577,6 +577,7 @@ window.LM = window.LM || {};
       else if (d.narr) { o.style.narration = d.narr; save(); redraw(); }
       else if (d.hum != null) { o.style.humor = +d.hum; save(); redraw(); }
       else if (d.music) { o.style.music = d.music; save(); redraw(); }
+      else if (d.sb && C.songBrief[d.sb]) { o.style[d.sb] = o.style[d.sb] === d.v ? '' : d.v; save(); redraw(); }
       else if (d.el) { const el = o.style.elements; o.style.elements = el.includes(d.el) ? el.filter((x) => x !== d.el) : [...el, d.el]; save(); redraw(); }
       else if (d.chan) { o.contact.channel = d.chan; save(); redraw(); }
       else if (d.rm) { if (o.photos[d.rm]) { o.photos[d.rm].removed = true; LM.data.patch(LM.data.uid, o.id, { photos: { [d.rm]: { removed: true } } }); redraw(); ui.toast('התמונה הוסרה'); } }
@@ -856,6 +857,17 @@ window.LM = window.LM || {};
       <button type="button" class="btn gold block" data-rvsend style="margin-top:14px" ${list.length ? '' : 'disabled'}>${ic('send', 's')} סיימתי, שלח לתיקון${list.length ? ` (${list.length})` : ''}</button>`
       : canBuy ? `<button type="button" class="btn block" data-buyround style="margin-top:10px">${ic('plus', 's')} קניית סבב תיקונים נוסף · ${U.money(price)}</button>` : ''}
     </section>`;
+  }
+
+  // what helps write the song: all optional, a tap picks and a second tap clears
+  function songBriefForm(o) {
+    const B = C.songBrief; const st = o.style; const inst = st.songVoice === 'none';
+    const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${st[k] === x[0]}">${x[1]}</button>`).join('')}</div></div>`;
+    return `<div class="sb-box" style="margin-top:14px"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
+      ${row('songGenre')}${row('songVoice')}${inst ? '' : row('songLang')}${row('songTempo')}${row('songMood', C.songMoodsFor(o))}
+      ${inst ? '' : `<label class="f" for="sSong" style="margin-top:10px">מה להכניס למילים?</label><textarea class="in" id="sSong" data-bind="style.songBrief" rows="3" maxlength="1500" placeholder="שמות, כינויים, בדיחות פנימיות, משפט שאומרים תמיד, רגעים שחשוב שיופיעו">${esc(st.songBrief || '')}</textarea>
+      <label class="f" for="sSongAvoid" style="margin-top:10px">משהו שלא להכניס?</label><input class="in" id="sSongAvoid" data-bind="style.songAvoid" maxlength="300" value="${esc(st.songAvoid || '')}" placeholder="נושא רגיש, שם, מילה">`}
+    </div>`;
   }
 
   LM.client.track = (oid) => {

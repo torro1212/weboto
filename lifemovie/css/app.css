@@ -688,3 +688,4 @@ bdi.lt{white-space:normal}
 button.rv-at{border:0;cursor:pointer;color:inherit;font:inherit}
 button.rv-at:hover{background:var(--line2)}
 .rv-ops{display:flex;gap:10px;flex-basis:100%;padding-inline-start:30px}
+.sb-box{border:1px solid var(--line2);border-radius:12px;padding:12px}.sb-box h4{margin-bottom:6px}.sb-row{margin-top:10px}.sb-row .f{display:block;margin-bottom:4px}

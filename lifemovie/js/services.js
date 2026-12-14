@@ -657,6 +657,7 @@ ${JSON.stringify(brief)}`;
     add('עריכה', 'עריכה ראשית ותזמון כתוביות');
     if ((o.extras || []).includes('minute') && C.extraMinutes(o)) add('עריכה', `הארכת הסרט: ${C.minutesLabel(C.extraMinutes(o))}`);
     if ((o.extras || []).includes('song')) add('סאונד', 'כתיבה והלחנה של שיר מקורי' + (o.style && o.style.songBrief ? ': ' + o.style.songBrief.slice(0, 80) : ''));
+    if (LM.flow && LM.flow.hasSong(o) && LM.flow.songBrief(o).style) add('סאונד', 'סגנון ל-Suno: ' + LM.flow.songBrief(o).style);
     if (LM.flow && LM.flow.hasSong(o)) add('סאונד', 'שליחת השיר ללקוח לשמיעה (לשונית מסירה) וקבלת אישור לפני השילוב בסרט');
     if ((o.extras || []).includes('dream')) for (let i = 0; i < C.qtyOf(o, 'dream'); i++) { const t = LM.dreamText(o, i); add('סצנות', `סצנת חלום ${i + 1}` + (t ? ': ' + t.slice(0, 80) : ' (לברר עם הלקוח מה החלום)')); }
     if ((o.extras || []).includes('trailer')) add('עריכה', 'גרסת טריילר 30 שניות');

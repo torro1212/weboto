@@ -174,6 +174,20 @@ window.LM = window.LM || {};
     return { song: { notes: { [id]: { id, at: U.now(), text: t, version: o.song.current } } }, timeline: ev('song-changes', 'הלקוח ביקש שינוי בשיר: ' + t.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
   };
 
+  flow.songBrief = (o) => {
+    const st = (o && o.style) || {}; const B = C.songBrief; const pick = (k) => (B[k].opts.find((x) => x[0] === st[k]) || null);
+    const g = pick('songGenre'), v = pick('songVoice'), l = pick('songLang'), t = pick('songTempo'), m = pick('songMood'); const inst = !!(v && v[0] === 'none');
+    const lines = [];
+    if (st.music === 'special' && st.song) lines.push(['השראה (לא השיר עצמו)', st.song]);
+    for (const [k, x] of [['songGenre', g], ['songVoice', v], ['songLang', inst ? null : l], ['songTempo', t], ['songMood', m]]) if (x) lines.push([B[k].label, x[1]]);
+    const words = inst ? '' : String(st.songBrief || '').trim(); const avoid = inst ? '' : String(st.songAvoid || '').trim();
+    if (words) lines.push(['מה להכניס למילים', words]); if (avoid) lines.push(['מה לא להכניס', avoid]);
+    const style = [l && !inst ? l[2] : '', g ? g[2] : '', v ? v[2] : '', t ? t[2] : '', m ? m[2] : ''].filter(Boolean).join(', ');
+    const hero = (o && o.hero && (o.hero.nickname || o.hero.name)) || '';
+    const lyrics = inst ? '' : [`שיר ${C.isTribute(o) ? 'לזכר' : 'על'} ${hero}`.trim(), words ? 'להכניס: ' + words : '', avoid ? 'לא להכניס: ' + avoid : ''].filter(Boolean).join('\n');
+    return { lines, style, lyrics, instrumental: inst, empty: !lines.length };
+  };
+
   flow.ev = ev;
   LM.flow = flow;
 })();

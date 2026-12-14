@@ -168,6 +168,15 @@ window.LM = window.LM || {};
     { id: 'orchestral', label: 'תזמורתית' }, { id: 'upbeat', label: 'שמחה וקצבית' },
     { id: 'special', label: 'בסגנון של שיר שאנחנו אוהבים' }, { id: 'strings', label: 'מיתרים עדינים' },
   ];
+  // the song brief (orders with a song): Hebrew for the customer, English words for Suno's style box
+  C.songBrief = {
+    songGenre: { label: 'סגנון השיר', opts: [['pop', 'פופ', 'pop'], ['ballad', 'בלדה', 'ballad'], ['israeli', 'ישראלי קלאסי', 'classic Israeli folk-pop'], ['mizrahi', 'מזרחי', 'Mizrahi, Middle Eastern pop'], ['rock', 'רוק', 'rock'], ['acoustic', 'אקוסטי', 'acoustic guitar'], ['kids', 'שיר ילדים', "children's song"]] },
+    songVoice: { label: 'מי שר', opts: [['male', 'זמר', 'male vocals'], ['female', 'זמרת', 'female vocals'], ['duet', 'דואט', 'male and female duet'], ['choir', 'מקהלה', 'choir vocals'], ['none', 'בלי שירה', 'instrumental']] },
+    songLang: { label: 'שפה', opts: [['he', 'עברית', 'Hebrew'], ['en', 'אנגלית', 'English']] },
+    songTempo: { label: 'קצב', opts: [['slow', 'איטי', 'slow tempo'], ['mid', 'בינוני', 'mid-tempo'], ['fast', 'קצבי', 'upbeat, fast tempo']] },
+    songMood: { label: 'אווירה של השיר', opts: [['happy', 'שמח', 'happy'], ['moving', 'מרגש', 'emotional, heartfelt'], ['festive', 'חגיגי', 'festive, celebratory'], ['nostalgic', 'נוסטלגי', 'nostalgic'], ['calm', 'שקט', 'calm, gentle'], ['hopeful', 'מחזק', 'hopeful, warm']] },
+  };
+  C.songMoodsFor = (o) => (C.isTribute(o) ? ['moving', 'nostalgic', 'calm', 'hopeful'] : ['happy', 'moving', 'festive', 'nostalgic']);
   C.musicFor = (o) => (C.isTribute(o) ? [C.music[0], C.music[5], { id: 'special', label: tpl(o, '{בסגנון השיר שהוא אהב|בסגנון השיר שהיא אהבה|בסגנון השיר שהם אהבו}') }] : C.music.slice(0, 5));
   C.memorial = [['azkara', 'אזכרה'], ['shloshim', 'שלושים'], ['year', 'שנה'], ['other', 'אחר']];
   C.humor = ['בלי הומור', 'קורטוב', 'בנדיבות', 'הרבה צחוק'];
