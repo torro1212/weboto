@@ -9,6 +9,9 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "lifemovie-files" }],
   "d1_databases": [{ "binding": "DB", "database_name": "lifemovie", "database_id": "22a6a135-3a17-46e7-9a5b-63d8bc597415" }],
   "observability": { "enabled": true },
+  // the site is served on workers.dev only; preview links of uploaded versions stay off, so only the deployed version answers
+  "workers_dev": true,
+  "preview_urls": false,
   // daily at 03:17 UTC: deletes unpaid drafts after 30 days and original materials after the retention period (worker/index.js runRetention)
   "triggers": { "crons": ["17 3 * * *"] },
   "vars": {

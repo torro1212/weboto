@@ -168,6 +168,8 @@ window.LM = window.LM || {};
       let hello = null;
       try { const ac = new AbortController(); setTimeout(() => ac.abort(), 4000); const r = await fetch('/api/hello', { signal: ac.signal, cache: 'no-store' }); hello = r.ok ? await r.json() : null; } catch (e) {}
       if (hello && hello.app === 'lifemovie') return initCloudflare(hello);
+      // on the live site the demo below would look like the real thing but keep orders only in this browser: say the site is unreachable instead
+      if (/(\.workers\.dev|(^|\.)lifemovie\.co\.il)$/.test(location.hostname)) { data.mode = 'down'; data.down = true; return; }
     }
     let db = null, user = null;
     const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.protocol === 'file:';
@@ -206,6 +208,7 @@ window.LM = window.LM || {};
     if (tokGet()) { try { me = await db.call('GET', 'me'); } catch (e) { me = null; } }
     if (!me || !me.uid) { const a = await db.call('POST', 'anon'); tokSet(a.token); me = { uid: a.uid, to: null, admin: false }; }
     data.uid = me.uid; data.isStudio = !!me.admin; data.isOwner = !!me.admin;
+    data.mfa = me.mfa || null; // a studio phone before its second step: 'login' (a fresh code first), 'need' (the app's code) or 'enroll' (set the app up)
     // the login shown on the page follows the server's token
     const s = LM.auth.session();
     if (me.token) tokSet(me.token); // the server renews a login that is in use
@@ -214,6 +217,14 @@ window.LM = window.LM || {};
     LM.auth.provider = 'server'; LM.auth.endpoint = '/api';
     // the studio reads every order in one request
     data.watchAll = (cb, err) => db.watch(async () => { const j = await db.call('GET', 'orders'); return [j.docs.map((d) => d.path + ':' + d.updated).join('|'), j.docs.map((d) => { const s = d.path.split('/'); return { ...d.data, id: s[3], clientId: s[1] }; })]; }, cb, err);
+    // the studio's second step (an authenticator app); on success the page reloads as the studio
+    data.mfaSetup = () => db.call('POST', 'mfa/setup');
+    data.mfaVerify = async (code) => {
+      const r = await fetch('/api/mfa', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: JSON.stringify({ code }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok && j.token) { tokSet(j.token); setTimeout(() => location.reload(), 30); }
+      return { ok: !!j.ok, reason: j.reason || (r.status === 403 ? 'login' : 'server') };
+    };
     // payment is recorded by the server, never by the page
     data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.payment; };
     data.buyRound = async (oid) => { const j = await db.call('POST', 'pay/round', { order: oid }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j; };
@@ -249,7 +260,7 @@ window.LM = window.LM || {};
   data.setAccount = (a) => {
     if (data.backend !== 'cf' || !a || !a.token) return;
     const wasAdmin = data.isStudio;
-    tokSet(a.token); data.uid = a.uid;
+    tokSet(a.token); data.uid = a.uid; data.mfa = a.mfa || null;
     if (!!a.admin !== wasAdmin) { setTimeout(() => location.reload(), 30); return; }
     mineSubs.forEach((m) => { m.unsub && m.unsub(); m.start(); });
   };

@@ -24,11 +24,12 @@ const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 const b64uStr = (s) => b64u(enc.encode(s));
 const unb64uStr = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
 const sha256 = async (s) => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const eqStr = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return !d; };
 const rand = (n = 12) => b64u(crypto.getRandomValues(new Uint8Array(n)));
 const now = () => Date.now();
 const iso = () => new Date().toISOString();
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const merge = (a, b) => { const out = isObj(a) ? { ...a } : {}; for (const [k, v] of Object.entries(b || {})) out[k] = isObj(v) && isObj(out[k]) ? merge(out[k], v) : v; return out; };
+const merge = (a, b) => { const out = isObj(a) ? { ...a } : {}; for (const [k, v] of Object.entries(b || {})) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; out[k] = isObj(v) && isObj(out[k]) ? merge(out[k], v) : v; } return out; };
 const normPhone = (p) => String(p || '').replace(/[^\d]/g, '').replace(/^972/, '0');
 const isMobile = (p) => /^05\d{8}$/.test(p);
 const isMail = (m) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/.test(m);
@@ -40,6 +41,9 @@ const MAX_DOC = 1_900_000;
 /* ---------- small key/value in D1 ---------- */
 async function meta(env, k) { const r = await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first(); return r ? r.v : null; }
 async function setMeta(env, k, v) { await env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run(); }
+// one JSON line per security event in the Worker's logs (Cloudflare Observability): logins, failures, studio steps, the SMS ceiling.
+// Only a short hash of the phone / email is written, never the value or a code.
+const secLog = async (event, f = {}) => { try { const o = { sec: event, at: iso(), ...f }; if (o.to) o.to = (await sha256('log:' + o.to)).slice(0, 10); console.log(JSON.stringify(o)); } catch (e) {} };
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -57,15 +61,34 @@ async function ensureSchema(env) {
   schemaReady = true;
 }
 
-/* ---------- signed tokens (the signing key is made once and kept in D1, never sent anywhere) ---------- */
-let keyCache = null;
-async function signKey(env) {
-  if (keyCache) return keyCache;
+/* ---------- signed tokens ----------
+ * SIGN_KEY (a Worker secret, set in Cloudflare) signs every login. Before it existed the key was made once and kept in D1 (meta sign_key):
+ * that older key still opens customer logins made before the move, until LEGACY_KEY_UNTIL, so nobody is signed out. It never opens the studio,
+ * and a customer login it opened is signed again with SIGN_KEY on the next visit. After that date the nightly run deletes it from D1.
+ * Without SIGN_KEY everything runs on the D1 key, as before. */
+const LEGACY_KEY_UNTIL = Date.parse('2027-03-01T00:00:00Z');
+const hmacKey = (raw) => crypto.subtle.importKey('raw', enc.encode(raw), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+const keyCache = {};
+const secretKey = (env) => (typeof env.SIGN_KEY === 'string' && env.SIGN_KEY.length >= 32 ? env.SIGN_KEY : '');
+async function legacyKey(env, create) {
+  if (keyCache.legacy) return keyCache.legacy;
   let raw = await meta(env, 'sign_key');
-  if (!raw) { raw = rand(32); await env.DB.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('sign_key', raw).run(); raw = await meta(env, 'sign_key'); }
-  keyCache = await crypto.subtle.importKey('raw', enc.encode(raw), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
-  return keyCache;
+  if (!raw && create) { raw = rand(32); await env.DB.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('sign_key', raw).run(); raw = await meta(env, 'sign_key'); }
+  return raw ? (keyCache.legacy = await hmacKey(raw)) : null;
 }
+async function signKey(env) {
+  const k = secretKey(env);
+  if (!k) return legacyKey(env, true);
+  if (keyCache.raw !== k) { keyCache.raw = k; keyCache.secret = await hmacKey(k); }
+  return keyCache.secret;
+}
+const sigOk = async (key, body, sig) => {
+  if (!key) return false;
+  const want = b64u(await crypto.subtle.sign('HMAC', key, enc.encode(body)));
+  if (want.length !== sig.length) return false;
+  let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i);
+  return !diff;
+};
 async function makeToken(env, claims) {
   const body = b64uStr(JSON.stringify({ ...claims, iat: now() }));
   const sig = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode(body)));
@@ -85,24 +108,35 @@ async function readToken(env, req, raw) {
   const t = raw != null ? raw : bearer(req);
   const [body, sig] = t.split('.');
   if (!body || !sig) return null;
-  const want = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode(body)));
-  if (want.length !== sig.length) return null;
-  let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i);
-  if (diff) return null;
+  let legacy = false;
+  if (!(await sigOk(await signKey(env), body, sig))) {
+    if (!secretKey(env) || now() > LEGACY_KEY_UNTIL || !(await sigOk(await legacyKey(env, false), body, sig))) return null;
+    legacy = true;
+  }
   try {
     const c = JSON.parse(unb64uStr(body));
     // a login stays while it is used: /api/me renews it, so only 180 days without any visit ask for a new code
     const maxAge = c.to ? 180 * 86400000 : 365 * 86400000;
     if (!c.uid || now() - c.iat > maxAge) return null;
+    if (legacy) { c.legacy = true; delete c.adm; }
     return c;
   } catch (e) { return null; }
 }
 async function admins(env) { try { return JSON.parse((await meta(env, 'admins')) || '[]').map(normTo); } catch (e) { return []; } }
+/* The studio needs two steps: the one-time code (SMS / email) and then a 6-digit code from an authenticator app (TOTP).
+ * The second step is asked within 15 minutes of the first, and the studio stays open for 12 hours; after that the same login
+ * is an ordinary customer login until both steps are done again. The app's secret is made at the first studio login (mfa/setup). */
+const ADMIN_TTL = 12 * 3600000;
+const MFA_FRESH = 15 * 60000;
 async function who(env, req, raw) {
   const c = await readToken(env, req, raw);
   if (!c) return { uid: null, to: null, admin: false };
-  const admin = !!(c.to && (await admins(env)).includes(c.to));
-  return { uid: c.uid, to: c.to || null, admin };
+  const listed = !!(c.to && (await admins(env)).includes(c.to));
+  const admin = !!(listed && c.adm && now() - c.adm < ADMIN_TTL && now() >= c.adm - 60000);
+  const me = { uid: c.uid, to: c.to || null, admin };
+  // a listed phone without the second step: the page shows the right next step (a fresh code, or the app code, or setting the app up)
+  if (listed && !admin) me.mfa = !c.lt || now() - c.lt > MFA_FRESH ? 'login' : (await meta(env, 'totp:' + c.to)) ? 'need' : 'enroll';
+  return me;
 }
 const accountUid = async (to) => 'u-' + (await sha256('lm-account:' + to)).slice(0, 22);
 
@@ -330,21 +364,26 @@ async function sendOtp(env, req) {
   const ip = req.headers.get('cf-connecting-ip') || 'x';
   const hour = now() - 3600000;
   const day = now() - 86400000;
-  const [byDest, byIp, ipDay, all, last] = await Promise.all([
+  // a phone / email that already has an account (or is the studio's) is "known": the daily ceiling below is only for new ones,
+  // so a script that sends codes to random numbers cannot stop customers and the studio from logging in
+  const known = (await admins(env)).includes(to) || !!(await (async () => { const b = 'clients/' + (await accountUid(to)); return env.DB.prepare('SELECT 1 FROM docs WHERE path>=? AND path<? LIMIT 1').bind(b, b + '0').first(); })());
+  const [byDest, byPair, byIp, ipDay, all, last] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind(to, hour).first(),
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('pair:' + to + '|' + ip, hour).first(),
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('ip:' + ip, hour).first(),
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('ip:' + ip, day).first(),
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('all', day).first(),
     env.DB.prepare('SELECT sent FROM otp WHERE dest=?').bind(to).first(),
   ]);
-  if (byDest.n >= 5 || byIp.n >= 10 || ipDay.n >= 30) return bad('rate', 429);
-  // a ceiling for the whole site, so a script with many addresses cannot run up the SMS bill (OTP_DAILY_CAP, default 300 a day)
-  if (all.n >= (parseInt(env.OTP_DAILY_CAP, 10) || 300)) { console.error('otp daily cap reached'); return bad('busy', 429); }
+  // one phone: 6 codes an hour, at most 3 of them from one address, so one sender cannot use up the owner's own requests
+  if (byDest.n >= 6 || byPair.n >= 3 || byIp.n >= 10 || ipDay.n >= 30) return bad('rate', 429);
+  // a ceiling for new phones / emails on the whole site, so a script with many addresses cannot run up the SMS bill (OTP_DAILY_CAP, default 300 a day)
+  if (!known && all.n >= (parseInt(env.OTP_DAILY_CAP, 10) || 300)) { await secLog('otp_cap', { ip }); return bad('busy', 429); }
   if (last && now() - last.sent < 30000) return bad('wait', 429);
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   await env.DB.batch([
     env.DB.prepare('INSERT INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash, exp=excluded.exp, tries=0, sent=excluded.sent').bind(to, await sha256(to + ':' + code), now() + 10 * 60000, now()),
-    env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?),(?,?)').bind(to, now(), 'ip:' + ip, now(), 'all', now()),
+    env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?),(?,?),(?,?)').bind(to, now(), 'pair:' + to + '|' + ip, now(), 'ip:' + ip, now(), known ? 'known' : 'all', now()),
     env.DB.prepare('DELETE FROM sendlog WHERE at<?').bind(now() - 86400000),
   ]);
   const sent = await deliver(env, channel, to, code, new URL(req.url).hostname);
@@ -435,13 +474,20 @@ async function verifyOtp(env, req) {
   const to = normTo(b.to); const code = String(b.code || '').replace(/\D/g, '');
   const row = await env.DB.prepare('SELECT hash, exp, tries FROM otp WHERE dest=?').bind(to).first();
   if (!row || now() > row.exp) return J({ ok: false, reason: 'expired' });
-  // 5 wrong tries per code, and at most 10 wrong tries a day for one phone / email (a new code does not reset this),
-  // so guessing a 6-digit code stays hopeless even for someone who asks for codes all day
-  const fails = await env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('fail:' + to, now() - 86400000).first();
-  if (row.tries >= 5 || fails.n >= 10) return J({ ok: false, reason: 'tries' });
-  if ((await sha256(to + ':' + code)) !== row.hash) {
-    await env.DB.batch([env.DB.prepare('UPDATE otp SET tries=tries+1 WHERE dest=?').bind(to), env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?)').bind('fail:' + to, now())]);
-    return J({ ok: false, reason: row.tries + 1 >= 5 || fails.n + 1 >= 10 ? 'tries' : 'wrong' });
+  // 5 wrong tries per code; in a day, 10 wrong tries for one phone / email from one address, and 50 from all addresses together
+  // (a new code does not reset these). Guessing a 6-digit code stays hopeless, and someone else's wrong tries do not lock the owner out
+  // unless they come from many addresses.
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const day = now() - 86400000;
+  const [fails, pairFails] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('fail:' + to, day).first(),
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('fail:' + to + '|' + ip, day).first(),
+  ]);
+  if (row.tries >= 5 || fails.n >= 50 || pairFails.n >= 10) return J({ ok: false, reason: 'tries' });
+  if (!eqStr(await sha256(to + ':' + code), row.hash)) {
+    await env.DB.batch([env.DB.prepare('UPDATE otp SET tries=tries+1 WHERE dest=?').bind(to), env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?)').bind('fail:' + to, now(), 'fail:' + to + '|' + ip, now())]);
+    await secLog('login_fail', { to, ip });
+    return J({ ok: false, reason: row.tries + 1 >= 5 || fails.n + 1 >= 50 || pairFails.n + 1 >= 10 ? 'tries' : 'wrong' });
   }
   await env.DB.prepare('DELETE FROM otp WHERE dest=?').bind(to).run();
   const uid = await accountUid(to);
@@ -471,9 +517,66 @@ async function verifyOtp(env, req) {
     const p = `clients/${uid}/orders/${b.order}`; const d = await getDoc(env, p);
     if (d) { const c = d.data.contact || {}; if (normPhone(c.phone) === to || String(c.email || '').trim().toLowerCase() === to) await putDoc(env, p, merge(d.data, { contact: { verified } })); }
   }
-  const token = await makeToken(env, { uid, to });
-  const admin = (await admins(env)).includes(to);
-  return withCookies(J({ ok: true, token, uid, to, verified, admin }), [setCookie(token, to), qaCookie(admin ? token : '')]);
+  // lt = when this code was used: the studio's second step must follow within 15 minutes
+  const token = await makeToken(env, { uid, to, lt: now() });
+  const listed = (await admins(env)).includes(to);
+  await secLog('login', { to, ip, studio: listed });
+  const mfa = listed ? ((await meta(env, 'totp:' + to)) ? 'need' : 'enroll') : undefined;
+  return withCookies(J({ ok: true, token, uid, to, verified, admin: false, ...(mfa ? { mfa } : {}) }), [setCookie(token, to), qaCookie('')]);
+}
+
+/* ---------- the studio's second step: a code from an authenticator app (TOTP, RFC 6238: SHA-1, 6 digits, 30 seconds) ---------- */
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32enc = (bytes) => { let bits = 0, val = 0, out = ''; for (const b of bytes) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; };
+const b32dec = (s) => { let bits = 0, val = 0; const out = []; for (const ch of String(s).replace(/=+$/, '').toUpperCase()) { const i = B32.indexOf(ch); if (i < 0) continue; val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return new Uint8Array(out); };
+async function totpAt(secret, step) {
+  const key = await crypto.subtle.importKey('raw', b32dec(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const msg = new Uint8Array(8); let x = step; for (let i = 7; i >= 0; i--) { msg[i] = x & 255; x = Math.floor(x / 256); }
+  const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)); const o = h[19] & 15;
+  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0');
+}
+// only a listed phone / email whose one-time code was used in the last 15 minutes reaches these
+async function mfaCaller(env, req) {
+  const c = await readToken(env, req);
+  if (!c || !c.to || c.legacy || !(await admins(env)).includes(c.to) || !c.lt || now() - c.lt > MFA_FRESH) return null;
+  return c;
+}
+async function mfaSetup(env, req) {
+  const c = await mfaCaller(env, req);
+  if (!c) return bad('forbidden', 403);
+  if (await meta(env, 'totp:' + c.to)) return bad('exists', 409); // set up once; to start over, delete meta totp:<phone> in D1
+  const secret = b32enc(crypto.getRandomValues(new Uint8Array(20)));
+  await setMeta(env, 'totp_pending:' + c.to, JSON.stringify({ s: secret, at: now() }));
+  await secLog('mfa_setup', { to: c.to });
+  return J({ ok: true, secret, uri: `otpauth://totp/LifeMovie:studio?secret=${secret}&issuer=LifeMovie&algorithm=SHA1&digits=6&period=30` });
+}
+async function mfaVerify(env, req) {
+  const c = await mfaCaller(env, req);
+  if (!c) return bad('forbidden', 403);
+  const fails = await env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('mfafail:' + c.to, now() - MFA_FRESH).first();
+  if (fails.n >= 5) return J({ ok: false, reason: 'tries' });
+  const b = await req.json().catch(() => ({}));
+  const code = String(b.code || '').replace(/\D/g, '');
+  let secret = await meta(env, 'totp:' + c.to); let pending = false;
+  if (!secret) {
+    let p = null; try { p = JSON.parse((await meta(env, 'totp_pending:' + c.to)) || 'null'); } catch (e) {}
+    if (!p || now() - p.at > MFA_FRESH) return J({ ok: false, reason: 'setup' });
+    secret = p.s; pending = true;
+  }
+  const step = Math.floor(now() / 30000); const last = parseInt((await meta(env, 'totp_last:' + c.to)) || '0', 10);
+  let hit = 0;
+  if (code.length === 6) for (const d of [0, -1, 1]) { if (step + d > last && eqStr(await totpAt(secret, step + d), code)) { hit = step + d; break; } }
+  if (!hit) {
+    await env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?)').bind('mfafail:' + c.to, now()).run();
+    await secLog('mfa_fail', { to: c.to });
+    return J({ ok: false, reason: fails.n + 1 >= 5 ? 'tries' : 'wrong' });
+  }
+  const st = [env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind('totp_last:' + c.to, String(hit))]; // a code works once
+  if (pending) st.push(env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?)').bind('totp:' + c.to, secret), env.DB.prepare('DELETE FROM meta WHERE k=?').bind('totp_pending:' + c.to));
+  await env.DB.batch(st);
+  const token = await makeToken(env, { uid: c.uid, to: c.to, lt: c.lt, adm: now() });
+  await secLog('studio_open', { to: c.to, setup: pending });
+  return withCookies(J({ ok: true, token, uid: c.uid, to: c.to, admin: true }), [setCookie(token, c.to), qaCookie(token)]);
 }
 
 /* ---------- payment ---------- */
@@ -634,6 +737,7 @@ async function purgeMaterials(env, path, data, by) {
 }
 
 async function runRetention(env, at = now()) {
+  if (secretKey(env) && at > LEGACY_KEY_UNTIL) await env.DB.prepare("DELETE FROM meta WHERE k='sign_key'").run(); // SIGN_KEY has taken over
   await ensureSchema(env);
   const sum = { drafts: 0, purged: 0, files: 0, orphans: 0, stored: 0 };
   const ret = await retentionDays(env);
@@ -869,14 +973,18 @@ export default {
         if (o && o !== url.origin) return bad('origin', 403);
       }
       const r = url.pathname.slice(5);
-      if (r === 'hello') return J({ ok: true, app: 'lifemovie', pay: env.PAY_MODE, otpDev: env.OTP_DEV === '1', send: !!env.ACTIVETRAIL_API_KEY, files: !!env.FILES });
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES }); // only what the page needs to start
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
+      if (r === 'mfa/setup' && req.method === 'POST') return mfaSetup(env, req);
+      if (r === 'mfa' && req.method === 'POST') return mfaVerify(env, req);
       const me = await who(env, req);
       if (r === 'me') {
         const c = me.uid ? await readToken(env, req) : null;
-        const fresh = c && c.to && now() - c.iat > 86400000 ? await makeToken(env, { uid: c.uid, to: c.to }) : null; // renew once a day
+        // renew once a day (and at once for a login signed with the older key); the studio step is kept only while it is still open
+        const keep = c ? { uid: c.uid, to: c.to, ...(c.lt ? { lt: c.lt } : {}), ...(me.admin ? { adm: c.adm } : {}) } : null;
+        const fresh = c && (c.legacy || (c.to && now() - c.iat > 86400000)) ? await makeToken(env, keep) : null;
         // the cookie that opens files follows the token (pages loaded before files existed get it here)
         const res = J({ ok: true, ...me, ...(fresh ? { token: fresh } : {}) });
         return withCookies(res, c ? [setCookie(fresh || bearer(req), c.to), qaCookie(me.admin ? fresh || bearer(req) : '')] : [qaCookie('')]);

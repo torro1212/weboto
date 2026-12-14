@@ -9,7 +9,10 @@
     const studio = h.startsWith('studio');
     if (!studio && LM.st && LM.st.unsub) { LM.st.unsub(); LM.st.unsub = null; LM.st.docFor = null; }
     if (studio) {
-      if (!LM.data.isStudio) return LM.data.backend === 'cf' && !LM.auth.session() ? LM.client.login(h) : noAccess();
+      if (!LM.data.isStudio) {
+        if (LM.data.backend === 'cf' && (!LM.auth.session() || LM.data.mfa === 'login')) return LM.client.login(h);
+        return LM.data.mfa ? LM.client.mfa(h) : noAccess();
+      }
       if (h === 'studio') return LM.studio.dash();
       if (h === 'studio-orders') return LM.studio.orders();
       if (h === 'studio-archive') return LM.studio.archive();
@@ -89,6 +92,12 @@
     app().innerHTML = `<div class="loading"><img src="media/brand/logo.png" alt="LifeMovie" style="width:180px"><div class="spin dark"></div></div>`;
     slowTimer = setTimeout(() => { if (!started) { const l = document.querySelector('.loading'); if (l) l.insertAdjacentHTML('beforeend', '<p class="small muted">החיבור לנתונים לוקח יותר זמן מהרגיל…</p>'); } }, 10000);
     try { await LM.data.init(); } catch (e) { console.error('init', e); }
+    if (LM.data.down) { // the server did not answer: no demo on the live site, just a way to try again
+      clearTimeout(slowTimer);
+      app().innerHTML = `<main class="loading"><div class="card" style="max-width:480px;text-align:center"><h1 class="as-h3">האתר לא זמין כרגע</h1><p class="sub">לא הצלחנו להתחבר. נסו שוב בעוד רגע.</p><button class="btn" id="retry" style="margin-top:12px">ניסיון נוסף</button></div></main>`;
+      document.getElementById('retry').addEventListener('click', () => location.reload());
+      return;
+    }
     const onErr = (e) => { console.warn('db', e); if (e && (e.code === 'revoked' || e.code === 'unavailable')) ui.toast('החיבור לנתונים נקטע. רעננו את הדף', 'err'); };
     LM.data.watchConfig((c) => { S.cfg = c || {}; if (started) rerender(); });
     LM.data.watchMine((list) => { S.mine = list; S.mineLoaded = true; if (started) rerender(); }, (e) => { S.mineLoaded = true; onErr(e); });

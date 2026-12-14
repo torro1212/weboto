@@ -2,7 +2,7 @@
 // Setup: bun build worker/index.js --target=node --format=esm --outfile=<dir>/worker.mjs, copy this file next to it, node sec-test.mjs
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 const W = (await import('./worker.mjs')).default;
 const sql = new DatabaseSync(':memory:');
 const stmt = (q, args = []) => ({ q, args, bind(...a) { return stmt(q, a); },
@@ -27,7 +27,13 @@ const put = (tok, p, data, m = 'PUT', ip) => go(m, '/api/doc?path=' + encodeURIC
 await go('GET', '/api/hello');
 sql.prepare("INSERT INTO meta(k,v) VALUES('admins','[\"0500000000\"]')").run();
 const A = await login('0501111111', (await anon()).token); const tA = A.token; const P = `clients/${A.uid}/orders/o1`;
-const ADM = await login('0500000000', (await anon()).token); assert.equal(ADM.admin, true);
+// the studio: the one-time code, then a code from the authenticator app (set up on the first studio login)
+const totp = (secret, step) => { const B = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, v = 0; const out = []; for (const ch of secret) { v = (v << 5) | B.indexOf(ch); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }
+  const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(step)); const h = createHmac('sha1', Buffer.from(out)).update(m).digest(); const o = h[19] & 15;
+  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0'); };
+const ADM0 = await login('0500000000', (await anon()).token); assert.equal(ADM0.admin, false); assert.equal(ADM0.mfa, 'enroll');
+const setup = await go('POST', '/api/mfa/setup', { tok: ADM0.token }); assert.equal(setup.status, 200);
+const ADM = (await go('POST', '/api/mfa', { tok: ADM0.token, body: { code: totp(setup.j.secret, Math.floor(Date.now() / 30000)) } })).j; assert.equal(ADM.admin, true, JSON.stringify(ADM));
 
 // 1. a new order: id / owner from the path, studio fields dropped, status only draft
 let x = await put(tA, P, { id: 'victim', clientId: 'u-victim', status: 'delivered', pkg: 'story', extras: [], payment: { status: 'paid' }, paidAt: 'x', pricing: { total: 1 }, delivery: { versions: { a: { id: 'a', n: '<img src=x onerror=alert(1)>' } } }, deliveredAt: '2000-01-01', materialsDeletedAt: 'x', readySmsAt: 'x', demo: true, story: { free: { length: '<img src=x onerror=alert(1)>' }, stations: { a: 5 } } });
@@ -163,17 +169,27 @@ sends = 0;
 for (let i = 0; i < 10; i++) { x = await go('POST', '/api/otp/send', { ip: '4.4.4.4', body: { to: '05200000' + String(i).padStart(2, '0') } }); assert.equal(x.status, 200, JSON.stringify(x.j)); }
 x = await go('POST', '/api/otp/send', { ip: '4.4.4.4', body: { to: '0520000099' } }); assert.equal(x.status, 429); assert.equal(x.j.error, 'rate');
 const V = '0531234567';
+// wrong codes from one address: 10 a day lock that address only; the owner, from another address, still logs in
 for (let round = 0; round < 2; round++) {
   sql.prepare('DELETE FROM otp WHERE dest=?').run(V);
-  x = await go('POST', '/api/otp/send', { ip: freshIp(), body: { to: V } }); assert.equal(x.status, 200);
-  for (let i = 0; i < 5; i++) x = await go('POST', '/api/otp/verify', { body: { to: V, code: '000000' } });
+  sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, sha(V + ':222222'), Date.now() + 600000, Date.now() - 60000);
+  for (let i = 0; i < 5; i++) x = await go('POST', '/api/otp/verify', { ip: '6.6.6.6', body: { to: V, code: '000000' } });
   assert.equal(x.j.reason, 'tries');
 }
-// a third code: even the right one is refused today
 sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, sha(V + ':222222'), Date.now() + 600000, Date.now());
-x = await go('POST', '/api/otp/verify', { body: { to: V, code: '222222' } }); assert.equal(x.j.ok, false); assert.equal(x.j.reason, 'tries');
+x = await go('POST', '/api/otp/verify', { ip: '6.6.6.6', body: { to: V, code: '222222' } }); assert.equal(x.j.reason, 'tries'); // that address is done for today
+x = await go('POST', '/api/otp/verify', { ip: '7.7.7.7', body: { to: V, code: '222222' } }); assert.equal(x.j.ok, true, JSON.stringify(x.j)); // the owner is not
+// 50 wrong tries from many addresses: the phone is locked for the day (the ceiling against guessing)
+const V2 = '0531234568';
+for (let i = 0; i < 10; i++) { sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V2, sha(V2 + ':222222'), Date.now() + 600000, Date.now()); for (let k = 0; k < 5; k++) await go('POST', '/api/otp/verify', { ip: '8.8.' + i + '.1', body: { to: V2, code: '000000' } }); }
+sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V2, sha(V2 + ':222222'), Date.now() + 600000, Date.now());
+x = await go('POST', '/api/otp/verify', { ip: '9.9.9.9', body: { to: V2, code: '222222' } }); assert.equal(x.j.reason, 'tries');
 // site-wide: 25 in the test env, then 'busy'
 let busy = null;
 for (let i = 0; i < 40 && !busy; i++) { x = await go('POST', '/api/otp/send', { ip: freshIp(), body: { to: '05400000' + String(i).padStart(2, '0') } }); if (x.status === 429) busy = x.j.error; }
 assert.equal(busy, 'busy');
+// the ceiling is for new phones only: an existing customer and the studio still get a code
+sql.prepare('DELETE FROM otp').run();
+x = await go('POST', '/api/otp/send', { ip: freshIp(), body: { to: '0501111111' } }); assert.equal(x.status, 200, JSON.stringify(x.j));
+x = await go('POST', '/api/otp/send', { ip: freshIp(), body: { to: '0500000000' } }); assert.equal(x.status, 200, JSON.stringify(x.j));
 console.log('sec passed; sms sends attempted:', sends);

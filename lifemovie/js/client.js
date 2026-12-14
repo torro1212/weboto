@@ -15,7 +15,7 @@ window.LM = window.LM || {};
       <a class="hide-sm" href="#home" data-scroll="how">איך זה עובד</a>
       <a class="hide-sm" href="#home" data-scroll="packages">חבילות</a>
       <a href="#my">${ic('film', 's')}<span>ההזמנות שלי</span></a>
-      ${LM.data.isStudio ? `<a href="#studio">${ic('dash', 's')}<span>סטודיו</span></a>` : ''}
+      ${LM.data.isStudio || LM.data.mfa ? `<a href="#studio">${ic('dash', 's')}<span>סטודיו</span></a>` : ''}
     </nav>
     <a class="btn top-cta" href="#start">ליצירת הסרט שלכם</a>
   </div></header>`;
@@ -832,6 +832,51 @@ window.LM = window.LM || {};
       LM.auth.setSession({ to: L.otp.to, via: L.otp.channel, at: U.now(), token: r.token || null }); L.otp = null; L.to = '';
       location.hash = '#' + (target || 'my'); if (location.hash === '#' + (target || 'my')) LM.client.route();
     };
+    paint();
+  };
+
+  /* ---------- the studio's second step: a 6-digit code from an authenticator app ---------- */
+  const M = { setup: null, loading: false, err: '', busy: false };
+  LM.client.mfa = (target) => {
+    const enroll = LM.data.mfa === 'enroll';
+    const paint = () => {
+      const s = M.setup;
+      app().innerHTML = header() + `<main class="wrap login-wrap"><section class="card login-card">
+        <h1>${enroll ? 'הגדרת אימות דו־שלבי לסטודיו' : 'כניסה לסטודיו'}</h1>
+        ${enroll ? (s ? `<ol class="sub" style="padding-inline-start:18px;margin:0 0 12px">
+            <li>פתחו אפליקציית אימות (Google Authenticator, Microsoft Authenticator או אחרת) והוסיפו חשבון.</li>
+            <li><a href="${esc(s.uri)}">פתיחה באפליקציה</a>, או הקלדה של המפתח: <b class="ltr" dir="ltr" style="word-break:break-all">${esc(s.secret.replace(/(.{4})/g, '$1 ').trim())}</b> <button type="button" class="link" data-mcopy>העתקה</button></li>
+            <li>הקלידו כאן את הקוד בן 6 הספרות שהאפליקציה מציגה.</li></ol>` : `<p class="sub">מכינים את ההגדרה…</p>`)
+          : `<p class="sub">הקלידו את הקוד בן 6 הספרות מאפליקציית האימות.</p>`}
+        <label class="f" for="mfaCode">קוד מהאפליקציה</label>
+        <input class="in otp-in ltr ${M.err ? 'err' : ''}" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••" aria-required="true" maxlength="6">
+        ${M.err ? `<p class="err-msg" role="alert">${esc(M.err)}</p>` : ''}
+        <button class="btn block" data-mgo style="margin-top:14px" ${M.busy || (enroll && !s) ? 'disabled' : ''}>כניסה לסטודיו</button>
+      </section></main>` + footer();
+      const box = app();
+      box.querySelector('[data-mcopy]')?.addEventListener('click', () => ui.copy(M.setup.secret));
+      box.querySelector('#mfaCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; if (v.length === 6) go(); });
+      box.querySelector('[data-mgo]')?.addEventListener('click', go);
+      box.querySelector('#mfaCode')?.focus();
+    };
+    const go = async () => {
+      const code = ((app().querySelector('#mfaCode') || {}).value || '').replace(/\D/g, '');
+      if (code.length !== 6 || M.busy) return;
+      M.busy = true; const r = await LM.data.mfaVerify(code).catch(() => ({ ok: false, reason: 'server' })); M.busy = false;
+      if (r.ok) return;
+      if (r.reason === 'login') { LM.data.mfa = 'login'; M.err = ''; return LM.client.login(target); }
+      M.err = r.reason === 'tries' ? 'יותר מדי ניסיונות. נסו שוב בעוד רבע שעה' : r.reason === 'setup' ? 'ההגדרה פגה. רעננו את הדף והתחילו שוב' : r.reason === 'wrong' ? 'הקוד לא נכון' : 'משהו השתבש. נסו שוב';
+      paint();
+    };
+    M.err = '';
+    if (enroll && !M.setup && !M.loading) {
+      M.loading = true; // one secret per visit, even if the page draws again meanwhile
+      LM.data.mfaSetup().then((s) => { M.setup = s; paint(); }).catch((e) => {
+        if (e && e.code === 'exists') { LM.data.mfa = 'need'; return LM.client.mfa(target); }
+        if (e && e.status === 403) { LM.data.mfa = 'login'; return LM.client.login(target); }
+        M.err = 'משהו השתבש. רעננו את הדף'; paint();
+      });
+    }
     paint();
   };
 
