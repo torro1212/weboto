@@ -165,6 +165,10 @@ function guardOrder(prev, next, ids) {
   for (const k of SERVER_KEYS) { if (prev && prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
   const pv = prev && prev.contact && prev.contact.verified;
   if (isObj(out.contact)) { out.contact = { ...out.contact }; if (pv) out.contact.verified = pv; else delete out.contact.verified; }
+  // a logged-in customer already proved their phone / email with a code: their own number on a new order needs no second code
+  if (!pv && ids.to && isObj(out.contact) && (normPhone(out.contact.phone) === ids.to || String(out.contact.email || '').trim().toLowerCase() === ids.to)) {
+    out.contact.verified = { to: ids.to, via: ids.to.includes('@') ? 'email' : 'sms', at: iso(), by: 'login' };
+  }
   else if (out.contact !== undefined) out.contact = prev && prev.contact !== undefined ? prev.contact : {};
   const ps = prev ? prev.status : 'draft';
   const ok = (ps === next.status) || ((CLIENT_STEPS[ps] || []).includes(next.status) && !!prev) || (!prev && next.status === 'draft');
@@ -243,7 +247,7 @@ async function docRoute(env, req, me, url) {
   if (!me.admin && isOrder(path)) {
     const [, uid, , oid] = path.split('/');
     if (!prev && (await orderIdTaken(env, oid, path))) return bad('id', 409);
-    next = guardOrder(prev && prev.data, next, { uid, oid });
+    next = guardOrder(prev && prev.data, next, { uid, oid, to: me.to });
   }
   if (!me.admin) { const q = await docQuota(env, req, me, path, next, !prev); if (q) return q; }
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time

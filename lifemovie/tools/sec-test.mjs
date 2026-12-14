@@ -100,6 +100,17 @@ const before = doc(P2);
   const again = await login('0501111111', n.token); assert.equal(again.uid, A.uid);
   assert.deepEqual(doc(P2), before); assert.equal(doc(`clients/${A.uid}/orders/n1`).clientId, A.uid); }
 
+// 9. a logged-in customer's own phone needs no second code on a new order; any other phone, or no login, still does
+x = await put(tA, `clients/${A.uid}/orders/n2`, { status: 'draft', contact: { name: 'A', phone: '050-1111111', verified: { to: '0509999999' } } });
+assert.equal(x.status, 200); assert.equal(doc(`clients/${A.uid}/orders/n2`).contact.verified.to, '0501111111');
+x = await put(tA, `clients/${A.uid}/orders/n3`, { status: 'draft', contact: { name: 'A', phone: '0509999999', verified: { to: '0509999999', via: 'sms' } } });
+assert.equal(doc(`clients/${A.uid}/orders/n3`).contact.verified, undefined);
+{ const n = await anon(); await put(n.token, `clients/${n.uid}/orders/n4`, { status: 'draft', contact: { phone: '0501111111', verified: { to: '0501111111' } } }, 'PUT', freshIp());
+  assert.equal(doc(`clients/${n.uid}/orders/n4`).contact.verified, undefined); }
+// changing the phone later keeps the proof that was given (the payment checks it against the login)
+await put(tA, `clients/${A.uid}/orders/n2`, { contact: { phone: '0509999999' } }, 'PATCH'); assert.equal(doc(`clients/${A.uid}/orders/n2`).contact.verified.to, '0501111111');
+x = await go('POST', '/api/pay', { tok: B.token, body: { order: 'n2', patch: {} } }); assert.equal(x.status, 404);
+
 // 7. OTP: per address 10 an hour; wrong codes 10 a day across new codes; site-wide daily cap
 sends = 0;
 for (let i = 0; i < 10; i++) { x = await go('POST', '/api/otp/send', { ip: '4.4.4.4', body: { to: '05200000' + String(i).padStart(2, '0') } }); assert.equal(x.status, 200, JSON.stringify(x.j)); }

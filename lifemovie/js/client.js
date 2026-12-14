@@ -196,6 +196,19 @@ window.LM = window.LM || {};
     requests: {}, outbox: {}, timeline: {}, revisions: {},
   });
 
+  // a logged-in customer's details come from their account: the newest order of theirs, or at least the phone / email they logged in with.
+  // Only empty fields are filled; the consent box stays for each order.
+  const fromAccount = (o) => {
+    const s = LM.auth.session(); if (!s || !s.to || !o || !o.contact) return;
+    const last = (S.mine || []).filter((x) => x.id !== o.id && ownedBy(x) && x.contact && x.contact.name).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+    const c = o.contact; const p = (last && last.contact) || {};
+    const mine = s.to.includes('@') ? { email: s.to } : { phone: s.to.replace(/^(\d{3})(\d{7})$/, '$1-$2') };
+    for (const k of ['name', 'phone', 'email']) if (!String(c[k] || '').trim()) c[k] = String(mine[k] || p[k] || '');
+    if (p.channel && c.channel === 'whatsapp') c.channel = p.channel;
+  };
+  // the code is asked once: a customer logged in with this phone / email continues without a new code (the server checks the same)
+  const byLogin = (o) => { const s = LM.auth.session(); return !!(s && s.to && o.contact && (s.to === U.normPhone(o.contact.phone) || s.to === String(o.contact.email || '').trim().toLowerCase())); };
+
   LM.client.wizard = (oid, step, edit) => {
     const ex = oid && S.mine.find((o) => o.id === oid);
     if (oid && W.o && W.o.id === oid && !edit && !W.edit) { if (step != null) W.step = step; }
@@ -209,6 +222,7 @@ window.LM = window.LM || {};
     } else if (!W.o || W.created || W.o.status !== 'draft' || W.edit) {
       W.o = blank(); W.created = false; W.step = 0; W.blk = new Set(); let pk = null; try { pk = sessionStorage.getItem('lm-pkg'); sessionStorage.removeItem('lm-pkg'); } catch (e) {} if (pk) W.o.pkg = pk;
     }
+    if (!oid && !W.created) fromAccount(W.o); // again once the account's orders have loaded
     W.edit = !!edit; W.sel.clear(); W.err = {};
     renderWizard();
   };
@@ -338,7 +352,7 @@ window.LM = window.LM || {};
         <p class="small muted">${ic('bell', 's')} העדכונים על ההזמנה יופיעו באזור האישי. כשהסרט מוכן נשלח גם SMS לנייד הזה.</p>
       </div>
       <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" aria-required="true" ${o.contact.consent ? 'checked' : ''} ${W.err.consent ? 'aria-invalid="true"' : ''}><span>אני מאשר/ת את <a href="#terms" target="_blank" rel="noopener">התקנון<span class="sr-only"> (נפתח בלשונית חדשה)</span></a> ואת <a href="#privacy" target="_blank" rel="noopener">מדיניות הפרטיות<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>, ושימוש בתמונות ובמידע רק להפקת הסרט. טיוטה שלא שולמה נמחקת ${DRAFT_DAYS} יום אחרי השינוי האחרון. אחרי המסירה החומרים נמחקים כעבור ${S.cfg.retentionDays || 60} יום. ${W.err.consent ? '<b role="alert" style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>
-      ${verified(o) ? '' : `<p class="notice wz-sec">${ic('lock', 's')}<span>בלחיצה על "המשך" נשלח קוד לטלפון. הקוד פותח לכם חשבון, וההזמנה נשמרת בו.</span></p>`}`;
+      ${verified(o) || byLogin(o) ? '' : `<p class="notice wz-sec">${ic('lock', 's')}<span>בלחיצה על "המשך" נשלח קוד לטלפון. הקוד פותח לכם חשבון, וההזמנה נשמרת בו.</span></p>`}`;
   }
 
   /* --- step 2: one form, four collapsible parts --- */
@@ -622,7 +636,7 @@ window.LM = window.LM || {};
     if (!validate(id)) { redraw(); focusErr(); return; }
     const steps = stepList(); const i = steps.indexOf(W.step);
     if (W.edit) { if (i === steps.length - 1) return finish(); return go(steps[i + 1]); }
-    if (id === 'start') { if (!W.created) await save(null, true); if (!verified(W.o)) return sendCode('sms'); }
+    if (id === 'start') { if (!verified(W.o) && byLogin(W.o)) { const t = LM.auth.session().to; W.o.contact.verified = { to: t, via: t.includes('@') ? 'email' : 'sms', at: U.now() }; if (W.created) await save(['contact'], true); } if (!W.created) await save(null, true); if (!verified(W.o)) return sendCode('sms'); }
     if (i < steps.length - 1) go(steps[i + 1]);
   }
   async function go(i) {
