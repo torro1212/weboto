@@ -160,7 +160,7 @@ const isOrder = (path) => /^clients\/[^/]+\/orders\/[^/]+$/.test(path);
 //   - after payment the package and extras are fixed (the price was paid for them);
 //   - studio entries already on the timeline / outbox / requests / revisions cannot be edited (new ones may be added);
 //   - the status moves only along the customer's own steps: draft, materials → new, review → delivered (approve) or revision.
-const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt', 'extraRounds', 'roundPayments'];
+const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt', 'extraRounds', 'roundPayments', 'txDoc'];
 const PRICE_KEYS = ['pkg', 'extras', 'extraMinutes', 'extraQty'];
 const KEEP_ENTRIES = ['timeline', 'outbox', 'requests', 'revisions'];
 const CLIENT_STEPS = { draft: ['draft'], materials: ['new'], review: ['delivered', 'revision'] };
@@ -178,7 +178,7 @@ function cleanTypes(o) {
     if (isObj(st.doc)) st.doc = { ...st.doc, name: asStr(st.doc.name), text: asStr(st.doc.text) }; else if (st.doc !== undefined && st.doc !== null) st.doc = null;
     o.story = st;
   } else if (o.story !== undefined) delete o.story;
-  if (isObj(o.hero)) { o.hero = { ...o.hero }; for (const k of ['name', 'nickname', 'about']) if (o.hero[k] != null) o.hero[k] = asStr(o.hero[k]); if (o.hero.traits !== undefined && !Array.isArray(o.hero.traits)) o.hero.traits = []; if (o.hero.people !== undefined && !Array.isArray(o.hero.people)) o.hero.people = []; }
+  if (isObj(o.hero)) { o.hero = { ...o.hero }; for (const k of ['name', 'nickname', 'about']) if (o.hero[k] != null) o.hero[k] = asStr(o.hero[k]); if (o.hero.aware != null && !['knows', 'surprise'].includes(o.hero.aware)) delete o.hero.aware; if (o.hero.traits !== undefined && !Array.isArray(o.hero.traits)) o.hero.traits = []; if (o.hero.people !== undefined && !Array.isArray(o.hero.people)) o.hero.people = []; }
   for (const k of ['photos', 'voices', ...KEEP_ENTRIES]) {
     if (o[k] === undefined) continue;
     if (!isObj(o[k])) { o[k] = {}; continue; }
@@ -229,6 +229,24 @@ function guardSong(prev, next) {
   return { ...s, notes: { ...had, [id]: { id, at: iso(), text, version: ps.current } } };
 }
 
+// The order's consent boxes (the site's legal texts, version in each entry): the server writes when each one changed.
+// After payment the order's own consents stay as they were; marketing and the portfolio share may change any time.
+const CONSENT_KEYS = ['terms_age', 'third_parties', 'sensitive', 'voice_recording', 'marketing', 'portfolio'];
+const CONSENT_REQ = ['terms_age', 'third_parties', 'sensitive'];
+const CONSENT_FREE = ['marketing', 'portfolio'];
+function guardConsents(prev, next) {
+  const pc = isObj(prev && prev.consents) ? prev.consents : {}; const nc = isObj(next && next.consents) ? next.consents : {};
+  const paid = !!(prev && prev.payment && prev.payment.status === 'paid'); const out = {};
+  for (const k of CONSENT_KEYS) {
+    const p = isObj(pc[k]) ? pc[k] : null; const n = isObj(nc[k]) ? nc[k] : null;
+    if (!n || (p && p.v === (n.v === true))) { if (p) out[k] = p; continue; }
+    if (paid && p && p.v === true && !CONSENT_FREE.includes(k)) { out[k] = p; continue; }
+    out[k] = { v: n.v === true, at: iso(), ver: asStr(n.ver).slice(0, 10) };
+  }
+  return out;
+}
+const consentsOk = (o) => CONSENT_REQ.every((k) => isObj(o && o.consents) && isObj(o.consents[k]) && o.consents[k].v === true);
+
 function guardOrder(prev, next, ids) {
   const out = { ...next, id: ids.oid, clientId: ids.uid };
   for (const k of SERVER_KEYS) { if (prev && prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
@@ -255,6 +273,11 @@ function guardOrder(prev, next, ids) {
   if (prev) {
     if (isObj(out.requests) && isObj(next.requests)) for (const [id, r] of Object.entries(next.requests)) if (isObj(r) && isObj(prev.requests && prev.requests[id])) out.requests[id] = { ...prev.requests[id], ...(r.status === 'done' ? { status: 'done', doneAt: iso() } : {}), ...(typeof r.reply === 'string' ? { reply: r.reply.slice(0, 4000) } : {}) };
   }
+  out.consents = guardConsents(prev, next);
+  // a request to cancel (the terms, 6.1): once, after payment and before delivery; the server writes when
+  if (prev && prev.cancelRequestedAt) out.cancelRequestedAt = prev.cancelRequestedAt;
+  else if (prev && next.cancelRequestedAt && prev.payment && prev.payment.status === 'paid' && !['delivered', 'archived'].includes(ps)) out.cancelRequestedAt = iso();
+  else delete out.cancelRequestedAt;
   // approving the film: the server writes when
   if (prev && ps === 'review' && out.status === 'delivered') { out.deliveredAt = iso(); out.delivery = { ...(isObj(prev.delivery) ? prev.delivery : {}), approvedAt: iso() }; }
   cleanTypes(out);
@@ -592,6 +615,7 @@ async function pay(env, req, me) {
   if (o.payment && o.payment.status === 'paid') return bad('paid', 409);
   const v = o.contact && o.contact.verified;
   if (!v || v.to !== me.to) return bad('verify', 403);
+  if (!consentsOk(o)) return bad('consents', 409);
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
   const payment = { status: 'paid', amount, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
@@ -599,8 +623,39 @@ async function pay(env, req, me) {
   const patch = { ...b.patch }; for (const k of [...SERVER_KEYS.filter((k) => k !== 'pricing'), ...PRICE_KEYS, 'contact', 'status', 'id', 'clientId']) delete patch[k];
   cleanTypes(patch);
   const next = merge(o, { ...patch, status: 'materials', paidAt: iso(), payment });
+  const cfgDoc = await getDoc(env, 'config/main');
+  next.txDoc = txDocOf(next, payment, cfgDoc ? cfgDoc.data : {});
   await putDoc(env, path, next);
-  return J({ ok: true, payment });
+  // the transaction document goes out by SMS with a link to the personal area, once a real provider charges (never for a mock payment)
+  if (env.PAY_MODE !== 'mock') await txDocSms(env, req, path, next);
+  return J({ ok: true, payment, txDoc: next.txDoc });
+}
+
+/* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
+const LEGAL_VER = '2.0';
+function txDocOf(o, payment, cfg) {
+  const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
+  const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
+  const cs = isObj(o.consents) ? o.consents : {};
+  return {
+    ver: LEGAL_VER, at: iso(),
+    biz: { name: asStr(l.bizName) || 'נועם ברששת', city: asStr(l.address) || 'נהריה', phone: asStr(l.phone) || '052-5867077', email: asStr(l.email) || 'barsbuildme@gmail.com', osek: asStr(l.bizId).replace(/[^\d]/g, '') },
+    orderNo: asStr(o.code), paidAt: payment.at, name: asStr(c.name).slice(0, 80), phone: asStr(c.phone).slice(0, 20), email: asStr(c.email).slice(0, 120),
+    total: payment.amount, method: payment.method,
+    pkgName: asStr(pk.name), minutes: asStr(pk.minutes), photos: +pk.photos || 0, revisions: +pk.revisions || 1,
+    days: C && C.timeLabel ? C.timeLabel(pk.days) : asStr(pk.days), extras: pr.extras.map((e) => asStr(e.label)),
+    marketing: !!(isObj(cs.marketing) && cs.marketing.v === true),
+  };
+}
+async function txDocSms(env, req, path, o) {
+  const c = o.contact || {}; const v = c.verified || {};
+  const to = isMobile(v.to || '') ? v.to : normPhone(c.phone);
+  if (!isMobile(to)) return;
+  const host = new URL(req.url).hostname; const oid = path.split('/')[3];
+  if (!/^[a-z0-9.-]+$/.test(host) || !/^[A-Za-z0-9_-]{1,80}$/.test(oid)) return;
+  if (await atSms(env, to, `התשלום ל-LifeMovie התקבל. מסמך פרטי העסקה שמור באזור האישי:\nhttps://${host}/#track-${oid}`, 'LifeMovie transaction document')) {
+    o.txDoc = { ...o.txDoc, smsAt: iso() }; await putDoc(env, path, o);
+  }
 }
 
 // An extra revision round, bought when the package's rounds are used up. The price is the studio's setting in
@@ -640,7 +695,7 @@ async function payRound(env, req, me) {
        (code, package, price, payment, dates, contact) for accounting, with materialsDeletedAt and a timeline event;
      - files nobody points to any more (removed from an order), 30 days old: deleted. */
 const DAY = 86400000;
-const DRAFT_DAYS = 30, TRIBUTE_GRACE = 14, RET_DEFAULT = 60, BATCH = 40, PER_RUN = 200;
+const DRAFT_DAYS = 30, TRIBUTE_GRACE = 14, RET_DEFAULT = 30, BATCH = 40, PER_RUN = 200;
 const MATERIAL_KEYS = ['voice', 'voices', 'recordings', 'greetings', 'uploads', 'attachments', 'files', 'materials'];
 const fileRefs = (uid, data) => {
   const out = new Set(); const re = new RegExp('lmdb:(clients/' + uid.replace(/[^\w-]/g, '') + '/img/[A-Za-z0-9_-]{1,80})', 'g');
@@ -794,7 +849,7 @@ async function purgeRoute(env, req, me) {
 }
 
 import MEDIA_SIZES from './media-sizes.json';
-import { pkgOf } from './pricing.js';
+import { pkgOf, priceOf } from './pricing.js';
 /* ---------- video byte ranges ----------
    Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
    So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */

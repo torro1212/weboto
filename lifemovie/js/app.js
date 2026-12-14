@@ -28,6 +28,7 @@
     if (h === 'terms') return LM.client.terms();
     if (h === 'privacy') return LM.client.privacy();
     if (h === 'accessibility') return LM.client.accessibility();
+    if (['declaration', 'music', 'takedown'].includes(h)) return LM.client.legal(h);
     if (h === 'my') return LM.client.mine();
     if (h.startsWith('track-')) return LM.client.track(h.slice(6));
     return LM.client.home();
@@ -57,7 +58,7 @@
   };
   new MutationObserver(wireForms).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   // every view gets its own title (2.4.2)
-  const TITLES = { home: '', terms: 'תקנון', privacy: 'מדיניות פרטיות', accessibility: 'הצהרת נגישות', my: 'ההזמנות שלי', start: 'הזמנת סרט', studio: 'סטודיו · לוח בקרה', 'studio-orders': 'סטודיו · הזמנות', 'studio-archive': 'סטודיו · ארכיון', 'studio-settings': 'סטודיו · הגדרות' };
+  const TITLES = { home: '', terms: 'תקנון', privacy: 'מדיניות פרטיות', accessibility: 'הצהרת נגישות', declaration: 'הצהרת המזמין', music: 'מדיניות מוזיקה', takedown: 'בקשה להסרת תוכן', my: 'ההזמנות שלי', start: 'הזמנת סרט', studio: 'סטודיו · לוח בקרה', 'studio-orders': 'סטודיו · הזמנות', 'studio-archive': 'סטודיו · ארכיון', 'studio-settings': 'סטודיו · הגדרות' };
   const setTitle = () => {
     const h = (location.hash || '#home').slice(1);
     let t = TITLES[h];

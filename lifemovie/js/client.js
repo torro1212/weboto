@@ -23,7 +23,7 @@ window.LM = window.LM || {};
   <footer class="foot"><div class="wrap">
     <div class="stack"><img src="media/brand/logo-light.png" alt="LifeMovie"><p>כשהחיים הופכים לסרט. סרטי חיים קולנועיים בהתאמה אישית.</p></div>
     <div class="stack small"><p>${ic('shield', 's')} החומרים נשמרים באחסון פרטי, נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית לאחר המסירה לפי המדיניות.</p>
-    <p><a href="#terms">תקנון</a> · <a href="#privacy">מדיניות פרטיות</a> · <a href="#accessibility">הצהרת נגישות</a></p>
+    <p><a href="#terms">תקנון</a> · <a href="#privacy">מדיניות פרטיות</a> · <a href="#accessibility">הצהרת נגישות</a> · <a href="#music">מדיניות מוזיקה</a> · <a href="#declaration">הצהרת המזמין</a> · <a href="#takedown">בקשה להסרת תוכן</a></p>
     <p>© ${esc((S.cfg && S.cfg.legal && S.cfg.legal.bizName) || 'LifeMovie')} · כל הזכויות שמורות</p></div>
   </div></footer>`;
 
@@ -193,7 +193,7 @@ window.LM = window.LM || {};
     hero: { name: '', nickname: '', gender: 'm', birthYear: '', deathDate: '', relation: '', traits: [], about: '', remember: '' },
     story: { mode: 'stations', stations: {}, free: '', doc: null }, photos: {},
     style: { mood: '', narration: '', music: 'piano', song: '', humor: 1, elements: ['restore', 'timeline', 'subtitles'], notes: '', avoid: '', ending: '' },
-    contact: { name: '', phone: '', email: '', relation: '', consent: false },
+    contact: { name: '', phone: '', email: '', relation: '' }, consents: {},
     requests: {}, outbox: {}, timeline: {}, revisions: {},
   });
 
@@ -241,7 +241,7 @@ window.LM = window.LM || {};
     const run = async () => {
       try {
         if (!W.created) { await LM.data.createOrder(U.clone(W.o)); W.created = true; try { history.replaceState(null, '', '#draft-' + W.o.id); } catch (e) {} }
-        else { const p = {}; (fields || ['event', 'pkg', 'extras', 'extraMinutes', 'extraQty', 'hero', 'story', 'style', 'contact', 'step']).forEach((k) => (p[k] = U.clone(W.o[k]))); if (W.edit) { p.clientUpdatedAt = U.now(); delete p.step; delete p.pkg; delete p.extras; delete p.extraMinutes; delete p.extraQty; } await LM.data.patch(LM.data.uid, W.o.id, p); }
+        else { const p = {}; (fields || ['event', 'pkg', 'extras', 'extraMinutes', 'extraQty', 'hero', 'story', 'style', 'contact', 'consents', 'step']).forEach((k) => (p[k] = U.clone(W.o[k]))); if (W.edit) { p.clientUpdatedAt = U.now(); delete p.step; delete p.pkg; delete p.extras; delete p.extraMinutes; delete p.extraQty; } await LM.data.patch(LM.data.uid, W.o.id, p); }
         W.saveState = 'ok';
       } catch (e) { console.error(e); W.saveState = 'err'; if (e && e.code === 'invalid_argument' && !LM.data.canWrite) ui.toast('אין הרשאת כתיבה בקישור הזה', 'err'); }
       paintSave();
@@ -304,10 +304,25 @@ window.LM = window.LM || {};
   // the music part is done once the music is picked; with a song, once its style, voice and mood are picked
   const musicOk = (o) => (LM.flow.hasSong(o) ? !!(o.style.songGenre && (o.style.songGenre !== 'other' || String(o.style.songGenreOther || '').trim()) && o.style.songVoice && o.style.songMood) : !!o.style.music);
   const storyOk = (o) => LM.completeness(o).items.find((x) => x.id === 'story').ok;
+  // the order's consent boxes (legal/consents, version LM.client.LEGAL_VER): none ticked in advance, each saved with its time and text version
+  const CONSENTS = [
+    ['terms_age', true, () => `קראתי ואני מסכים/ה ל<a href="#terms" target="_blank" rel="noopener">תקנון<span class="sr-only"> (נפתח בלשונית חדשה)</span></a> ול<a href="#privacy" target="_blank" rel="noopener">מדיניות הפרטיות<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>. אני בן/בת 18 ומעלה, וההזמנה מיועדת לשימוש אישי ומשפחתי.`],
+    ['third_parties', true, () => `יש לי רשות להעלות את התמונות והמידע על האנשים שבסרט, כולל קטינים, כמפורט ב<a href="#declaration" target="_blank" rel="noopener">הצהרת המזמין<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>.`],
+    ['sensitive', true, () => 'הסיפור שאמסור עשוי לכלול מידע רגיש, כמו בריאות, מחלה, מוצא או דת, ואני מסכים/ה שישמש רק להפקת הסרט.'],
+    ['marketing', false, () => 'אני מסכים/ה לקבל מ-LifeMovie הצעות ועדכונים שיווקיים במייל וב-SMS. אפשר להסיר את ההסכמה בכל עת. <span class="muted">(לא חובה)</span>'],
+  ];
+  const consented = (o, k) => !!(o.consents && o.consents[k] && o.consents[k].v === true);
+  const consentsOk = (o) => CONSENTS.every(([k, req]) => !req || consented(o, k));
+  const consentBoxes = (o) => `<div class="wz-sec consents" role="group" aria-label="אישורים">${CONSENTS.map(([k, req, t]) => `<label class="check"><input type="checkbox" data-consent="${k}" ${req ? 'aria-required="true"' : ''} ${consented(o, k) ? 'checked' : ''} ${req && W.err.consent && !consented(o, k) ? 'aria-invalid="true"' : ''}><span>${t()}${req && W.err.consent && !consented(o, k) ? ' <b role="alert" style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label>`).join('')}
+      <p class="small muted">החומרים שתעלו נמחקים אוטומטית ${S.cfg.retentionDays || 30} יום אחרי מסירת הסרט, וטיוטה שלא שולמה נמחקת ${DRAFT_DAYS} יום אחרי השינוי האחרון. עדכונים על ההזמנה יופיעו באזור האישי שלך, וההודעה שהסרט מוכן תישלח ב-SMS, גם בלי הסכמה לדיוור.</p></div>`;
+  const setConsent = (o, k, v) => { o.consents = { ...(o.consents || {}), [k]: { v: !!v, at: U.now(), ver: LM.client.LEGAL_VER } }; };
+  LM.client.consented = consented; LM.client.setConsent = setConsent;
+  // a living hero: knows about the film, or it is a surprise (the customer's declaration, section 5)
+  const awareOk = (o) => C.isTribute(o) || ['knows', 'surprise'].includes(o.hero.aware);
   function stepDone(i) {
     const o = W.o; const id = STEPS[i].id;
-    if (id === 'start') return !!(o.pkg && o.contact.name && o.contact.phone && o.contact.consent && verified(o));
-    if (id === 'story') return eventOk(o) && heroOk(o) && storyOk(o) && !!o.style.mood;
+    if (id === 'start') return !!(o.pkg && o.contact.name && o.contact.phone && consentsOk(o) && verified(o));
+    if (id === 'story') return eventOk(o) && heroOk(o) && awareOk(o) && storyOk(o) && !!o.style.mood;
     if (id === 'photos') return U.vals(o.photos).length > 0;
     if (id === 'pay') return !!(o.payment && o.payment.status === 'paid');
     return false;
@@ -353,7 +368,7 @@ window.LM = window.LM || {};
         <div><label class="f" for="cMail">אימייל <span class="muted">(לא חובה · לקבלה)</span></label><input class="in ltr ${W.err.email ? 'err' : ''}" id="cMail" type="email" data-bind="contact.email" value="${esc(o.contact.email)}" placeholder="name@example.com" autocomplete="email">${W.err.email ? '<p class="err-msg" role="alert">כתובת אימייל לא תקינה</p>' : ''}</div>
         <p class="small muted">${ic('bell', 's')} העדכונים על ההזמנה יופיעו באזור האישי. כשהסרט מוכן נשלח גם SMS לנייד הזה.</p>
       </div>
-      <div class="wz-sec"><label class="check"><input type="checkbox" data-bind="contact.consent" aria-required="true" ${o.contact.consent ? 'checked' : ''} ${W.err.consent ? 'aria-invalid="true"' : ''}><span>אני מאשר/ת את <a href="#terms" target="_blank" rel="noopener">התקנון<span class="sr-only"> (נפתח בלשונית חדשה)</span></a> ואת <a href="#privacy" target="_blank" rel="noopener">מדיניות הפרטיות<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>, ושימוש בתמונות ובמידע רק להפקת הסרט. טיוטה שלא שולמה נמחקת ${DRAFT_DAYS} יום אחרי השינוי האחרון. אחרי המסירה החומרים נמחקים כעבור ${S.cfg.retentionDays || 60} יום. ${W.err.consent ? '<b role="alert" style="color:var(--bad)">· נדרש אישור</b>' : ''}</span></label></div>
+      ${consentBoxes(o)}
       ${verified(o) || byLogin(o) ? '' : `<p class="notice wz-sec">${ic('lock', 's')}<span>בלחיצה על "המשך" נשלח קוד לטלפון. הקוד פותח לכם חשבון, וההזמנה נשמרת בו.</span></p>`}`;
   }
 
@@ -362,7 +377,7 @@ window.LM = window.LM || {};
     const o = W.o;
     const bs = [
       { id: 'event', icon: 'cal', label: 'האירוע', done: eventOk(o), html: eventBlock },
-      { id: 'hero', icon: 'user', label: isAnniv() ? 'בני הזוג' : o.hero.gender === 'p' ? 'גיבורי הסרט' : 'גיבור הסרט', done: heroOk(o), html: heroStep },
+      { id: 'hero', icon: 'user', label: isAnniv() ? 'בני הזוג' : o.hero.gender === 'p' ? 'גיבורי הסרט' : 'גיבור הסרט', done: heroOk(o) && awareOk(o), html: heroStep },
       { id: 'tale', icon: 'doc', label: 'השאלות והסיפור', done: storyOk(o), html: taleBlock },
       { id: 'music', icon: 'music', label: LM.flow.hasSong(o) ? 'השיר האישי' : 'המוזיקה', done: musicOk(o), html: musicBlock },
       { id: 'style', icon: 'star', label: 'סגנון', done: !!o.style.mood, html: styleBlock },
@@ -408,6 +423,10 @@ window.LM = window.LM || {};
           <div><label class="f" for="hYear">שנת לידה <span class="muted">(בערך זה בסדר)</span></label><input class="in" id="hYear" inputmode="numeric" maxlength="4" data-bind="hero.birthYear" value="${esc(H.birthYear)}" placeholder="1946"></div>
           ${tr ? `<div><label class="f" for="hDeath">תאריך פטירה <span class="muted">(לא חובה)</span></label><input class="in" type="date" id="hDeath" data-bind="hero.deathDate" value="${esc(H.deathDate || '')}" max="${U.todayStr()}"></div>` : ''}
         </div>`}
+        ${tr ? '' : `<fieldset class="aware ${W.err.aware ? 'err' : ''}"><legend class="f">${g('{הוא יודע|היא יודעת|הם יודעים}')} על הסרט?</legend>
+          <label class="check"><input type="radio" name="heroAware" value="knows" ${H.aware === 'knows' ? 'checked' : ''}><span>${g('{הוא יודע על הסרט והסכים לו|היא יודעת על הסרט והסכימה לו|הם יודעים על הסרט והסכימו לו}')}</span></label>
+          <label class="check"><input type="radio" name="heroAware" value="surprise" ${H.aware === 'surprise' ? 'checked' : ''}><span>הסרט הוא הפתעה. אספר על הסרט עם המסירה, ו${g('{אגיד לו שהוא יכול|אגיד לה שהיא יכולה|אגיד להם שהם יכולים}')} לבקש מ-LifeMovie להסיר את הסרט ולמחוק את החומרים בלי עלות.</span></label>
+          ${W.err.aware ? '<p class="err-msg" role="alert">בחרו אחת מהשתיים</p>' : ''}</fieldset>`}
         <div><label class="f">${tr ? g('{איך הוא היה|איך היא הייתה|איך הם היו}') : g('{איך הוא|איך היא|איך הם}')} בשלוש מילים? <span class="muted">(עד 4)</span></label><div class="chips">${C.traits.map((t) => `<button type="button" class="chip" data-trait="${esc(t)}" aria-pressed="${H.traits.includes(t)}">${esc(t)}</button>`).join('')}</div></div>
         ${tr ? `<div><label class="f" for="hRemember">מה תרצו שיזכרו ${g('{ממנו|ממנה|מהם}')}? <span class="muted">(לא חובה)</span></label><textarea class="in" id="hRemember" data-bind="hero.remember" rows="3" placeholder="משפט, ערך, רגע">${esc(H.remember || '')}</textarea></div>`
         : `<div><label class="f" for="hAbout">משפט אחד ${g('{שמתאר אותו|שמתאר אותה|שמתאר אותם}')} <span class="muted">(לא חובה)</span></label><input class="in" id="hAbout" data-bind="hero.about" value="${esc(H.about)}" placeholder="${g('{הוא האיש שתמיד יש לו|היא האישה שתמיד יש לה|הם הזוג שתמיד יש אצלם}')} קפה ובדיחה מוכנה"></div>`}
@@ -491,6 +510,7 @@ window.LM = window.LM || {};
     const of = (id) => all.filter((p) => (id === 'other' ? !p.cat || p.cat === 'other' || !known.has(p.cat) : p.cat === id));
     return `<h2>תמונות וחומרים</h2><p class="sub">לוחצים "הוספה" ליד נושא ובוחרים תמונות מהגלריה. מומלץ ${c.minPhotos}–${pk.photos} תמונות בסך הכול.</p>
     <p class="f-help" style="margin-top:6px">הנושאים הם המלצה בלבד. אין תמונות לנושא מסוים? פשוט מדלגים.</p>
+    <p class="f-help">${ic('shield', 's')} מעלים רק חומרים שיש לך רשות להשתמש בהם, כמפורט ב<a href="#declaration" target="_blank" rel="noopener">הצהרת המזמין<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>.</p>
     <input type="file" id="phIn" class="sr" tabindex="-1" aria-label="העלאת תמונות" accept="image/*" multiple>
     <div class="ph-total"><b>${all.length}</b> תמונות<div class="meter ${all.length >= c.minPhotos ? 'ok' : ''}"><i style="width:${Math.min(100, (all.length / c.minPhotos) * 100)}%"></i></div></div>
     <div class="per-list">${cats.map((ct) => { const ps = of(ct.id); const lbl = ct.id === 'other' ? 'תמונות נוספות' : ct.label; return `
@@ -556,6 +576,8 @@ window.LM = window.LM || {};
     });
     body.addEventListener('change', (e) => {
       const t = e.target;
+      if (t.dataset.consent) { setConsent(o, t.dataset.consent, t.checked); if (W.err.consent && consentsOk(o)) { delete W.err.consent; } if (W.created) save(); if (W.err.consent || !t.checked) redraw(); return; }
+      if (t.name === 'heroAware') { o.hero.aware = t.value; delete W.err.aware; save(); refreshBlocks(); return; }
       if (t.dataset.extra) { o.extras = t.checked ? [...new Set([...o.extras, t.dataset.extra])] : o.extras.filter((x) => x !== t.dataset.extra); dropProNarr(o); save(); paintPrice(); }
       if (t.id === 'evDate' || t.id === 'evAge' || t.id === 'hYear' || t.id === 'hName' || /^p\dName$/.test(t.id)) { save(); refreshBlocks(); }
       if (t.id === 'phIn') { upload(Array.from(t.files || [])); t.value = ''; }
@@ -603,7 +625,7 @@ window.LM = window.LM || {};
   }
   // refresh the ✓ marks and the event-aware questions without repainting the control being used
   function refreshBlocks(marksOnly) {
-    const o = W.o; const st = { event: eventOk(o), hero: heroOk(o), tale: storyOk(o), music: musicOk(o), style: !!o.style.mood };
+    const o = W.o; const st = { event: eventOk(o), hero: heroOk(o) && awareOk(o), tale: storyOk(o), music: musicOk(o), style: !!o.style.mood };
     Object.entries(st).forEach(([k, v]) => { const el = document.querySelector(`[data-blk="${k}"] .st-state`); if (el) { el.className = 'st-state ' + (v ? 'badge ok' : 'muted'); el.textContent = v ? '✓ הושלם' : 'עוד לא הושלם'; } });
     const tb = !marksOnly && document.getElementById('bb-tale'); if (tb && !tb.contains(document.activeElement)) tb.innerHTML = taleBlock();
   }
@@ -612,13 +634,14 @@ window.LM = window.LM || {};
     const o = W.o; W.err = {};
     if (id === 'start') {
       if (!o.pkg) W.err.pkg = 1;
-      if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!o.contact.consent) W.err.consent = 1;
+      if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!consentsOk(o)) W.err.consent = 1;
     }
     if (id === 'story') {
       if (!o.event.type) W.err.event = 1; if (o.event.type === 'other' && !o.event.custom.trim()) W.err.custom = 1;
       if (o.hero.gender === 'p') heroes().forEach((x, i) => { if (!(x.name || '').trim()) W.err['pp' + i] = 1; }); else if (!o.hero.name.trim()) W.err.name = 1;
       if (W.err.event || W.err.custom) W.blk.add('event');
-      if (W.err.name || Object.keys(W.err).some((k) => k.startsWith('pp'))) W.blk.add('hero');
+      if (!awareOk(o)) W.err.aware = 1;
+      if (W.err.name || W.err.aware || Object.keys(W.err).some((k) => k.startsWith('pp'))) W.blk.add('hero');
     }
     return !Object.keys(W.err).length;
   }
@@ -925,6 +948,11 @@ window.LM = window.LM || {};
   const lab = (forId, text, key, tip) => `<div class="f-row"><label class="f" for="${forId}">${text}</label>${mic(key, tip)}</div>`;
   async function micStart(key) {
     if (W.rec) return;
+    // the first recording asks once for the speaker's consent (consent_voice_recording); it is saved on the order with its time and version
+    if (!consented(W.o, 'voice_recording')) {
+      if (!(await ui.confirm('לפני ההקלטה', 'מי שמדבר בהקלטה הסכים שהיא תשמש להפקת הסרט. ידוע לי שלא ייעשה מההקלטה שיבוט קול, ושהיא נמחקת עם שאר החומרים.', 'מאשר/ת, להקליט'))) return;
+      setConsent(W.o, 'voice_recording', true); if (W.created) save(['consents'], true);
+    }
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { ui.toast('אין גישה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן', 'err'); return; }
     const mt = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     let rec; try { rec = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined); } catch (e) { stream.getTracks().forEach((t) => t.stop()); ui.toast('ההקלטה לא נתמכת בדפדפן הזה', 'err'); return; }
@@ -989,7 +1017,7 @@ window.LM = window.LM || {};
     const canEdit = paid && ['new', 'materials', 'script'].includes(o.status);
     const building = canEdit && !o.materialsSubmittedAt;
     const TR = C.isTribute(o); const gh = (t) => U.g(o.hero, t);
-    const photosN = U.vals(o.photos).length; const keepUntil = o.deliveredAt ? U.addDays(String(o.deliveredAt).slice(0, 10), S.cfg.retentionDays || 60) : null;
+    const photosN = U.vals(o.photos).length; const keepUntil = o.deliveredAt ? U.addDays(String(o.deliveredAt).slice(0, 10), S.cfg.retentionDays || 30) : null;
     const msgs = U.sortBy(U.vals(o.outbox), 'at', -1);
     // what the customer has not seen yet on this device; the first visit marks only the newest update
     const seenKey = 'lm-seen-' + o.id; let seen = SEEN[o.id];
@@ -1034,7 +1062,7 @@ window.LM = window.LM || {};
           ${cur.note ? `<p class="small muted" style="margin-top:10px">מהסטודיו: ${esc(cur.note)}</p>` : ''}
           ${o.status === 'review' ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-approve>${ic('check', 's')} מאשרים את הסרט</button></div>${revPanel(o, cur, pk)}` : ''}
           ${o.status === 'revision' ? `<div class="notice warn" style="margin-top:12px">${ic('clock', 's')}<span>בקשת התיקון התקבלה. נעדכן כשהגרסה המתוקנת מוכנה.</span></div>` : ''}
-          ${['delivered', 'archived'].includes(o.status) ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-dl>${ic('download', 's')} הורדת הסרט</button></div><p class="small muted" style="margin-top:8px">הקישור פרטי. שמרו את הקובץ אצלכם: החומרים יימחקו ${S.cfg.retentionDays || 60} יום אחרי המסירה.</p>` : ''}
+          ${['delivered', 'archived'].includes(o.status) ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-dl>${ic('download', 's')} הורדת הסרט</button></div><p class="small muted" style="margin-top:8px">הקישור פרטי. שמרו את הקובץ אצלכם: החומרים יימחקו ${S.cfg.retentionDays || 30} יום אחרי המסירה.</p>` : ''}
         </section>` : ''}
 
         ${songCard(o, paid)}
@@ -1058,8 +1086,10 @@ window.LM = window.LM || {};
         ${myRevs.length ? `<section class="card"><h2 class="as-h3">התיקונים ששלחתם</h2>${myRevs.map((r, ri) => { const its = Array.isArray(r.items) && r.items.length ? r.items : [{ time: r.time, text: r.text }]; return `<div class="rv-sent"><div class="row between"><b class="small">סבב ${myRevs.length - ri} · ${U.fmtTime(r.at)}</b><span class="badge ${r.status === 'done' ? 'ok' : 'warn'}">${r.status === 'done' ? 'טופל' : 'בטיפול'}</span></div><ol class="rv-ol">${its.map((x) => `<li>${x.time ? `<span class="rv-at" dir="ltr">${esc(x.time)}</span>` : ''}<p dir="rtl">${U.bidi(x.text)}</p></li>`).join('')}</ol></div>`; }).join('')}</section>` : ''}
         <section class="card"><h2 class="as-h3" style="margin-bottom:10px">ההזמנה</h2>
           <dl class="kv"><dt>חבילה</dt><dd>${esc(pk.name || '')}</dd><dt>סכום</dt><dd>${U.money(o.payment && o.payment.amount)}</dd><dt>תשלום</dt><dd>${!o.payment ? '—' : o.payment.status === 'pending' ? '<span class="badge warn">ממתין לתשלום</span>' : '<span class="badge ok">שולם</span>'}</dd><dt>מספר הזמנה</dt><dd>${U.ltr(o.code || '')}</dd>${o.payment && o.payment.ref ? `<dt>אסמכתת תשלום</dt><dd>${U.ltr(o.payment.ref)}</dd>` : ''}</dl>
+          ${paid && !['delivered', 'archived'].includes(o.status) ? (o.cancelRequestedAt ? `<p class="small" style="margin-top:10px;color:var(--ok)">בקשת הביטול התקבלה (${U.fmtShort(String(o.cancelRequestedAt).slice(0, 10))}). נחזור אליך עם פרטי ההחזר, וההחזר יגיע לאמצעי התשלום תוך 14 יום.</p>` : '<button class="link small" style="margin-top:10px" data-cancelreq>ביטול הזמנה</button>') : ''}
         </section>
-        <section class="card"><h2 class="as-h3" style="margin-bottom:10px">פרטיות</h2><p class="small muted">התמונות והסיפור נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית ${S.cfg.retentionDays || 60} יום אחרי המסירה. לפני כן אפשר להוריד את התמונות המקוריות.</p>
+        ${o.txDoc ? `<section class="card"><h2 class="as-h3" style="margin-bottom:6px">${ic('doc')} מסמך פרטי העסקה</h2><details><summary class="small">הצגת המסמך</summary><div class="txdoc" dir="rtl">${esc(LM.client.txText(o.txDoc))}</div></details></section>` : ''}
+        <section class="card"><h2 class="as-h3" style="margin-bottom:10px">פרטיות</h2><p class="small muted">התמונות והסיפור נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית ${S.cfg.retentionDays || 30} יום אחרי המסירה. לפני כן אפשר להוריד את התמונות המקוריות.</p>
           ${o.deleteRequestedAt ? '<p class="small" style="margin-top:8px;color:var(--ok)">בקשת המחיקה התקבלה ותטופל.</p>' : '<button class="link small" style="margin-top:8px" data-delreq>בקשה למחיקת החומרים עכשיו</button>'}</section>
       </aside>
     </div></main>` + footer();
@@ -1159,174 +1189,95 @@ window.LM = window.LM || {};
       }
       if (d.dl != null) { const cur = o.delivery.versions[o.delivery.current]; b.disabled = true; try { await LM.files.save(`LifeMovie-${o.code}.mp4`, U.safeUrl(cur.url)); if (!o.delivery.downloadedAt) p({ delivery: { downloadedAt: U.now() } }); } catch (err) { ui.toast('ההורדה בוטלה או נחסמה', 'err'); } b.disabled = false; }
       if (d.zipme != null) zipMine(o, b);
+      if (d.cancelreq != null) {
+        if (await ui.confirm('לבטל את ההזמנה?', 'לפני תחילת העבודה, תוך 14 יום מהעסקה, ההחזר הוא מלוא הסכום בניכוי דמי ביטול של 5% או 100 ₪, הנמוך מביניהם. אחרי שהעבודה התחילה מנוכה גם החלק שכבר הושלם, לפי סעיף 6 בתקנון. נחזור אליך עם פרטי ההחזר.', 'כן, לבקש ביטול', true)) {
+          await p({ cancelRequestedAt: U.now(), timeline: LM.flow.ev('cancel-request', 'הלקוח ביקש לבטל את ההזמנה', 'client') }); ui.toast('בקשת הביטול התקבלה');
+        }
+      }
       if (d.delreq != null) { if (await ui.confirm('למחוק את החומרים?', 'נמחק את התמונות והמסמכים שהעליתם. הסרט עצמו יישאר זמין עד סוף תקופת השמירה.', 'כן, לבקש מחיקה', true)) { await p({ deleteRequestedAt: U.now(), timeline: LM.flow.ev('delete-request', 'הלקוח ביקש מחיקת חומרים', 'client') }); ui.toast('הבקשה נשלחה'); } }
     });
   }
-  // ---- legal pages: terms, privacy, accessibility (business details come from studio settings) ----
-  const BIZ = () => {
+  // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
+  const LEGAL_VER = '2.0', LEGAL_DATE = '14.12.2026';
+  LM.client.LEGAL_VER = LEGAL_VER;
+  const LEGAL = { terms: 'תקנון', privacy: 'מדיניות פרטיות', accessibility: 'הצהרת נגישות', declaration: 'הצהרת המזמין', music: 'מדיניות מוזיקה', takedown: 'בקשה להסרת תוכן' };
+  const legalCache = {};
+  const legalFill = (s) => {
+    const l = (S.cfg && S.cfg.legal) || {}; const osek = String(l.bizId || '').replace(/[^\d]/g, '');
+    return s.replace(/ מס' \{\{osek\}\}/g, osek ? ` מס' ${osek}` : '').replace(/\{\{site\}\}/g, location.host);
+  };
+  // a small renderer for the texts' own markdown: bold lines as headings, paragraphs, lists, check boxes, tables, **bold**
+  function mdHtml(src) {
+    const inl = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    const out = []; let list = null; let tbl = null;
+    const close = () => { if (list) { out.push(`</${list}>`); list = null; } if (tbl) { out.push(tbl.join('') + '</tbody></table></div>'); tbl = null; } };
+    for (const raw of src.split('\n')) {
+      const ln = raw.replace(/\s+$/, '');
+      if (!ln.trim()) { close(); continue; }
+      if (/^\|/.test(ln)) {
+        if (/^\|[\s:|-]+\|$/.test(ln)) continue;
+        const cells = ln.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        if (!tbl) { close(); tbl = [`<div class="tbl-wrap"><table class="legal-tbl"><thead><tr>${cells.map((c) => `<th scope="col">${inl(c)}</th>`).join('')}</tr></thead><tbody>`]; }
+        else tbl.push(`<tr>${cells.map((c) => `<td>${inl(c)}</td>`).join('')}</tr>`);
+        continue;
+      }
+      if (tbl) close();
+      let m;
+      if ((m = ln.match(/^\*\*([^*]+)\*\*$/)) || (m = ln.match(/^#{1,4} (.+)$/))) { close(); out.push(`<h2>${inl(m[1])}</h2>`); continue; }
+      if ((m = ln.match(/^\s*- \[ \] (.+)$/))) { if (list !== 'ul') { close(); out.push('<ul class="boxes">'); list = 'ul'; } out.push(`<li><span aria-hidden="true">☐</span> ${inl(m[1])}</li>`); continue; }
+      if ((m = ln.match(/^\s*- (.+)$/))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inl(m[1])}</li>`); continue; }
+      if ((m = ln.match(/^(\d+)\. (.+)$/))) { if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; } out.push(`<li value="${m[1]}">${inl(m[2])}</li>`); continue; }
+      if (list) { out.push(`<li class="cont">${inl(ln.trim())}</li>`); continue; }
+      out.push(`<p>${inl(ln)}</p>`);
+    }
+    close();
+    return out.join('');
+  }
+  const legalNav = () => Object.entries(LEGAL).map(([k, t]) => `<a href="#${k}">${t}</a>`).join(' · ');
+  LM.client.legal = async (name) => {
+    if (!LEGAL[name]) return;
+    const show = (title, body) => {
+      app().innerHTML = header() + `<main class="wrap legal" style="padding-block:34px 80px;max-width:820px">
+        <h1 style="font-size:clamp(28px,5vw,38px);margin-bottom:6px">${esc(title)}</h1>
+        <p class="small muted" style="margin-bottom:24px">גרסה ${LEGAL_VER} · עודכן ${LEGAL_DATE}</p>
+        <div class="card legal-body">${body}</div>
+        <p class="small muted" style="margin-top:18px">${legalNav()}</p>
+      </main>` + footer();
+      bindScrollLinks();
+    };
+    let src = legalCache[name];
+    if (!src) {
+      show(LEGAL[name], '<p class="muted">טוען…</p>');
+      try { const r = await fetch(`legal/${name}.md?v=${LEGAL_VER}`, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); src = legalCache[name] = await r.text(); }
+      catch (e) { if (location.hash === '#' + name) show(LEGAL[name], `<p>לא הצלחנו לטעון את העמוד. נסו לרענן, או כתבו לנו: <span class="ltr" dir="ltr">${esc(LM.client.biz().email)}</span></p>`); return; }
+      if (location.hash !== '#' + name) return;
+    }
+    const tm = src.match(/^<!-- title: (.+?) -->/);
+    show(tm ? tm[1] : LEGAL[name], mdHtml(legalFill(src.replace(/^<!--.*?-->\n?/, ''))));
+  };
+  LM.client.terms = () => LM.client.legal('terms');
+  LM.client.privacy = () => LM.client.legal('privacy');
+  LM.client.accessibility = () => LM.client.legal('accessibility');
+  // the business details for the transaction document, the footer and contact lines: studio settings, else the published ones
+  LM.client.txText = (t) => {
+    const b = t.biz || {}; const d = (x) => { const z = new Date(x); return isNaN(z) ? '' : z.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }); };
+    return [
+      'מסמך פרטי עסקה, LifeMovie', '',
+      '1. העוסק', `${b.name || ''}, עוסק פטור${b.osek ? ` מס' ${b.osek}` : ''}, ${b.city || ''}`, `טלפון ${b.phone || ''} | ${b.email || ''} | ${location.host}`, '',
+      '2. העסקה', `מספר הזמנה: ${t.orderNo || ''}`, `תאריך העסקה: ${d(t.paidAt)}`, `המזמין: ${[t.name, t.phone, t.email].filter(Boolean).join(', ')}`,
+      `סכום ששולם: ${t.total} ₪, בתשלום אחד. העוסק פטור ממע"מ, ולכן אין מע"מ.`, `אמצעי תשלום: ${t.method || ''}`, '',
+      '3. השירות', `חבילה: ${t.pkgName || ''}`, `אורך הסרט: ${t.minutes || ''} | מספר תמונות מרבי: ${t.photos || ''}`,
+      `סבבי תיקונים: ${t.revisions} | קריינות: בינה מלאכותית | מוזיקה: שיר מקורי`, `תוספות: ${(t.extras || []).join(', ') || 'אין'}`, '',
+      '4. זמן הפקה', `${t.days || ''}, שנספרים מיום שסימנת "סיום העלאה" ועד הגרסה הראשונה.`, 'איחור של יותר מ-5 ימי עסקים מעבר לזה מאפשר ביטול עם החזר מלא.', '',
+      '5. ביטול', 'לפני תחילת העבודה: תוך 14 יום מיום העסקה או מקבלת מסמך זה, המאוחר מביניהם.', 'דמי ביטול: 5% מהמחיר או 100 ₪, הנמוך מביניהם.',
+      'אחרי תחילת העבודה: ביטול אפשרי עד המסירה, בניכוי לפי השלב שהושלם (סעיף 6.3 בתקנון).', 'אזרח ותיק, אדם עם מוגבלות ועולה חדש: לפי הזכות המורחבת שבתקנון.',
+      `איך מבטלים: כפתור "ביטול הזמנה" באזור האישי, ${b.email || ''}, או ${b.phone || ''}.`, 'ההחזר לאמצעי התשלום המקורי תוך 14 יום מקבלת הודעת הביטול.', '',
+      '6. מחיקה', 'החומרים והסרט נמחקים אוטומטית 30 יום אחרי המסירה (בסרט הנצחה, 14 יום נוספים).', 'מומלץ להוריד את הסרט מיד כשהוא נמסר.', '',
+      '7. מסמכים בתוקף ביום ההזמנה', `תקנון: ${location.host}/#terms (גרסה ${t.ver || ''}) | מדיניות פרטיות: ${location.host}/#privacy`, `הסכמה לדיוור: ${t.marketing ? 'כן' : 'לא'}`,
+    ].join('\n');
+  };
+  LM.client.biz = () => {
     const l = (S.cfg && S.cfg.legal) || {};
-    const name = l.bizName || 'LifeMovie';
-    const contact = [l.email && `אימייל: <span class="ltr" dir="ltr">${esc(l.email)}</span>`, l.phone && `טלפון: <span class="ltr" dir="ltr">${esc(l.phone)}</span>`].filter(Boolean).join(' · ');
-    return { l, name, contact: contact || 'דרך האזור האישי באתר', id: l.bizId ? ` (${esc(l.bizId)})` : '', addr: l.address ? `, ${esc(l.address)}` : '' };
-  };
-  const legalPage = (title, updated, body) => {
-    app().innerHTML = header() + `<main class="wrap legal" style="padding-block:34px 80px;max-width:820px">
-      <h1 style="font-size:clamp(30px,5vw,40px);margin-bottom:6px">${title}</h1>
-      <p class="small muted" style="margin-bottom:24px">עודכן לאחרונה: ${updated}</p>
-      <div class="card legal-body">${body}</div>
-      <p class="small muted" style="margin-top:18px"><a href="#terms">תקנון</a> · <a href="#privacy">מדיניות פרטיות</a> · <a href="#accessibility">הצהרת נגישות</a></p>
-    </main>` + footer();
-    bindScrollLinks();
-  };
-  const UPDATED = '9 בדצמבר 2026';
-
-  LM.client.terms = () => {
-    const b = BIZ(); const days = (S.cfg && S.cfg.retentionDays) || 60;
-    const pk = C.packages.map((p) => { const v = LM.pkg(p.id, S.cfg); return `<li><b>${esc(p.name)}</b>: ${esc(p.minutes)}, עד ${v.photos} תמונות, ${p.revisions === 1 ? 'סבב תיקונים אחד' : p.revisions + ' סבבי תיקונים'}, מסירה תוך ${C.timeLabel(v.days)} מהתשלום ומקבלת כל החומרים.</li>`; }).join('');
-    legalPage('תקנון ותנאי שימוש', UPDATED, `
-      <h2>1. כללי</h2>
-      <p>האתר מופעל על ידי ${esc(b.name)}${b.id}${b.addr} ("העסק"). הזמנה באתר מהווה הסכמה לתנאים אלה. התקנון מנוסח בלשון זכר מטעמי נוחות ופונה לכל המגדרים.</p>
-      <h2>2. השירות</h2>
-      <p>העסק מפיק סרט וידאו אישי על בסיס תמונות, סרטונים ומידע שהלקוח מעלה. חלק מהשלבים נעשים בכלים ממוחשבים, כולל כלי בינה מלאכותית לשחזור והנפשת תמונות, ובליווי עריכה של צוות ההפקה. החבילות:</p>
-      <ul>${pk}</ul>
-      <p>זמני המסירה הם הערכה ונספרים מהמועד המאוחר מבין שניים: יום התשלום, או היום שבו התקבלו כל החומרים. עיכוב בהעברת חומרים או באישורים מצד הלקוח דוחה את המסירה בהתאם.</p>
-      <h2>3. הזמנה ותשלום</h2>
-      <ul>
-        <li>המחירים באתר בשקלים, והם המחיר הסופי לתשלום.</li>
-        <li>ההזמנה נבנית בשלבים: בחירת חבילה ופרטי קשר, הסיפור, העלאת התמונות והחומרים, ובסוף התשלום. עד התשלום ההזמנה נשמרת כטיוטה בחשבון הלקוח.</li>
-        <li>ההזמנה נכנסת לתוקף לאחר אישור התשלום. אישור יישלח בהודעה למספר הטלפון או לכתובת האימייל שנמסרו. המחיר שמוצג לפני התשלום הוא המחיר הסופי.</li>
-        <li>אפשר לשלם גם לפני שכל החומרים הועלו, ולהשלים אותם אחר כך מהאזור האישי.</li>
-        <li>טיוטה שלא שולמה, וכל החומרים שהועלו אליה, נמחקות ${DRAFT_DAYS} ימים לאחר השינוי האחרון בה.</li>
-        <li>התשלום מתבצע בדף מאובטח של חברת סליקה. פרטי כרטיס האשראי אינם נשמרים אצל העסק.</li>
-        <li>קבלה על התשלום תישלח בדואר אלקטרוני.</li>
-      </ul>
-      <h2>4. ביטול עסקה</h2>
-      <p>הביטול כפוף לחוק הגנת הצרכן, התשמ"א-1981, ולתקנות הגנת הצרכן (ביטול עסקה), התשע"א-2010:</p>
-      <ul>
-        <li>ניתן לבטל את ההזמנה בתוך 14 ימים ממועד ביצועה, ובלבד שהביטול נעשה לפחות יומיים שאינם ימי מנוחה לפני תחילת העבודה על הסרט. ההודעה נמסרת בכתב ${b.contact === 'דרך האזור האישי באתר' ? 'דרך האזור האישי באתר' : 'ל' + b.contact}.</li>
-        <li>בביטול כזה יוחזר הסכום ששולם בניכוי דמי ביטול של 5% מהמחיר או 100 ₪, הנמוך מביניהם.</li>
-        <li>אם העבודה כבר החלה (כתיבת תסריט, שחזור תמונות או עריכה), העסק יאפשר ביטול גם אז: יוחזר הסכום בניכוי דמי הביטול ובניכוי התמורה היחסית לעבודה שכבר בוצעה.</li>
-        <li>סרט שהופק ונמסר הוא מוצר שנוצר במיוחד עבור הלקוח, ולאחר מסירתו לא ניתן לבטל את העסקה, למעט במקרה של פגם או אי-התאמה לתיאור.</li>
-        <li>אדם עם מוגבלות, אזרח ותיק (מעל 65) או עולה חדש (עד 5 שנים מהעלייה) רשאי לבטל בתוך 4 חודשים, אם העסקה כללה שיחה בין הלקוח לעסק (כולל התכתבות בצ'אט או בוואטסאפ), ובתנאי שהשירות טרם ניתן במלואו.</li>
-        <li>ההחזר יבוצע לאמצעי התשלום המקורי בתוך 14 ימים מקבלת הודעת הביטול.</li>
-      </ul>
-      <h2>5. תיקונים</h2>
-      <p>כל חבילה כוללת את מספר סבבי התיקונים שבתיאורה. סבב תיקונים הוא רשימת הערות אחת על גרסה שנשלחה לצפייה. שינויים מהותיים בתסריט אחרי אישורו, או סבבים נוספים, יתומחרו מראש ובהסכמת הלקוח.</p>
-      <h2>6. החומרים שהלקוח מעלה</h2>
-      <ul>
-        <li>הלקוח מצהיר שיש לו זכות להשתמש בתמונות ובסרטונים שהעלה, ושקיבל את הסכמת האנשים המופיעים בהם, או שהשימוש הוא במסגרת משפחתית ופרטית.</li>
-        <li>אין להעלות תוכן פוגעני, בלתי חוקי או כזה שמפר זכויות של אחרים. העסק רשאי לסרב להפיק סרט במקרה כזה ולהחזיר את התשלום.</li>
-        <li>החומרים המקוריים נמחקים אוטומטית ${days} ימים לאחר מסירת הסרט, או מוקדם יותר לבקשת הלקוח. עד המחיקה אפשר להוריד מהאזור האישי את התמונות המקוריות שהועלו. פרטים במדיניות הפרטיות.</li>
-      </ul>
-      <h2>7. זכויות בסרט</h2>
-      <p>הלקוח רשאי להשתמש בסרט שהוזמן לשימוש אישי ומשפחתי, כולל הקרנה באירועים ושיתוף ברשתות חברתיות. המוזיקה בסרטים היא מספרייה מורשית, והרישיון שלה מוגבל לשימוש שאינו מסחרי. העסק לא יעשה שימוש בסרט או בחומרים לצורכי פרסום ללא הסכמה מפורשת ונפרדת של הלקוח.</p>
-      <h2>8. אחריות</h2>
-      <p>העסק יפעל במיומנות ובזהירות סבירות. איכות הסרט תלויה גם באיכות החומרים שהועלו. תמונות משוחזרות ומונפשות הן פרשנות אמנותית ואינן שחזור מדויק של המציאות. האחריות של העסק בכל מקרה מוגבלת לסכום ששולם עבור ההזמנה, ככל שהדין מתיר.</p>
-      <h2>9. שינויים בתקנון</h2>
-      <p>העסק רשאי לעדכן את התקנון. הנוסח שחל על הזמנה הוא הנוסח שהיה באתר במועד ביצועה.</p>
-      <h2>10. דין וסמכות</h2>
-      <p>על התקנון חלים דיני מדינת ישראל. סמכות השיפוט נתונה לבתי המשפט המוסמכים בישראל.</p>
-      <h2>11. יצירת קשר</h2>
-      <p>${esc(b.name)} · ${b.contact}</p>`);
-  };
-
-  LM.client.privacy = () => {
-    const b = BIZ(); const days = (S.cfg && S.cfg.retentionDays) || 60;
-    legalPage('מדיניות פרטיות', UPDATED, `
-      <p>${esc(b.name)}${b.id} ("העסק") מכבד את פרטיותך. מדיניות זו מסבירה איזה מידע נאסף, למה, ומה הזכויות שלך, בהתאם לחוק הגנת הפרטיות, התשמ"א-1981, ולתקנות אבטחת מידע. מסירת המידע אינה חובה לפי חוק, אך בלעדיו לא ניתן להפיק את הסרט.</p>
-      <h2>1. איזה מידע נאסף</h2>
-      <ul>
-        <li><b>פרטי קשר:</b> שם, מספר טלפון נייד וכתובת אימייל.</li>
-        <li><b>חומרי ההפקה:</b> תמונות, סרטונים, ופרטים שמסרת על גיבור הסרט ועל האירוע: שמות, תאריכים, סיפורים וזיכרונות. החומרים עשויים לכלול מידע על אנשים נוספים.</li>
-        <li><b>פרטי הזמנה ותשלום:</b> החבילה, הסכום וסטטוס התשלום. פרטי כרטיס האשראי נמסרים ישירות לחברת הסליקה ואינם נשמרים אצלנו.</li>
-        <li><b>מידע טכני:</b> כתובת IP ונתוני גלישה בסיסיים הנדרשים לאבטחה ולמניעת שימוש לרעה, למשל הגבלת מספר קודי הכניסה.</li>
-      </ul>
-      <h2>2. למה המידע משמש</h2>
-      <ul>
-        <li>הפקת הסרט ומסירתו.</li>
-        <li>שליחת קוד כניסה חד-פעמי ועדכונים על ההזמנה בהודעת SMS או באימייל.</li>
-        <li>הנהלת חשבונות, הפקת קבלות ועמידה בחובות לפי דין.</li>
-        <li>שירות לקוחות וטיפול בפניות.</li>
-      </ul>
-      <p>לא נשלח לך דיוור שיווקי ללא הסכמה נפרדת, ולא נשתמש בסרט או בתמונות לפרסום ללא אישורך המפורש.</p>
-      <h2>3. עם מי המידע משותף</h2>
-      <p>המידע אינו נמכר. הוא מועבר רק לספקים שמסייעים לנו לתת את השירות, ורק במידה הנדרשת:</p>
-      <ul>
-        <li><b>Cloudflare:</b> אחסון האתר, מסד הנתונים והקבצים. השרתים עשויים להימצא מחוץ לישראל.</li>
-        <li><b>ActiveTrail:</b> שליחת הודעות SMS ואימייל.</li>
-        <li><b>חברת הסליקה ומערכת החשבוניות:</b> ביצוע התשלום והפקת קבלה.</li>
-        <li><b>כלי עיבוד תמונה ובינה מלאכותית:</b> שחזור והנפשת תמונות לצורך ההפקה בלבד.</li>
-        <li><b>Google Fonts:</b> הגופן של האתר נטען משרתי Google. לשם כך הדפדפן שלך שולח ל־Google את כתובת ה־IP ופרטים טכניים בסיסיים (כמו סוג הדפדפן). איננו שולחים ל־Google מידע על ההזמנה.</li>
-      </ul>
-      <p>מידע יימסר לרשויות רק אם הדין מחייב זאת.</p>
-      <h2>4. כמה זמן המידע נשמר</h2>
-      <ul>
-        <li>טיוטה של הזמנה שלא שולמה, כולל התמונות והמסמכים שהועלו אליה, נמחקת ${DRAFT_DAYS} ימים לאחר השינוי האחרון בה.</li>
-        <li>תמונות, סרטונים וחומרי הפקה מקוריים של הזמנה שנמסרה נמחקים אוטומטית ${days} ימים לאחר מסירת הסרט. עד אז אפשר להוריד מהאזור האישי את התמונות המקוריות, ואפשר לבקש מחיקה מוקדמת יותר. בסרט הנצחה נציע למשפחה להוריד את התמונות המקוריות לפני המחיקה.</li>
-        <li>הסרט המוגמר נשמר לצפייה והורדה עד סוף אותה תקופה.</li>
-        <li>פרטי הזמנה ותשלום נשמרים לתקופה שנדרשת לפי דיני המס והחשבונאות.</li>
-      </ul>
-      <h2>5. אבטחת מידע</h2>
-      <p>הגישה לאזור האישי מחייבת קוד חד-פעמי שנשלח לטלפון או לאימייל. כל לקוח רואה רק את ההזמנות שלו, והגישה למערכת הניהול מוגבלת לצוות ההפקה. התקשורת מוצפנת. אף מערכת אינה חסינה לחלוטין, ונודיע לך כנדרש בדין אם יתרחש אירוע אבטחה שנוגע למידע שלך.</p>
-      <h2>6. עוגיות ואחסון בדפדפן</h2>
-      <p>האתר שומר בדפדפן שלך מזהה התחברות וטיוטת הזמנה כדי שלא תצטרך להתחבר מחדש בכל כניסה. איננו משתמשים בעוגיות פרסום, בכלי סטטיסטיקה או בפיקסלים של רשתות חברתיות. הגופן נטען מ־Google Fonts, כמתואר בסעיף 3.</p>
-      <h2>7. הזכויות שלך</h2>
-      <ul>
-        <li>לעיין במידע שנשמר עליך.</li>
-        <li>לבקש לתקן מידע שגוי, לא שלם או לא מעודכן.</li>
-        <li>לבקש למחוק את המידע, בכפוף לחובות שמירה לפי דין.</li>
-        <li>לבקש שלא לקבל פניות שיווקיות.</li>
-      </ul>
-      <p>לפנייה: ${b.contact}. נשיב בתוך 30 ימים.</p>
-      <h2>8. קטינים</h2>
-      <p>ההזמנה מיועדת לבני 18 ומעלה. סרט על קטין יוזמן על ידי הורה או אפוטרופוס, שמאשר את השימוש בתמונות.</p>
-      <h2>9. שינויים</h2>
-      <p>נעדכן את המדיניות מעת לעת, ותאריך העדכון יופיע בראש העמוד.</p>`);
-  };
-
-  LM.client.accessibility = () => {
-    const b = BIZ(); const l = b.l;
-    const coord = [l.a11yName && esc(l.a11yName), l.a11yPhone && `טלפון: <span class="ltr" dir="ltr">${esc(l.a11yPhone)}</span>`, l.a11yEmail && `אימייל: <span class="ltr" dir="ltr">${esc(l.a11yEmail)}</span>`].filter(Boolean).join(' · ');
-    legalPage('הצהרת נגישות', UPDATED, `
-      <p>${esc(b.name)} רוצה שהשירות יהיה זמין לכל אדם, כולל אנשים עם מוגבלות. האתר מונגש לפי חוק שוויון זכויות לאנשים עם מוגבלות, התשנ"ח-1998, ותקנות שוויון זכויות לאנשים עם מוגבלות (התאמות נגישות לשירות), התשע"ג-2013.</p>
-      <h2>רמת הנגישות</h2>
-      <p>היעד שלנו הוא רמה AA לפי התקן הישראלי ת"י 5568, המבוסס על הנחיות WCAG 2.0. זו הרמה שהחוק דורש. מעבר לכך, אנחנו עובדים גם לפי ההנחיות המעודכנות, WCAG 2.2 ברמה AA.</p>
-      <p>האתר עדיין לא נבדק בקוראי מסך ולא נבדק על ידי מורשה נגישות או מומחה חיצוני. לכן איננו מצהירים בשלב זה שהוא עומד בתקן במלואו.</p>
-      <h2>מה הונגש באתר</h2>
-      <ul>
-        <li>בכל עמוד יש כותרת ראשית ואזורים מסומנים (כותרת עליונה, תוכן ראשי, כותרת תחתונה), ושם העמוד בלשונית הדפדפן מתעדכן בכל מעבר.</li>
-        <li>בתחילת כל עמוד יש קישור "דילוג לתוכן הראשי", שמופיע בלחיצה על Tab.</li>
-        <li>שפת האתר (עברית) וכיוון הכתיבה מימין לשמאל מוגדרים בקוד, כך שקוראי מסך מקריאים אותו נכון.</li>
-        <li>אפשר להפעיל במקלדת את כל הקישורים, הכפתורים, השדות וכפתורי העלאת הקבצים, ומסגרת בולטת מסמנת את הרכיב שבפוקוס. אחרי בחירה או מעבר שלב, הפוקוס נשאר במקום הגיוני ולא קופץ לראש העמוד.</li>
-        <li>לכל שדה יש תווית, ושדות חובה מסומנים. הודעת שגיאה מופיעה ליד השדה ומוקראת לקוראי מסך, והפוקוס עובר לשדה הראשון שיש בו שגיאה.</li>
-        <li>לכל חלון קופץ יש שם. הפוקוס עובר לתוכו ונשאר בו, מקש Escape סוגר אותו, והפוקוס חוזר למקום שממנו נפתח.</li>
-        <li>ניגודיות הצבעים בין טקסט לרקע נבדקה בכלי בדיקה אוטומטי.</li>
-        <li>התוכן נשאר קריא ושלם ברוחב 320 פיקסלים (כמו הגדלה ל-400%), בהגדלת טקסט ל-200% ובריווח טקסט מוגדל.</li>
-        <li>סרטונים לא מתנגנים עם קול באופן אוטומטי. את הסרטון השקט בעמוד הבית אפשר לעצור, והוא לא מתנגן כשבמכשיר מוגדרת הפחתת תנועה. בסרטי הדוגמה יש כתוביות בעברית, ומתחת לכל סרט אפשר לפתוח תמליל מלא.</li>
-        <li>הכניסה לאזור האישי היא בקוד חד-פעמי, בלי סיסמה שצריך לזכור.</li>
-        <li>ההתאמות בנויות בקוד האתר עצמו. האתר לא משתמש בתוסף נגישות חיצוני.</li>
-      </ul>
-      <h2>איך נבדק האתר</h2>
-      <p>הבדיקה האחרונה נערכה ב-${UPDATED}. נבדקו כל העמודים הציבוריים ותהליך ההזמנה כולו: בחירת חבילה ופרטי קשר, קוד אימות, הסיפור, העלאת תמונות, תשלום ומעקב אחרי ההזמנה. הבדיקה נעשתה גם במחשב וגם בטלפון:</p>
-      <ul>
-        <li>בדיקה אוטומטית בכלי axe-core מול WCAG 2.2 ברמה AA.</li>
-        <li>בדיקות אוטומטיות של ניווט במקלדת, חלונות קופצים, הודעות שגיאה ותצוגה במסכים בגדלים שונים.</li>
-        <li>בדיקה ידנית של סדר הפוקוס, הכתוביות והתמלילים והתצוגה מימין לשמאל.</li>
-      </ul>
-      <p>עוד לא נבדקו: שימוש בקוראי מסך (NVDA, VoiceOver, TalkBack), שימוש באתר בידי אנשים עם מוגבלות, ובדיקה של מורשה נגישות. בדיקות אוטומטיות מוצאות רק חלק מבעיות הנגישות.</p>
-      <h2>מגבלות ידועות</h2>
-      <ul>
-        <li>בסרטים הכתוביות צרובות בתמונה, ולכן אי אפשר לכבות אותן או לשנות את גודלן. את הטקסט אפשר לקרוא בכל גודל בתמליל שמתחת לכל סרט.</li>
-        <li>לסרטים אין תיאור קולי של מה שמופיע בתמונה. התמליל כולל את הקריינות והכיתובים, אבל לא תיאור של כל התמונות.</li>
-        <li>העלאת תמונות נעשית דרך בורר הקבצים של המכשיר. אם הוא לא נוח לך, אפשר לשלוח את החומרים בדרך אחרת בתיאום איתנו.</li>
-        <li>אם צריך תמליל או התאמה אחרת לסרט שהזמנת, אפשר לפנות לרכז הנגישות.</li>
-        <li>אזור הניהול של הסטודיו מיועד לצוות בלבד ואינו חלק מהשירות לציבור. גם הוא נבדק, אבל ייתכן שיש בו מגבלות נוספות.</li>
-      </ul>
-      <p>אנחנו ממשיכים לשפר את הנגישות. אם נתקלת בבעיה, נשמח לשמוע ולעזור.</p>
-      <h2>רכז הנגישות</h2>
-      <p>${coord || b.contact}</p>
-      <p>נשתדל להשיב לכל פנייה בתוך 5 ימי עבודה. כדי שנוכל לעזור, כדאי לציין בפנייה את העמוד, את הבעיה, ואת הדפדפן והטכנולוגיה המסייעת שבהם השתמשת.</p>
-      <h2>הסדרי נגישות בשירות</h2>
-      <p>השירות ניתן באינטרנט בלבד, ואין לנו מקום שמקבל קהל. אם אינך יכול להשלים הזמנה באתר, אפשר להזמין ולשלוח את החומרים בטלפון או באימייל.</p>`);
+    return { name: l.bizName || 'נועם ברששת', city: l.address || 'נהריה', phone: l.phone || '052-5867077', email: l.email || 'barsbuildme@gmail.com', osek: String(l.bizId || '').replace(/[^\d]/g, ''), hours: "א' עד ה', 9:00 עד 17:00" };
   };
 })();
