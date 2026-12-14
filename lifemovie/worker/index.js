@@ -240,13 +240,25 @@ async function docRoute(env, req, me, url) {
   if (req.method === 'PUT') next = body.data;
   else if (req.method === 'PATCH') { if (!prev) return bad('missing', 404); next = merge(prev.data, body.data); }
   else return bad('method', 405);
-  if (!me.admin && isOrder(path)) { const [, uid, , oid] = path.split('/'); next = guardOrder(prev && prev.data, next, { uid, oid }); }
+  if (!me.admin && isOrder(path)) {
+    const [, uid, , oid] = path.split('/');
+    if (!prev && (await orderIdTaken(env, oid, path))) return bad('id', 409);
+    next = guardOrder(prev && prev.data, next, { uid, oid });
+  }
   if (!me.admin) { const q = await docQuota(env, req, me, path, next, !prev); if (q) return q; }
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
   if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
   await putDoc(env, path, next);
   if (me.admin && isOrder(path)) await readySms(env, req, path, prev && prev.data, next);
   return J({ ok: true });
+}
+
+// The studio keeps its notes per order id (studio/<oid>), and the retention job deletes them with the order:
+// so an order id belongs to one customer only. A new order may not take an id that another order, or a studio note, already has.
+async function orderIdTaken(env, oid, path) {
+  const r = await env.DB.prepare("SELECT 1 FROM docs WHERE path=? OR (parent LIKE 'clients/%/orders' AND substr(path, ?)=? AND path<>?) LIMIT 1")
+    .bind('studio/' + oid, -(oid.length + 8), '/orders/' + oid, path).first();
+  return !!r;
 }
 
 async function listRoute(env, me, url) {
@@ -398,7 +410,9 @@ async function verifyOtp(env, req) {
       const d = JSON.parse(r.data); if (d && d.clientId === prev.uid) d.clientId = uid; if (r.path === from) d.id = uid;
       // files move too: point "lmdb:clients/<a-…>/img/…" at the account, or the photos break and retention cannot find them
       const body = JSON.stringify(d).split('lmdb:' + from + '/img/').join('lmdb:clients/' + uid + '/img/');
-      st.push(env.DB.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(np, parentOf(np), body, now()));
+      // the account's own orders and photos stay as they are: a draft from this browser never replaces one with the same id
+      const keep = np !== 'clients/' + uid;
+      st.push(env.DB.prepare(`INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?) ON CONFLICT(path) DO ${keep ? 'NOTHING' : 'UPDATE SET data=excluded.data, updated=excluded.updated'}`).bind(np, parentOf(np), body, now()));
       st.push(env.DB.prepare('DELETE FROM docs WHERE path=?').bind(r.path));
     }
     st.push(env.DB.prepare('UPDATE files SET uid=? WHERE uid=?').bind(uid, prev.uid)); // stored files belong to the account now

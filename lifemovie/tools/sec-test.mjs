@@ -72,14 +72,33 @@ x = await put(N.token, `clients/${N.uid}/orders/d12`, { status: 'draft' }, 'PUT'
 x = await put(N.token, `clients/${N.uid}/orders/d3`, { status: 'draft', step: 1 }, 'PUT', '2.2.2.2'); assert.equal(x.status, 200, 'rewriting an existing doc is fine');
 // many anonymous ids from one address: 60 new docs an hour
 let last;
-for (let i = 0; i < 60; i++) { const n = await anon(); last = await put(n.token, `clients/${n.uid}/orders/z`, { status: 'draft' }, 'PUT', '3.3.3.3'); if (last.status !== 200) break; }
+for (let i = 0; i < 60; i++) { const n = await anon(); last = await put(n.token, `clients/${n.uid}/orders/z${i}`, { status: 'draft' }, 'PUT', '3.3.3.3'); if (last.status !== 200) break; }
 assert.equal(last.status, 200);
-{ const n = await anon(); x = await put(n.token, `clients/${n.uid}/orders/z`, { status: 'draft' }, 'PUT', '3.3.3.3'); assert.equal(x.status, 429); }
+{ const n = await anon(); x = await put(n.token, `clients/${n.uid}/orders/z99`, { status: 'draft' }, 'PUT', '3.3.3.3'); assert.equal(x.status, 429); }
 // logged-in customer may keep photo docs
 x = await put(tA, `clients/${A.uid}/img/i1`, { data: 'data:image/jpeg;base64,AAAA' }); assert.equal(x.status, 200);
 // account cap: 40 MB
 sql.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?)').run(`clients/${A.uid}/img/huge`, `clients/${A.uid}/img`, JSON.stringify({ data: 'x'.repeat(39_990_000) }), Date.now());
 x = await put(tA, `clients/${A.uid}/img/i2`, { data: 'x'.repeat(20000) }); assert.equal(x.status, 413); assert.equal(x.j.error, 'quota');
+
+// 8. order ids are unique across customers: the studio keeps its notes per order id (studio/<oid>),
+//    so another customer's draft with the same id would share them, and deleting that draft would delete them
+await put(ADM.token, 'studio/o1', { notes: 'internal' });
+const B = await login('0502222222', (await anon()).token);
+x = await put(B.token, `clients/${B.uid}/orders/o1`, { status: 'draft' }); assert.equal(x.status, 409); assert.equal(x.j.error, 'id');
+assert.equal(sql.prepare('SELECT COUNT(*) n FROM docs WHERE path=?').get(`clients/${B.uid}/orders/o1`).n, 0);
+{ const n = await anon(); x = await put(n.token, `clients/${n.uid}/orders/o1`, { status: 'draft' }, 'PUT', freshIp()); assert.equal(x.status, 409); }
+// a studio note with no order (its order was deleted) is not taken over either
+await put(ADM.token, 'studio/gone1', { notes: 'old' });
+x = await put(B.token, `clients/${B.uid}/orders/gone1`, { status: 'draft' }); assert.equal(x.status, 409);
+x = await put(B.token, `clients/${B.uid}/orders/b1`, { status: 'draft' }); assert.equal(x.status, 200, 'a new id is fine');
+x = await put(B.token, `clients/${B.uid}/orders/b1`, { status: 'draft', step: 2 }); assert.equal(x.status, 200, 'saving the own order again is fine');
+// logging in from a new browser keeps the account's own orders: a draft saved there with the same id does not replace one
+const before = doc(P2);
+{ const n = await anon(); sql.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?)').run(`clients/${n.uid}/orders/o2`, `clients/${n.uid}/orders`, JSON.stringify({ id: 'o2', status: 'draft' }), Date.now());
+  await put(n.token, `clients/${n.uid}/orders/n1`, { status: 'draft' }, 'PUT', freshIp());
+  const again = await login('0501111111', n.token); assert.equal(again.uid, A.uid);
+  assert.deepEqual(doc(P2), before); assert.equal(doc(`clients/${A.uid}/orders/n1`).clientId, A.uid); }
 
 // 7. OTP: per address 10 an hour; wrong codes 10 a day across new codes; site-wide daily cap
 sends = 0;
