@@ -696,3 +696,5 @@ fieldset.aware{border:0;padding:0;margin:0;display:grid;gap:10px}fieldset.aware 
 .legal-body ol{padding-inline-start:22px;margin:6px 0 10px}.legal-body li.cont{list-style:none}.legal-body ul.boxes{list-style:none;padding-inline-start:4px}
 .tbl-wrap{overflow-x:auto;margin:10px 0 14px}.legal-tbl{border-collapse:collapse;width:100%;font-size:14px}.legal-tbl th,.legal-tbl td{border:1px solid var(--line2);padding:8px 10px;text-align:start;vertical-align:top}.legal-tbl th{background:var(--ivory)}
 .txdoc{white-space:pre-wrap;font-size:14px;line-height:1.7;background:var(--ivory);border-radius:10px;padding:14px;margin-top:10px;max-height:420px;overflow:auto}
+/* iPhone and iPad zoom the page into a field under 16px when it gets focus, and stay zoomed: there these fields keep 16px */
+@supports (-webkit-touch-callout:none){.in.sm,.st-sec .in.sm,.per-hero textarea.in,.scene textarea.in{font-size:16px}}
