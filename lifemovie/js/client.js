@@ -303,7 +303,7 @@ window.LM = window.LM || {};
   const eventOk = (o) => !!o.event.type && (o.event.type !== 'other' || !!(o.event.custom || '').trim());
   const heroOk = (o) => (o.hero.gender === 'p' ? Array.isArray(o.hero.people) && o.hero.people.length >= 2 && o.hero.people.every((x) => (x.name || '').trim()) : !!(o.hero.name || '').trim());
   // the music part is done once the music is picked; with a song, once its style, voice and mood are picked
-  const musicOk = (o) => (LM.flow.hasSong(o) ? !!(o.style.songGenre && o.style.songVoice && o.style.songMood) : !!o.style.music);
+  const musicOk = (o) => (LM.flow.hasSong(o) ? !!(o.style.songGenre && (o.style.songGenre !== 'other' || String(o.style.songGenreOther || '').trim()) && o.style.songVoice && o.style.songMood) : !!o.style.music);
   const storyOk = (o) => LM.completeness(o).items.find((x) => x.id === 'story').ok;
   function stepDone(i) {
     const o = W.o; const id = STEPS[i].id;
@@ -924,7 +924,7 @@ window.LM = window.LM || {};
     const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${st[k] === x[0]}">${x[1]}</button>`).join('')}</div></div>`;
     const field = (k, label, ph, max, area, key) => `${key ? `<div class="f-row" style="margin-top:10px"><label class="f" for="sb-${k}">${label}</label>${mic(key)}</div>` : `<label class="f" for="sb-${k}" style="margin-top:10px">${label}</label>`}${area ? `<textarea class="in" id="sb-${k}" data-bind="style.${k}" rows="3" maxlength="${max}" placeholder="${ph}">${esc(st[k] || '')}</textarea>` : `<input class="in" id="sb-${k}" data-bind="style.${k}" maxlength="${max}" value="${esc(st[k] || '')}" placeholder="${ph}">`}`;
     return `<div class="st-sec"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
-      ${row('songGenre')}${row('songVoice')}${row('songMood', C.songMoodsFor(o))}
+      ${row('songGenre')}${st.songGenre === 'other' ? `<input class="in" id="sb-songGenreOther" data-bind="style.songGenreOther" maxlength="80" aria-label="איזה סגנון" placeholder="איזה סגנון? למשל: ג'אז, רגאיי, כמו שירי ארץ ישראל" value="${esc(st.songGenreOther || '')}" style="margin-top:8px">` : ''}${row('songVoice')}${row('songMood', C.songMoodsFor(o))}
       ${inst ? '' : field('songStories', 'למי השיר, ו-2-3 רגעים שתרצו שיסופרו בו', 'למשל: מהילדים לאמא. הטיול לאילת, הדירה הראשונה, הלידה של הנכדה', 1200, true)
         + field('songBrief', 'שמות ומילים שחייבים להופיע', 'שמות, כינויים, משפט שאומרים תמיד', 800, true, 'song')
         + field('songAvoid', 'משהו שלא להכניס?', 'נושא רגיש, שם, מילה', 300)}

@@ -179,7 +179,9 @@ window.LM = window.LM || {};
   flow.songBrief = (o) => {
     const st = (o && o.style) || {}; const B = C.songBrief;
     const pick = (k) => (B[k].opts.find((x) => x[0] === st[k]) || null);
-    const g = pick('songGenre'), v = pick('songVoice'), m = pick('songMood'); const inst = !!(v && v[0] === 'none');
+    const g0 = pick('songGenre'), v = pick('songVoice'), m = pick('songMood'); const inst = !!(v && v[0] === 'none');
+    const gOther = String(st.songGenreOther || '').trim().slice(0, 80);
+    const g = g0 && g0[0] === 'other' ? (gOther ? ['other', 'אחר: ' + gOther, gOther] : null) : g0;
     const T = inst ? {} : { story: String(st.songStories || '').trim(), words: String(st.songBrief || '').trim(), avoid: String(st.songAvoid || '').trim() };
     const lines = [];
     if (st.music === 'special' && st.song) lines.push(['השראה (לא השיר עצמו)', st.song]);

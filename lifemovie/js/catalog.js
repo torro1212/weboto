@@ -170,7 +170,7 @@ window.LM = window.LM || {};
   ];
   // the song brief (orders with a song): the customer answers a few plain questions; tempo, instruments, voice and arc are derived for Suno
   C.songBrief = {
-    songGenre: { label: 'סגנון השיר', opts: [['pop', 'פופ', 'pop'], ['ballad', 'בלדה', 'ballad'], ['israeli', 'ישראלי קלאסי', 'classic Israeli folk-pop'], ['mizrahi', 'מזרחי', 'Mizrahi, Middle Eastern pop'], ['rock', 'רוק', 'rock'], ['acoustic', 'אקוסטי', 'acoustic'], ['kids', 'שיר ילדים', "children's song"]] },
+    songGenre: { label: 'סגנון השיר', opts: [['pop', 'פופ', 'pop'], ['ballad', 'בלדה', 'ballad'], ['israeli', 'ישראלי קלאסי', 'classic Israeli folk-pop'], ['mizrahi', 'מזרחי', 'Mizrahi, Middle Eastern pop'], ['rock', 'רוק', 'rock'], ['acoustic', 'אקוסטי', 'acoustic'], ['kids', 'שיר ילדים', "children's song"], ['other', 'אחר', '']] },
     songVoice: { label: 'מי שר', opts: [['male', 'זמר', 'male vocals'], ['female', 'זמרת', 'female vocals'], ['duet', 'דואט', 'male and female duet'], ['choir', 'מקהלה', 'choir vocals'], ['none', 'בלי שירה', 'instrumental']] },
     songMood: { label: 'אווירה של השיר', opts: [['happy', 'שמח', 'happy'], ['moving', 'מרגש', 'emotional, heartfelt'], ['festive', 'חגיגי', 'festive, celebratory'], ['nostalgic', 'נוסטלגי', 'nostalgic'], ['calm', 'שקט', 'calm, gentle'], ['hopeful', 'מחזק', 'hopeful, warm']] },
   };
