@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /f/
+Disallow: /qa/
+
+Sitemap: https://lifemovie.co.il/sitemap.xml

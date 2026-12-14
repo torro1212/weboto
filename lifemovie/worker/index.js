@@ -423,6 +423,8 @@ async function sendOtp(env, req) {
 //   ACTIVETRAIL_SMS_FROM (up to 11 English letters, default "LifeMovie") or ACTIVETRAIL_SMS_PROFILE_ID;
 //   ACTIVETRAIL_EMAIL_PROFILE_ID (sending profile) and ACTIVETRAIL_CLASSIFICATION (required by ActiveTrail for email).
 const AT = 'https://webapi.mymarketing.co.il/api/';
+// the address in links the customer gets: the host the request came to, with www. dropped (the site has one address)
+const siteHost = (req) => new URL(req.url).hostname.replace(/^www\./, '');
 async function atSetting(env, k) { return env[k] || (await meta(env, k.toLowerCase())) || ''; }
 // The SMS ends with the site's own line "@<host> #<code>" (the origin-bound format of iOS, Safari and Android Chrome's WebOTP),
 // so the phone offers the code above the keyboard, only on this site. Kept within one Hebrew SMS (70 characters).
@@ -451,7 +453,7 @@ async function readySms(env, req, path, prev, next) {
   const c = next.contact || {}; const v = c.verified || {};
   const to = isMobile(v.to || '') ? v.to : normPhone(c.phone);
   if (!isMobile(to)) return;
-  const host = new URL(req.url).hostname; const oid = path.split('/')[3];
+  const host = siteHost(req); const oid = path.split('/')[3];
   const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid) ? `https://${host}/#track-${oid}` : '';
   const hero = String((next.hero && (next.hero.nickname || next.hero.name)) || '').replace(/[\s\u0000-\u001f]+/g, ' ').trim().slice(0, 30);
   const tribute = next.event && next.event.type === 'tribute';
@@ -658,7 +660,7 @@ async function txDocSms(env, req, path, o) {
   const c = o.contact || {}; const v = c.verified || {};
   const to = isMobile(v.to || '') ? v.to : normPhone(c.phone);
   if (!isMobile(to)) return;
-  const host = new URL(req.url).hostname; const oid = path.split('/')[3];
+  const host = siteHost(req); const oid = path.split('/')[3];
   if (!/^[a-z0-9.-]+$/.test(host) || !/^[A-Za-z0-9_-]{1,80}$/.test(oid)) return;
   if (await atSms(env, to, `התשלום ל-LifeMovie התקבל. מסמך פרטי העסקה שמור באזור האישי:\nhttps://${host}/#track-${oid}`, 'LifeMovie transaction document')) {
     o.txDoc = { ...o.txDoc, smsAt: iso() }; await putDoc(env, path, o);
