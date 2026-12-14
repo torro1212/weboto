@@ -832,10 +832,10 @@ window.LM = window.LM || {};
   const rvSave = (o, cur, list) => { try { if (list.length) localStorage.setItem(rvKey(o, cur), JSON.stringify(list)); else localStorage.removeItem(rvKey(o, cur)); } catch (e) { /* private mode */ } };
   const mmss = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   const rounds = (o, pk) => { const allowed = (+pk.revisions || 0) + (+o.extraRounds || 0); const used = U.vals(o.revisions).length; return { allowed, used, left: Math.max(0, allowed - used) }; };
-  const roundPrice = () => { const v = +(S.cfg && S.cfg.revisionRoundPrice); return v > 0 ? Math.round(v) : 0; };
+  const roundPrice = (pk) => { const v = +(pk && pk.roundPrice); return v > 0 ? Math.round(v) : 0; };
   function revPanel(o, cur, pk) {
     const r = rounds(o, pk); const list = rvLoad(o, cur); const f = RVF[o.id] || (RVF[o.id] = { t: 0, text: '' });
-    const price = roundPrice(); const canBuy = !r.left && price && LM.data.buyRound;
+    const price = roundPrice(pk); const canBuy = !r.left && price && LM.data.buyRound;
     const items = list.map((x, i) => `<li><button type="button" class="rv-at" dir="ltr" data-rvseek="${i}" title="מעבר לרגע הזה בסרט">${esc(x.time)}</button><p dir="rtl">${U.bidi(x.text)}</p><span class="rv-ops"><button type="button" class="link small" data-rvedit="${i}">עריכה</button><button type="button" class="link small" data-rvdel="${i}">הסרה</button></span></li>`).join('');
     return `<section class="rv-panel" id="rvPanel" aria-labelledby="rvH">
       <h3 class="as-h4" id="rvH">יש לכם תיקונים?</h3>
@@ -1009,7 +1009,7 @@ window.LM = window.LM || {};
         catch (err) { b.disabled = false; rvSave(o, cur, list); ui.toast('השליחה נכשלה. הרשימה נשמרה, נסו שוב', 'err'); }
       }
       if (d.buyround != null) {
-        const price = roundPrice(); if (!price || !LM.data.buyRound) return;
+        const price = roundPrice(pk); if (!price || !LM.data.buyRound) return;
         if (!(await ui.confirm(`לקנות סבב תיקונים נוסף ב-${U.money(price)}?`, 'אחרי התשלום ייפתח לכם סבב נוסף, ותוכלו לשלוח עוד רשימת תיקונים.', `לתשלום · ${U.money(price)}`))) return;
         b.disabled = true;
         try { const res = await LM.data.buyRound(o.id); if (res && res.redirect) { location.href = res.redirect; return; } ui.toast('נוסף סבב תיקונים. אפשר לשלוח עוד רשימה'); }

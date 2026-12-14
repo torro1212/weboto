@@ -139,21 +139,22 @@ x = await go('POST', '/api/pay', { tok: B.token, body: { order: 'n2', patch: {} 
   await put(tA, PR, { status: 'revision', revisions: { c2: { id: 'c2', text: 'two' } } }, 'PATCH'); assert.equal(doc(PR).status, 'review'); assert.equal(doc(PR).revisions.c2, undefined);
   // the page cannot give itself rounds
   await put(tA, PR, { extraRounds: 9, roundPayments: { z: { amount: 0 } } }, 'PATCH'); assert.equal(doc(PR).extraRounds, undefined); assert.equal(doc(PR).roundPayments, undefined);
-  // no price set in the studio: nothing to buy
+  // the studio set no extra round for this package (0): nothing to buy
+  await put(ADM.token, 'config/main', { packages: { story: { roundPrice: 0 } } });
   x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2', amount: 1 } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'price');
-  await put(ADM.token, 'config/main', { revisionRoundPrice: 150 });
+  await put(ADM.token, 'config/main', {}); // back to the package's price (story: 85)
   // another customer, or no login: not their order
   x = await go('POST', '/api/pay/round', { tok: B.token, body: { order: 'rv2' } }); assert.equal(x.status, 404);
   x = await go('POST', '/api/pay/round', { body: { order: 'rv2' } }); assert.ok(x.status === 401 || x.status === 403, String(x.status));
-  x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2', amount: 1 } }); assert.equal(x.status, 200, JSON.stringify(x.j)); assert.equal(x.j.amount, 150);
-  let d = doc(PR); assert.equal(d.extraRounds, 1); const rp = Object.values(d.roundPayments); assert.equal(rp.length, 1); assert.equal(rp[0].amount, 150); assert.equal(d.payment.amount, 790);
+  x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2', amount: 1 } }); assert.equal(x.status, 200, JSON.stringify(x.j)); assert.equal(x.j.amount, 85);
+  let d = doc(PR); assert.equal(d.extraRounds, 1); const rp = Object.values(d.roundPayments); assert.equal(rp.length, 1); assert.equal(rp[0].amount, 85); assert.equal(d.payment.amount, 790);
   // a round is open again, so a second purchase is refused until it is used
   x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2' } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'left');
   await put(tA, PR, { status: 'revision', revisions: { c3: { id: 'c3', text: 'three' } } }, 'PATCH'); assert.equal(doc(PR).status, 'revision'); assert.ok(doc(PR).revisions.c3);
   // only while the film waits for the customer's answer
   x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2' } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'state');
   // the studio raising the package's rounds opens another
-  await put(ADM.token, 'config/main', { revisionRoundPrice: 150, packages: { story: { revisions: 3 } } }); await put(ADM.token, PR, { status: 'review' }, 'PATCH');
+  await put(ADM.token, 'config/main', { packages: { story: { revisions: 3 } } }); await put(ADM.token, PR, { status: 'review' }, 'PATCH');
   await put(tA, PR, { status: 'revision', revisions: { c4: { id: 'c4', text: 'four' } } }, 'PATCH'); assert.equal(doc(PR).status, 'revision');
   await put(ADM.token, 'config/main', {}); }
 

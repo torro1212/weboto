@@ -452,9 +452,8 @@ window.LM = window.LM || {};
     shell('studio-settings', `<h1 style="margin-bottom:16px">הגדרות</h1>
       <div class="two">
         <section class="card"><h2 class="as-h3" style="margin-bottom:4px">חבילות ומחירים</h2><p class="tiny muted" style="margin-bottom:12px">נתוני דמו. השינוי מתעדכן מיד באתר הלקוחות.</p>
-          ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">זמן הפקה (ימים)</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div></div>`; }).join('')}
-          <div style="margin-top:6px;padding-top:12px;border-top:1px solid var(--line)"><label class="f" for="rvPrice">מחיר סבב תיקונים נוסף (₪)</label><input class="in" id="rvPrice" inputmode="numeric" value="${+cfg.revisionRoundPrice > 0 ? esc(cfg.revisionRoundPrice) : ''}" placeholder="לא נקבע" style="max-width:140px">
-            <p class="tiny muted" style="margin-top:6px">לקוח שניצל את סבבי התיקונים בחבילה יוכל לקנות סבב נוסף במחיר הזה. כל עוד השדה ריק, הכפתור לא מופיע ללקוח.</p></div>
+          ${C.packages.map((p) => { const v = LM.pkg(p.id, cfg); return `<div class="grid2" style="margin-bottom:10px;grid-template-columns:repeat(3,minmax(0,1fr))"><div><label class="f">${esc(p.name)} · מחיר</label><input class="in" inputmode="numeric" data-pp="${p.id}:price" value="${v.price}"></div><div><label class="f">זמן הפקה (ימים)</label><input class="in" inputmode="numeric" data-pp="${p.id}:days" value="${v.days}"></div><div><label class="f">סבב תיקונים נוסף (₪)</label><input class="in" inputmode="numeric" data-pp="${p.id}:roundPrice" value="${esc(v.roundPrice != null ? v.roundPrice : 0)}"></div></div>`; }).join('')}
+          <p class="tiny muted" style="margin-top:2px">סבב נוסף: המחיר שהלקוח משלם על סבב תיקונים נוסף אחרי שניצל את הסבבים של החבילה. 0 מסתיר את האפשרות.</p>
         </section>
         <div class="stack" style="margin:0">
           <section class="card"><h2 class="as-h3" style="margin-bottom:12px">אוטומציות</h2>
@@ -482,13 +481,12 @@ window.LM = window.LM || {};
     const main = document.getElementById('stMain');
     main.querySelector('[data-savecfg]').addEventListener('click', async (e) => {
       const n = U.clone(S.cfg || {}); n.packages = n.packages || {}; n.extraPrices = n.extraPrices || {}; n.templates = n.templates || {}; n.automation = n.automation || {};
-      main.querySelectorAll('[data-pp]').forEach((i) => { const [id, k] = i.dataset.pp.split(':'); const v = parseInt(i.value, 10); if (v > 0) { n.packages[id] = n.packages[id] || {}; n.packages[id][k] = v; } });
+      main.querySelectorAll('[data-pp]').forEach((i) => { const [id, k] = i.dataset.pp.split(':'); const v = parseInt(i.value, 10); if (v > 0 || (k === 'roundPrice' && v === 0)) { n.packages[id] = n.packages[id] || {}; n.packages[id][k] = Math.min(v, 100000); } });
       main.querySelectorAll('[data-ep]').forEach((i) => { const v = parseInt(i.value, 10); if (v >= 0) n.extraPrices[i.dataset.ep] = v; });
       main.querySelectorAll('[data-tpl]').forEach((i) => { n.templates[i.dataset.tpl] = i.value; });
       n.legal = n.legal || {}; main.querySelectorAll('[data-legal]').forEach((i) => { n.legal[i.dataset.legal] = i.value.trim(); });
       main.querySelectorAll('[data-auto]').forEach((i) => { n.automation[i.dataset.auto] = i.checked; });
       const r = parseInt(main.querySelector('#ret').value, 10); if (r > 0) n.retentionDays = r;
-      const rp = String(main.querySelector('#rvPrice').value || '').replace(/[^\d]/g, ''); if (rp && +rp > 0) n.revisionRoundPrice = Math.min(+rp, 100000); else delete n.revisionRoundPrice;
       e.target.disabled = true;
       try { await LM.data.saveConfig(n); ui.toast('ההגדרות נשמרו'); } catch (err) { ui.toast('השמירה נכשלה', 'err'); }
       e.target.disabled = false;

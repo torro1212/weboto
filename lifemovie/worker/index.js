@@ -170,7 +170,8 @@ function roundsOf(o, cfg) {
   const used = isObj(o && o.revisions) ? Object.values(o.revisions).filter((r) => isObj(r)).length : 0;
   return { allowed, used, left: Math.max(0, allowed - used) };
 }
-function roundPrice(cfg) { const v = Math.round(+(cfg && cfg.revisionRoundPrice) || 0); return v > 0 && v <= 100000 ? v : 0; }
+// the price of an extra round is per package (catalog, with the studio's override); 0 means none is sold
+function roundPrice(o, cfg) { const pk = pkgOf(o && o.pkg, cfg); const v = Math.round(+(pk && pk.roundPrice) || 0); return v > 0 && v <= 100000 ? v : 0; }
 
 function guardOrder(prev, next, ids) {
   const out = { ...next, id: ids.oid, clientId: ids.uid };
@@ -488,7 +489,7 @@ async function payRound(env, req, me) {
   const o = d.data;
   if (!(o.payment && o.payment.status === 'paid') || o.status !== 'review') return bad('state', 409);
   const cfgDoc = await getDoc(env, 'config/main'); const cfg = cfgDoc ? cfgDoc.data : {};
-  const amount = roundPrice(cfg);
+  const amount = roundPrice(o, cfg);
   if (!amount) return bad('price', 409);
   if (roundsOf(o, cfg).left > 0) return bad('left', 409);
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);

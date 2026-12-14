@@ -14,17 +14,17 @@ window.LM = window.LM || {};
 
   C.packages = [
     {
-      id: 'story', name: 'סיפור', price: 790, minutes: '3–4 דקות', photos: 40, days: 2, revisions: 1,
+      id: 'story', name: 'סיפור', price: 790, minutes: '3–4 דקות', photos: 40, days: 2, revisions: 1, roundPrice: 85,
       tagline: 'הסיפור בקצרה, עם הרבה לב',
       features: ['עד 40 תמונות', '6 תמונות משוחזרות ומונפשות', 'מוזיקה מספרייה מורשית', 'כתוביות בעברית', 'סבב תיקונים אחד'],
     },
     {
-      id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 4, revisions: 2, featured: true,
+      id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 4, revisions: 2, roundPrice: 150, featured: true,
       tagline: 'הבחירה של רוב המשפחות',
       features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות מקצועית', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
     },
     {
-      id: 'premiere', name: 'פרימיירה', price: 2290, minutes: '10–12 דקות', photos: 150, days: 7, revisions: 3,
+      id: 'premiere', name: 'פרימיירה', price: 2290, minutes: '10–12 דקות', photos: 150, days: 7, revisions: 3, roundPrice: 150,
       tagline: 'סרט קולנועי מלא לאירוע הגדול',
       features: ['עד 150 תמונות', 'שחזור סצנות קולנועי מלא', 'קריינות + ברכות מהמשפחה', 'טריילר 30 שניות לשיתוף', 'שלושה סבבי תיקונים'],
     },
