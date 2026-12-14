@@ -177,6 +177,9 @@ window.LM = window.LM || {};
   // derived, not asked: what each style usually sounds like, and what each mood does to the voice and the arc
   C.songGenreSound = { pop: 'mid-tempo, piano, drums', ballad: 'slow tempo, piano, strings', israeli: 'mid-tempo, acoustic guitar, piano', mizrahi: 'mid-tempo, oud, darbuka, strings', rock: 'driving tempo, electric guitar, drums', acoustic: 'mid-tempo, acoustic guitar, light percussion', kids: 'bouncy, ukulele, glockenspiel' };
   C.songMoodShape = { happy: ['bright', 'upbeat throughout'], moving: ['warm', 'starts soft, builds to a big final chorus'], festive: ['powerful', 'high energy throughout'], nostalgic: ['warm', 'gentle build'], calm: ['soft, intimate', 'steady and gentle'], hopeful: ['warm', 'builds to an uplifting final chorus'] };
+  // short voice recordings where spelling is not enough: how a name or a word sounds
+  C.voiceMax = 20;
+  C.voiceLabel = (key) => (key === 'hero' ? 'השם והכינוי' : key === 'song' ? 'שמות ומילים לשיר' : key === 'story' ? 'הקלטה לסיפור' : /^p\d$/.test(key) ? 'שם גיבור/ה ' + (+key.slice(1) + 1) : key);
   C.songMoodsFor = (o) => (C.isTribute(o) ? ['moving', 'nostalgic', 'calm', 'hopeful'] : ['happy', 'moving', 'festive', 'nostalgic']);
   C.musicFor = (o) => (C.isTribute(o) ? [C.music[0], C.music[5], { id: 'special', label: tpl(o, '{בסגנון השיר שהוא אהב|בסגנון השיר שהיא אהבה|בסגנון השיר שהם אהבו}') }] : C.music.slice(0, 5));
   C.memorial = [['azkara', 'אזכרה'], ['shloshim', 'שלושים'], ['year', 'שנה'], ['other', 'אחר']];

@@ -145,14 +145,14 @@ function cleanTypes(o) {
     o.story = st;
   } else if (o.story !== undefined) delete o.story;
   if (isObj(o.hero)) { o.hero = { ...o.hero }; for (const k of ['name', 'nickname', 'about']) if (o.hero[k] != null) o.hero[k] = asStr(o.hero[k]); if (o.hero.traits !== undefined && !Array.isArray(o.hero.traits)) o.hero.traits = []; if (o.hero.people !== undefined && !Array.isArray(o.hero.people)) o.hero.people = []; }
-  for (const k of ['photos', ...KEEP_ENTRIES]) {
+  for (const k of ['photos', 'voices', ...KEEP_ENTRIES]) {
     if (o[k] === undefined) continue;
     if (!isObj(o[k])) { o[k] = {}; continue; }
     const m = {};
     for (const [id, e] of Object.entries(o[k])) {
       if (!isObj(e)) continue;
       const q = { ...e, id: asStr(e.id) || id };
-      for (const f of ['text', 'note', 'reply', 'name', 'cat', 'kind', 'by', 'time', 'type', 'status']) if (q[f] != null) q[f] = asStr(q[f]);
+      for (const f of ['text', 'note', 'reply', 'name', 'cat', 'kind', 'by', 'time', 'type', 'status', 'url', 'key']) if (q[f] != null) q[f] = asStr(q[f]);
       if (q.at != null && typeof q.at !== 'string' && typeof q.at !== 'number') delete q.at;
       // a revision round may list several changes: keep plain strings only, 20 at most
       if (k === 'revisions' && q.items !== undefined) q.items = Array.isArray(q.items) ? q.items.filter(isObj).slice(0, 20).map((x) => ({ time: asStr(x.time).slice(0, 12), text: asStr(x.text).slice(0, 2000) })).filter((x) => x.text) : [];

@@ -392,7 +392,7 @@ window.LM = window.LM || {};
     const who = an ? 'בן/בת הזוג' : 'גיבור/ת';
     const person = (x, i) => `
         <div class="hero-person"><span class="hp-ph ${x.photo ? 'has' : ''}" data-for="hpIn" data-hpfor="${i}" role="button" tabindex="0" aria-label="${x.photo ? 'החלפת התמונה' : 'הוספת תמונה'} של ${who} ${i + 1}">${x.photo ? ui.img(x.photo.url, '') : `${ic('photo', 's')}<span>תמונה</span>`}</span><div class="hp-main"><div class="hp-h"><h4>${who} ${i + 1}</h4>${i >= 2 ? `<button type="button" class="link" data-rmhero="${i}">${ic('x', 's')} הסרה</button>` : ''}</div><div class="grid2">
-          <div><label class="f" for="p${i + 1}Name">שם מלא</label><input class="in ${W.err['pp' + i] ? 'err' : ''}" id="p${i + 1}Name" aria-required="true" data-bind="hero.people.${i}.name" value="${esc(x.name || '')}" placeholder="שם מלא" autocomplete="off">${W.err['pp' + i] ? '<p class="err-msg" role="alert">נשמח לדעת את השם</p>' : ''}</div>
+          <div>${lab('p' + (i + 1) + 'Name', 'שם מלא', 'p' + i, 'להקליט איך מבטאים את השם')}<input class="in ${W.err['pp' + i] ? 'err' : ''}" id="p${i + 1}Name" aria-required="true" data-bind="hero.people.${i}.name" value="${esc(x.name || '')}" placeholder="שם מלא" autocomplete="off">${W.err['pp' + i] ? '<p class="err-msg" role="alert">נשמח לדעת את השם</p>' : ''}</div>
           <div><label class="f" for="p${i + 1}Nick">איך קוראים לו/לה במשפחה?</label><input class="in" id="p${i + 1}Nick" data-bind="hero.people.${i}.nickname" value="${esc(x.nickname || '')}" placeholder="כינוי במשפחה"></div>
           <div><label class="f" for="p${i + 1}Year">שנת לידה <span class="muted">(בערך)</span></label><input class="in" id="p${i + 1}Year" inputmode="numeric" maxlength="4" data-bind="hero.people.${i}.birthYear" value="${esc(x.birthYear || '')}" placeholder="שנת לידה"></div>
         </div></div></div>`;
@@ -401,7 +401,7 @@ window.LM = window.LM || {};
       <div class="stack" style="margin:0">
         <div><label class="f">${tr ? 'הסרט הוא לזכר' : 'הסרט הוא על'}</label><div class="seg seg-sm" role="group">${[['m', 'הוא'], ['f', 'היא'], ['p', 'הם']].map(([v, l]) => `<button type="button" data-gender="${v}" aria-pressed="${H.gender === v}">${l}</button>`).join('')}</div></div>
         ${P ? '<input type="file" id="hpIn" class="sr" tabindex="-1" aria-label="תמונה של גיבור הסרט" accept="image/*">' + ppl.map(person).join('') + (ppl.length < 8 && !an ? `<button type="button" class="add-hero" data-addhero>${ic('plus', 's')} הוספת גיבור/ה</button>` : '') + (an ? '' : `<div class="bond"><label class="f" for="hBond">מה הקשר ביניהם?</label><input class="in sm" id="hBond" data-bind="hero.bond" value="${esc(H.bond || '')}" placeholder="לדוגמה: אחים, חברים, הורים וילדים" maxlength="80"></div>`) : `<div class="grid2">
-          <div><label class="f" for="hName">שם מלא</label><input class="in ${W.err.name ? 'err' : ''}" id="hName" aria-required="true" data-bind="hero.name" value="${esc(H.name)}" placeholder="${ph[0]}" autocomplete="off">${W.err.name ? '<p class="err-msg" role="alert">נשמח לדעת את שם גיבור הסרט</p>' : ''}</div>
+          <div>${lab('hName', 'שם מלא', 'hero', 'להקליט איך מבטאים את השם והכינוי')}<input class="in ${W.err.name ? 'err' : ''}" id="hName" aria-required="true" data-bind="hero.name" value="${esc(H.name)}" placeholder="${ph[0]}" autocomplete="off">${W.err.name ? '<p class="err-msg" role="alert">נשמח לדעת את שם גיבור הסרט</p>' : ''}</div>
           <div><label class="f" for="hNick">איך ${tr ? g('{קראו לו|קראו לה}') : 'קוראים ' + g('{לו|לה}')} במשפחה?</label><input class="in" id="hNick" data-bind="hero.nickname" value="${esc(H.nickname)}" placeholder="${ph[1]}"></div>
           <div><label class="f" for="hYear">שנת לידה <span class="muted">(בערך זה בסדר)</span></label><input class="in" id="hYear" inputmode="numeric" maxlength="4" data-bind="hero.birthYear" value="${esc(H.birthYear)}" placeholder="1946"></div>
           ${tr ? `<div><label class="f" for="hDeath">תאריך פטירה <span class="muted">(לא חובה)</span></label><input class="in" type="date" id="hDeath" data-bind="hero.deathDate" value="${esc(H.deathDate || '')}" max="${U.todayStr()}"></div>` : ''}
@@ -441,7 +441,7 @@ window.LM = window.LM || {};
     const per = P ? `<div><h4 class="st-title">קצת על כל אחד</h4><p class="f-help" style="margin:0 0 8px">כמה משפטים: מאיפה, במה עסק/ה, מה מיוחד בו/בה.</p>${ppl.map((x, i) => `<div class="per-hero"><label class="f" for="sp${i}">${esc((x.nickname || x.name || 'גיבור/ת ' + (i + 1)).trim())}</label><textarea class="in" id="sp${i}" data-bind="story.people.${i}" rows="2" placeholder="כמה מילים עליו/עליה">${esc((s.people || {})[i] || '')}</textarea></div>`).join('')}<h4 class="st-title" style="margin-top:16px">הסיפור המשותף</h4></div>` : '';
     const ideas = tr ? g('רעיונות: איפה {נולד|נולדה|הם נולדו}? מה {עשה|עשתה|הם עשו} רוב השנים? איזה רגע {איתו|איתה|איתם} תמיד תזכרו? מה היה הכי חשוב {לו|לה|להם}?')
       : g('רעיונות: איפה {נולד|נולדה|הם נפגשו}? {איך הכיר את בן או בת הזוג|איך הכירה את בן או בת הזוג|מה עשו יחד לאורך השנים}? {מה עשה רוב השנים|מה עשתה רוב השנים|אילו רגעים משותפים הכי זכורים}? איזה סיפור מצחיק מספרים {עליו|עליה|עליהם}? מה הכי חשוב {לו|לה|להם}?');
-    return `<p class="f-help" style="margin:0 0 10px">${tr ? 'כתבו בקצב שלכם. אין צורך לכתוב יפה.' : 'אין צורך לכתוב יפה. כתבו כמו שהייתם מספרים לחבר.'}</p>${per}
+    return `<div class="f-row" style="margin:0 0 10px"><p class="f-help" style="margin:0">${tr ? 'כתבו בקצב שלכם. אין צורך לכתוב יפה.' : 'אין צורך לכתוב יפה. כתבו כמו שהייתם מספרים לחבר.'}</p>${mic('story', 'להקליט משהו שקשה להסביר בכתב')}</div>${per}
     <div class="seg" role="group" aria-label="איך תרצו לספר את הסיפור?">${[['stations', 'לפי נושאים'], ['free', 'הכול בתיבה אחת'], ['doc', 'העלאת מסמך']].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${s.mode === v}">${l}</button>`).join('')}</div>
     ${s.mode === 'stations' ? `<div class="wz-sec">${secs.map((st) => { const t = s.stations[st.id] || ''; const open = W.open === st.id; return `
       <div class="station"><button type="button" data-open="${st.id}" aria-expanded="${open}"><span class="ic">${ic(st.icon)}</span><b>${esc(st.label)}</b><span class="st-state ${t.trim().length > 20 ? 'badge ok' : 'muted'}">${t.trim().length > 20 ? '✓ נכתב' : 'לא חובה'}</span>${ic(open ? 'up' : 'down', 's')}</button>
@@ -568,7 +568,8 @@ window.LM = window.LM || {};
       else if (d.pk) { o.pkg = d.pk; o.extras = o.extras.filter((x) => C.extrasFor(o).some((e2) => e2.id === x)); dropProNarr(o); W.err = {}; save(); redraw(); }
       else if (d.gender) { setGender(d.gender); save(); redraw(); }
       else if (d.addhero != null) { heroes().push({ name: '', nickname: '', birthYear: '' }); save(); redraw(); setTimeout(() => document.getElementById('p' + heroes().length + 'Name')?.focus(), 30); }
-      else if (d.rmhero != null) { heroes().splice(+d.rmhero, 1); const sp = o.story.people; if (sp) { const arr = heroes().map((_, i) => sp[i >= +d.rmhero ? i + 1 : i] || ''); o.story.people = Object.assign({}, arr); } W.err = {}; syncCouple(); save(); redraw(); }
+      else if (d.rmhero != null) { { const vs = o.voices || {}; const n = heroes().length; const nv = {}; const gone = vs['p' + d.rmhero]; for (let i = +d.rmhero; i < n; i++) nv['p' + i] = vs['p' + (i + 1)] || null; o.voices = { ...vs, ...nv }; if (W.created) LM.data.patch(LM.data.uid, o.id, { voices: nv }).catch(() => {}); if (gone && gone.assetId) LM.storage.remove(gone.assetId); }
+        heroes().splice(+d.rmhero, 1); const sp = o.story.people; if (sp) { const arr = heroes().map((_, i) => sp[i >= +d.rmhero ? i + 1 : i] || ''); o.story.people = Object.assign({}, arr); } W.err = {}; syncCouple(); save(); redraw(); }
       else if (d.trait) { const tr = o.hero.traits; if (tr.includes(d.trait)) o.hero.traits = tr.filter((x) => x !== d.trait); else if (tr.length < 4) o.hero.traits = [...tr, d.trait]; else return ui.toast('אפשר לבחור עד 4 תכונות', 'err'); save(); redraw(); }
       else if (d.mode) { o.story.mode = d.mode; save(); redraw(); }
       else if (d.open) { W.open = W.open === d.open ? null : d.open; redraw(); if (W.open) setTimeout(() => document.querySelector(`[data-station="${W.open}"]`)?.focus(), 30); }
@@ -577,6 +578,9 @@ window.LM = window.LM || {};
       else if (d.narr) { o.style.narration = d.narr; save(); redraw(); }
       else if (d.hum != null) { o.style.humor = +d.hum; save(); redraw(); }
       else if (d.music) { o.style.music = d.music; save(); redraw(); }
+      else if (d.mic) micStart(d.mic);
+      else if (d.micstop) { if (W.rec && W.rec.rec.state === 'recording') W.rec.rec.stop(); }
+      else if (d.micdel) micDel(d.micdel);
       else if (d.sb && C.songBrief[d.sb]) { o.style[d.sb] = o.style[d.sb] === d.v ? '' : d.v; save(); redraw(); }
       else if (d.el) { const el = o.style.elements; o.style.elements = el.includes(d.el) ? el.filter((x) => x !== d.el) : [...el, d.el]; save(); redraw(); }
       else if (d.chan) { o.contact.channel = d.chan; save(); redraw(); }
@@ -859,15 +863,63 @@ window.LM = window.LM || {};
     </section>`;
   }
 
+  // a small mic next to a field: record how a name or a word sounds (optional, up to C.voiceMax seconds)
+  const micOk = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) && (LM.data.mode !== 'cloud' || !!(LM.auth.session() && LM.data.assets));
+  function mic(key, tip) {
+    if (!micOk()) return '';
+    const v = (W.o.voices || {})[key]; tip = tip || 'להקליט איך מבטאים';
+    if (W.rec && W.rec.key === key) return `<button type="button" class="mic on" data-micstop="${key}" aria-label="עצירת ההקלטה"><i></i><span id="micT">0</span>/${C.voiceMax}</button>`;
+    if (v && v.url) return `<span class="mic-has"><audio controls preload="none" src="${esc(U.safeUrl(v.url))}" aria-label="${esc(C.voiceLabel(key))}"></audio><button type="button" class="mic x" data-micdel="${key}" aria-label="מחיקת ההקלטה" title="מחיקת ההקלטה">×</button></span>`;
+    return `<button type="button" class="mic" data-mic="${key}" title="${tip}" aria-label="${tip}">${ic('mic', 's')}</button>`;
+  }
+  const lab = (forId, text, key, tip) => `<div class="f-row"><label class="f" for="${forId}">${text}</label>${mic(key, tip)}</div>`;
+  async function micStart(key) {
+    if (W.rec) return;
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { ui.toast('אין גישה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן', 'err'); return; }
+    const mt = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    let rec; try { rec = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined); } catch (e) { stream.getTracks().forEach((t) => t.stop()); ui.toast('ההקלטה לא נתמכת בדפדפן הזה', 'err'); return; }
+    const chunks = []; const R = { key, rec, t0: Date.now() }; W.rec = R;
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop()); clearInterval(R.iv); W.rec = null;
+      const dur = Math.round((Date.now() - R.t0) / 1000); const type = String(rec.mimeType || mt || 'audio/webm').split(';')[0];
+      const blob = new Blob(chunks, { type });
+      if (!blob.size || dur < 1) { redraw(); return; }
+      await micSave(key, blob, type, Math.min(dur, C.voiceMax));
+    };
+    rec.start(250);
+    R.iv = setInterval(() => { const sec = Math.floor((Date.now() - R.t0) / 1000); const el = document.getElementById('micT'); if (el) el.textContent = sec; if (sec >= C.voiceMax && rec.state === 'recording') rec.stop(); }, 250);
+    redraw();
+  }
+  async function micSave(key, blob, type, dur) {
+    const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+    const file = new File([blob], `voice-${key}.${ext}`, { type });
+    try {
+      const r = await LM.storage.putFile(file); const old = (W.o.voices || {})[key];
+      const v = { id: key, key, url: r.url, assetId: r.assetId || null, dur, type, at: U.now() };
+      W.o.voices = { ...(W.o.voices || {}), [key]: v };
+      if (!W.created) await save(null, true); else await LM.data.patch(LM.data.uid, W.o.id, { voices: { [key]: v }, ...(W.edit ? { clientUpdatedAt: U.now() } : {}) });
+      if (old && old.assetId) LM.storage.remove(old.assetId);
+      ui.toast('ההקלטה נשמרה');
+    } catch (e) { console.error(e); ui.toast('ההקלטה לא נשמרה. נסו שוב', 'err'); }
+    redraw();
+  }
+  async function micDel(key) {
+    const old = (W.o.voices || {})[key]; if (!old) return;
+    W.o.voices = { ...W.o.voices, [key]: null };
+    try { if (W.created) await LM.data.patch(LM.data.uid, W.o.id, { voices: { [key]: null } }); if (old.assetId) LM.storage.remove(old.assetId); } catch (e) { console.error(e); }
+    redraw();
+  }
+
   // what helps write the song: six plain questions, all optional; a tap picks and a second tap clears
   function songBriefForm(o) {
     const B = C.songBrief; const st = o.style; const inst = st.songVoice === 'none';
     const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${st[k] === x[0]}">${x[1]}</button>`).join('')}</div></div>`;
-    const field = (k, label, ph, max, area) => `<label class="f" for="sb-${k}" style="margin-top:10px">${label}</label>${area ? `<textarea class="in" id="sb-${k}" data-bind="style.${k}" rows="3" maxlength="${max}" placeholder="${ph}">${esc(st[k] || '')}</textarea>` : `<input class="in" id="sb-${k}" data-bind="style.${k}" maxlength="${max}" value="${esc(st[k] || '')}" placeholder="${ph}">`}`;
+    const field = (k, label, ph, max, area, key) => `${key ? `<div class="f-row" style="margin-top:10px"><label class="f" for="sb-${k}">${label}</label>${mic(key)}</div>` : `<label class="f" for="sb-${k}" style="margin-top:10px">${label}</label>`}${area ? `<textarea class="in" id="sb-${k}" data-bind="style.${k}" rows="3" maxlength="${max}" placeholder="${ph}">${esc(st[k] || '')}</textarea>` : `<input class="in" id="sb-${k}" data-bind="style.${k}" maxlength="${max}" value="${esc(st[k] || '')}" placeholder="${ph}">`}`;
     return `<div class="sb-box" style="margin-top:14px"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
       ${row('songGenre')}${row('songVoice')}${row('songMood', C.songMoodsFor(o))}
       ${inst ? '' : field('songStories', 'למי השיר, ו-2-3 רגעים שתרצו שיסופרו בו', 'למשל: מהילדים לאמא. הטיול לאילת, הדירה הראשונה, הלידה של הנכדה', 1200, true)
-        + field('songBrief', 'שמות ומילים שחייבים להופיע', 'שמות, כינויים, משפט שאומרים תמיד. שם לא רגיל? כתבו איך מבטאים אותו', 800, true)
+        + field('songBrief', 'שמות ומילים שחייבים להופיע', 'שמות, כינויים, משפט שאומרים תמיד', 800, true, 'song')
         + field('songAvoid', 'משהו שלא להכניס?', 'נושא רגיש, שם, מילה', 300)}
     </div>`;
   }
