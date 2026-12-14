@@ -174,6 +174,11 @@ window.LM = window.LM || {};
     songVoice: { label: 'מי שר', opts: [['male', 'זמר', 'male vocals'], ['female', 'זמרת', 'female vocals'], ['duet', 'דואט', 'male and female duet'], ['choir', 'מקהלה', 'choir vocals'], ['none', 'בלי שירה', 'instrumental']] },
     songLang: { label: 'שפה', opts: [['he', 'עברית', 'Hebrew'], ['en', 'אנגלית', 'English']] },
     songTempo: { label: 'קצב', opts: [['slow', 'איטי', 'slow tempo'], ['mid', 'בינוני', 'mid-tempo'], ['fast', 'קצבי', 'upbeat, fast tempo']] },
+    songEra: { label: 'תקופה', opts: [['modern', 'מודרני של היום', 'modern production'], ['00s', 'שנות ה-2000', '2000s'], ['90s', 'שנות ה-90', '90s'], ['80s', 'שנות ה-80', '80s'], ['classic', 'ישן וטוב (60-70)', '60s-70s vintage']] },
+    songInstr: { label: 'כלים בולטים (אפשר כמה)', multi: true, opts: [['piano', 'פסנתר', 'piano'], ['aguitar', 'גיטרה אקוסטית', 'acoustic guitar'], ['eguitar', 'גיטרה חשמלית', 'electric guitar'], ['strings', 'כלי מיתר', 'strings'], ['beat', 'תופים וביט', 'drums'], ['oud', 'עוד ודרבוקה', 'oud, darbuka'], ['synth', 'סינתיסייזר', 'synth']] },
+    songVocal: { label: 'אופי הקול', opts: [['warm', 'חם', 'warm'], ['powerful', 'עוצמתי', 'powerful'], ['soft', 'רך ועדין', 'soft, intimate'], ['young', 'צעיר ורענן', 'youthful, bright']] },
+    songEnergy: { label: 'איך השיר מתפתח', opts: [['builds', 'מתחיל שקט ונבנה', 'starts soft, builds to a big final chorus'], ['steady', 'רגוע לאורך כל הדרך', 'steady and gentle throughout'], ['high', 'אנרגטי מההתחלה', 'high energy throughout']] },
+    songPlace: { label: 'איפה השיר בסרט', opts: [['full', 'לאורך כל הסרט', ''], ['open', 'בפתיחה', ''], ['end', 'בסיום', '']] },
     songMood: { label: 'אווירה של השיר', opts: [['happy', 'שמח', 'happy'], ['moving', 'מרגש', 'emotional, heartfelt'], ['festive', 'חגיגי', 'festive, celebratory'], ['nostalgic', 'נוסטלגי', 'nostalgic'], ['calm', 'שקט', 'calm, gentle'], ['hopeful', 'מחזק', 'hopeful, warm']] },
   };
   C.songMoodsFor = (o) => (C.isTribute(o) ? ['moving', 'nostalgic', 'calm', 'hopeful'] : ['happy', 'moving', 'festive', 'nostalgic']);

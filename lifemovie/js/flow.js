@@ -174,18 +174,38 @@ window.LM = window.LM || {};
     return { song: { notes: { [id]: { id, at: U.now(), text: t, version: o.song.current } } }, timeline: ev('song-changes', 'הלקוח ביקש שינוי בשיר: ' + t.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
   };
 
+  // the song brief, turned into what Suno takes: a style line (genre, era, tempo, instruments, voice, mood, arc) and a lyrics plan with section tags
   flow.songBrief = (o) => {
-    const st = (o && o.style) || {}; const B = C.songBrief; const pick = (k) => (B[k].opts.find((x) => x[0] === st[k]) || null);
-    const g = pick('songGenre'), v = pick('songVoice'), l = pick('songLang'), t = pick('songTempo'), m = pick('songMood'); const inst = !!(v && v[0] === 'none');
+    const st = (o && o.style) || {}; const B = C.songBrief;
+    const pick = (k) => (B[k].opts.find((x) => x[0] === st[k]) || null);
+    const picks = (k) => (Array.isArray(st[k]) ? B[k].opts.filter((x) => st[k].includes(x[0])) : []);
+    const txt = (k) => String(st[k] || '').trim();
+    const v = pick('songVoice'); const inst = !!(v && v[0] === 'none');
+    const g = pick('songGenre'), l = inst ? null : pick('songLang'), t = pick('songTempo'), m = pick('songMood'), era = pick('songEra'), vc = inst ? null : pick('songVocal'), en = pick('songEnergy'), pl = pick('songPlace'); const ins = picks('songInstr');
     const lines = [];
     if (st.music === 'special' && st.song) lines.push(['השראה (לא השיר עצמו)', st.song]);
-    for (const [k, x] of [['songGenre', g], ['songVoice', v], ['songLang', inst ? null : l], ['songTempo', t], ['songMood', m]]) if (x) lines.push([B[k].label, x[1]]);
-    const words = inst ? '' : String(st.songBrief || '').trim(); const avoid = inst ? '' : String(st.songAvoid || '').trim();
-    if (words) lines.push(['מה להכניס למילים', words]); if (avoid) lines.push(['מה לא להכניס', avoid]);
-    const style = [l && !inst ? l[2] : '', g ? g[2] : '', v ? v[2] : '', t ? t[2] : '', m ? m[2] : ''].filter(Boolean).join(', ');
+    for (const [k, x] of [['songGenre', g], ['songVoice', v], ['songMood', m], ['songLang', l], ['songTempo', t], ['songEra', era], ['songVocal', vc], ['songEnergy', en], ['songPlace', pl]]) if (x) lines.push([B[k].label, x[1]]);
+    if (ins.length) lines.push(['כלים בולטים', ins.map((x) => x[1]).join(', ')]);
+    const T = inst ? {} : { words: txt('songBrief'), forWho: txt('songFor'), stories: txt('songStories'), hook: txt('songHook'), names: txt('songNames'), avoid: txt('songAvoid') };
+    for (const [k, lab] of [['forWho', 'מי שר למי'], ['words', 'שמות ומילים להכניס'], ['stories', 'רגעים לבתים'], ['hook', 'משפט לפזמון'], ['names', 'הגייה של שמות'], ['avoid', 'מה לא להכניס']]) if (T[k]) lines.push([lab, T[k]]);
+    // voice: "warm male vocals"; Suno takes 4-7 descriptors, so keep the order genre, era, tempo, instruments, voice, mood, arc
+    const voice = v ? (vc && !inst ? vc[2] + ' ' + v[2] : v[2]) : (vc ? vc[2] + ' vocals' : '');
+    const style = [g && g[2], era && era[2], t && t[2], ins.length ? ins.map((x) => x[2]).join(', ') : '', voice, m && m[2], en && en[2], l && l[2] === 'Hebrew' ? 'Hebrew lyrics' : l && l[2] === 'English' ? 'English lyrics' : ''].filter(Boolean).join(', ');
     const hero = (o && o.hero && (o.hero.nickname || o.hero.name)) || '';
-    const lyrics = inst ? '' : [`שיר ${C.isTribute(o) ? 'לזכר' : 'על'} ${hero}`.trim(), words ? 'להכניס: ' + words : '', avoid ? 'לא להכניס: ' + avoid : ''].filter(Boolean).join('\n');
-    return { lines, style, lyrics, instrumental: inst, empty: !lines.length };
+    let lyrics = '';
+    if (!inst) {
+      const story = T.stories ? T.stories.split(/\n+|;/).map((x) => x.trim()).filter(Boolean) : [];
+      const hook = T.hook || '(משפט קצר שחוזר, עם השם ' + (hero || 'של הגיבור') + ')';
+      const out = [`שיר ${C.isTribute(o) ? 'לזכר' : 'על'} ${hero}`.trim() + (T.forWho ? ' · ' + T.forWho : '') + (m ? ' · אווירה: ' + m[1] : '')];
+      if (T.words) out.push('להכניס: ' + T.words);
+      if (T.names) out.push('הגייה: ' + T.names + ' (לכתוב את השמות במילים כמו שהם נשמעים, עם ניקוד אם צריך)');
+      if (T.avoid) out.push('לא להכניס: ' + T.avoid);
+      out.push('', '[Intro]', `[Verse 1]\n${story[0] || C.tpl(o, '{מי הוא|מי היא|מי הם}, איפה הכול התחיל')}`, '[Pre-Chorus]', `[Chorus]\n${hook}`, `[Verse 2]\n${story[1] || 'רגע או זיכרון משותף'}`, `[Chorus]\n${hook}`, `[Bridge]\n${story[2] || (C.isTribute(o) ? C.tpl(o, 'מה נשאר {ממנו|ממנה|מהם} איתנו') : 'מה אנחנו מאחלים מכאן והלאה')}`, `[Final Chorus]\n${hook}`, '[Outro]', '[End]');
+      lyrics = out.join('\n');
+    }
+    const exclude = inst ? 'vocals' : '';
+    const gender = inst ? '' : v ? ({ male: 'Male', female: 'Female' })[v[0]] || '' : '';
+    return { lines, style, lyrics, exclude, gender, instrumental: inst, empty: !lines.length };
   };
 
   flow.ev = ev;

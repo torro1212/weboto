@@ -577,7 +577,8 @@ window.LM = window.LM || {};
       else if (d.narr) { o.style.narration = d.narr; save(); redraw(); }
       else if (d.hum != null) { o.style.humor = +d.hum; save(); redraw(); }
       else if (d.music) { o.style.music = d.music; save(); redraw(); }
-      else if (d.sb && C.songBrief[d.sb]) { o.style[d.sb] = o.style[d.sb] === d.v ? '' : d.v; save(); redraw(); }
+      else if (d.sb && C.songBrief[d.sb]) { const k = d.sb; if (C.songBrief[k].multi) { const a = Array.isArray(o.style[k]) ? o.style[k] : []; o.style[k] = a.includes(d.v) ? a.filter((x) => x !== d.v) : [...a, d.v]; } else o.style[k] = o.style[k] === d.v ? '' : d.v; save(); redraw(); }
+      else if (d.sbmore) { W.sbMore = true; redraw(); }
       else if (d.el) { const el = o.style.elements; o.style.elements = el.includes(d.el) ? el.filter((x) => x !== d.el) : [...el, d.el]; save(); redraw(); }
       else if (d.chan) { o.contact.channel = d.chan; save(); redraw(); }
       else if (d.rm) { if (o.photos[d.rm]) { o.photos[d.rm].removed = true; LM.data.patch(LM.data.uid, o.id, { photos: { [d.rm]: { removed: true } } }); redraw(); ui.toast('התמונה הוסרה'); } }
@@ -859,14 +860,26 @@ window.LM = window.LM || {};
     </section>`;
   }
 
-  // what helps write the song: all optional, a tap picks and a second tap clears
+  // what helps write the song: 4 core questions up front, the rest under "more details". All optional; a tap picks and a second tap clears
+  const SB_MORE = ['songLang', 'songTempo', 'songEra', 'songInstr', 'songVocal', 'songEnergy', 'songPlace', 'songFor', 'songStories', 'songHook', 'songNames', 'songAvoid'];
   function songBriefForm(o) {
     const B = C.songBrief; const st = o.style; const inst = st.songVoice === 'none';
-    const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${st[k] === x[0]}">${x[1]}</button>`).join('')}</div></div>`;
+    const on = (k, id) => (B[k].multi ? (Array.isArray(st[k]) && st[k].includes(id)) : st[k] === id);
+    const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${on(k, x[0])}">${x[1]}</button>`).join('')}</div></div>`;
+    const field = (k, label, ph, max, area) => `<label class="f" for="sb-${k}" style="margin-top:10px">${label}</label>${area ? `<textarea class="in" id="sb-${k}" data-bind="style.${k}" rows="3" maxlength="${max}" placeholder="${ph}">${esc(st[k] || '')}</textarea>` : `<input class="in" id="sb-${k}" data-bind="style.${k}" maxlength="${max}" value="${esc(st[k] || '')}" placeholder="${ph}">`}`;
+    const filled = SB_MORE.some((k) => (Array.isArray(st[k]) ? st[k].length : String(st[k] || '').trim()));
+    const more = W.sbMore || filled;
     return `<div class="sb-box" style="margin-top:14px"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
-      ${row('songGenre')}${row('songVoice')}${inst ? '' : row('songLang')}${row('songTempo')}${row('songMood', C.songMoodsFor(o))}
-      ${inst ? '' : `<label class="f" for="sSong" style="margin-top:10px">מה להכניס למילים?</label><textarea class="in" id="sSong" data-bind="style.songBrief" rows="3" maxlength="1500" placeholder="שמות, כינויים, בדיחות פנימיות, משפט שאומרים תמיד, רגעים שחשוב שיופיעו">${esc(st.songBrief || '')}</textarea>
-      <label class="f" for="sSongAvoid" style="margin-top:10px">משהו שלא להכניס?</label><input class="in" id="sSongAvoid" data-bind="style.songAvoid" maxlength="300" value="${esc(st.songAvoid || '')}" placeholder="נושא רגיש, שם, מילה">`}
+      ${row('songGenre')}${row('songVoice')}${row('songMood', C.songMoodsFor(o))}
+      ${inst ? '' : field('songBrief', 'שמות ומילים שחשוב שיופיעו', 'שמות, כינויים, בדיחה פנימית, משפט שאומרים תמיד', 1500, true)}
+      ${more ? `<div class="sb-more"><h4 style="margin-top:16px">עוד פרטים לשיר מדויק יותר</h4>
+        ${inst ? '' : row('songLang')}${row('songTempo')}${row('songEra')}${row('songInstr')}${inst ? '' : row('songVocal')}${row('songEnergy')}${row('songPlace')}
+        ${inst ? '' : field('songFor', 'מי שר למי?', 'למשל: הנכדים לסבתא, האחים לאח הגדול', 200)
+          + field('songStories', '2-3 רגעים או סיפורים לשיר (כל רגע בשורה נפרדת)', 'למשל: הטיול לאילת ב-98, השנה הראשונה בדירה, היום שנולדה הנכדה', 1200, true)
+          + field('songHook', 'משפט שתרצו שיחזור בפזמון', 'למשל: אבא שלנו, הלב של הבית', 120)
+          + field('songNames', 'איך מבטאים שמות לא רגילים?', 'למשל: ליאור במלעיל, שי עם ש שמאלית', 200)
+          + field('songAvoid', 'משהו שלא להכניס?', 'נושא רגיש, שם, מילה', 300)}
+      </div>` : `<button type="button" class="btn sm ghost" data-sbmore="1" style="margin-top:12px">${ic('plus', 's')} עוד פרטים לשיר מדויק יותר</button>`}
     </div>`;
   }
 
