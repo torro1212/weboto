@@ -12,6 +12,8 @@ window.LM = window.LM || {};
   const patch = (o, p) => LM.data.patch(o.clientId, o.id, p);
   const openReqs = (o) => U.vals(o.requests).filter((r) => r.status === 'open');
   const openRev = (o) => U.vals(o.revisions).filter((r) => r.status === 'open');
+  // the fixes of one round; a round from before items were sent reads as one fix. done: ticked in the studio
+  const revItems = (r) => (Array.isArray(r.items) && r.items.length ? r.items : [{ time: r.time, text: r.text, done: r.status === 'done' }]).map((x) => ({ ...x, done: !!x.done || r.status === 'done' }));
   const revSub = (r) => { const n = Array.isArray(r.items) ? r.items.length : 1; const t = n > 1 ? r.items[0].text : r.text; return (n > 1 ? `${n} תיקונים · ` : '') + String(t || '').slice(0, 70); };
   const daysTxt = (d) => (d == null ? '—' : d === 0 ? 'היום' : d > 0 ? `בעוד ${d} ימים` : `לפני ${-d} ימים`);
   // retention (same rules as the server's daily job, worker/index.js runRetention, which runs at 03:17 UTC)
@@ -314,7 +316,10 @@ window.LM = window.LM || {};
             <div class="vact"><button class="btn sm ghost" data-watch="${esc(v.id)}">${ic('eye', 's')} צפייה</button>${sent && cur ? '' : `<button class="btn sm" data-sendv="${esc(v.id)}" ${o.delivery.approvedAt ? 'disabled title="הלקוח כבר אישר גרסה"' : ''}>${ic('send', 's')} ${sent ? 'החזרה ללקוח' : 'שליחה ללקוח'}</button>`}${locked ? '' : `<button class="btn sm ghost danger" data-delv="${esc(v.id)}">${ic('trash', 's')} מחיקה</button>`}</div></div>`; }).join('')}</div>` : ''}
         </section>
         <section class="card"><h2 class="as-h3" style="margin-bottom:12px">בקשות תיקון <span class="muted small" style="font-weight:400">· ${usedRev}/${pk.revisions || 0} סבבים</span></h2>
-          ${revs.length ? revs.map((r, ri) => { const its = Array.isArray(r.items) && r.items.length ? r.items : [{ time: r.time, text: r.text }]; return `<div class="req" style="${r.status === 'done' ? 'background:var(--paper);border-color:var(--line2)' : ''}"><div class="row between"><b>סבב ${revs.length - ri} · ${its.length === 1 ? 'תיקון אחד' : its.length + ' תיקונים'}</b><span class="badge ${r.status === 'open' ? 'bad' : 'ok'}">${r.status === 'open' ? 'פתוח' : 'טופל'}</span></div><ol class="rv-ol">${its.map((x) => `<li>${x.time ? `<span class="rv-at" dir="ltr">${esc(x.time)}</span>` : ''}<p dir="rtl">${U.bidi(x.text)}</p></li>`).join('')}</ol><p class="tiny muted" style="margin-top:4px">${U.fmtTime(r.at)}</p>${r.status === 'open' ? `<button class="btn sm ghost" style="margin-top:8px" data-revdone="${esc(r.id)}">${ic('check', 's')} סימון כטופל</button>` : ''}</div>`; }).join('') : '<p class="small muted">אין בקשות תיקון.</p>'}
+          ${revs.length ? revs.map((r, ri) => { const its = revItems(r); const notes = (sd.revNotes || {})[r.id] || {}; const nd = its.filter((x) => x.done).length; const all = nd === its.length;
+            return `<div class="req" style="${all ? 'background:var(--paper);border-color:var(--line2)' : ''}"><div class="row between"><b>סבב ${revs.length - ri} · ${its.length === 1 ? 'תיקון אחד' : its.length + ' תיקונים'}</b><span class="badge ${all ? 'ok' : 'bad'}">${all ? 'טופל' : its.length > 1 ? `${nd}/${its.length} טופלו` : 'פתוח'}</span></div>
+            <ol class="rv-ol rv-check">${its.map((x, i) => { const key = `${r.id}:${i}`; const nid = `rvn-${r.id}-${i}`; return `<li class="${x.done ? 'done' : ''}"><label class="rv-tick"><input type="checkbox" data-revitem="${esc(key)}" ${x.done ? 'checked' : ''} aria-label="תיקון ${i + 1} טופל">${x.time ? `<span class="rv-at" dir="ltr">${esc(x.time)}</span>` : ''}<p dir="rtl">${U.bidi(x.text)}</p></label>
+              <label class="f tiny" for="${esc(nid)}" style="margin-top:4px;width:100%">הערה <span class="muted">(לא חובה · רק בסטודיו)</span></label><textarea class="in" rows="2" id="${esc(nid)}" data-revnote="${esc(key)}" placeholder="לדוגמה: הוחלף השם בכתובית">${esc(notes[i] || '')}</textarea></li>`; }).join('')}</ol><p class="tiny muted" style="margin-top:4px">${U.fmtTime(r.at)}</p></div>`; }).join('') : '<p class="small muted">אין בקשות תיקון.</p>'}
           ${o.delivery && o.delivery.approvedAt ? `<div class="notice" style="margin-top:12px;background:var(--okBg);color:var(--ok)">${ic('check', 's')}<span>הלקוח אישר את הסרט ב־${U.fmtTime(o.delivery.approvedAt)}${o.delivery.downloadedAt ? ' והוריד אותו' : ''}.</span></div>` : ''}
         </section></div>`;
     }
@@ -353,6 +358,18 @@ window.LM = window.LM || {};
     main.addEventListener('change', async (e) => {
       const t = e.target;
       if (t.id === 'approve') { const sc = U.clone(sd.script); sc.approved = t.checked; await saveScript(oid, sc); if (t.checked) { await patch(o, { timeline: LM.flow.ev('script', 'התסריט אושר להפקה', 'studio') }); ui.toast('התסריט אושר'); } }
+      if (t.dataset.revitem) {
+        const [rid, i] = t.dataset.revitem.split(':'); const r = (o.revisions || {})[rid]; if (!r) return;
+        const its = revItems(r).map((x, j) => ({ ...x, done: j === +i ? t.checked : x.done })); const all = its.every((x) => x.done); const nd = its.filter((x) => x.done).length;
+        const rp = { items: its.map((x) => ({ time: x.time || '', text: x.text || '', ...(x.done ? { done: true } : {}) })), status: all ? 'done' : 'open', doneAt: all ? U.now() : null };
+        await patch(o, { revisions: { [rid]: rp }, ...(all && r.status !== 'done' ? { timeline: LM.flow.ev('revision-done', its.length > 1 ? `כל ${its.length} התיקונים בסבב טופלו` : 'תיקון סומן כטופל', 'studio') } : {}) });
+        ui.toast(all ? 'הסבב טופל. שלחו ללקוח גרסה מתוקנת' : t.checked ? `סומן כטופל (${nd}/${its.length})` : 'הסימון בוטל');
+        return;
+      }
+      if (t.dataset.revnote) {
+        const [rid, i] = t.dataset.revnote.split(':'); const rn = U.clone(sd.revNotes || {}); rn[rid] = { ...(rn[rid] || {}), [i]: t.value.trim() };
+        await LM.data.saveStudio(oid, { revNotes: rn }); ui.toast('ההערה נשמרה'); return;
+      }
       if (t.dataset.task != null) { const tasks = U.clone(sd.tasks || []); tasks[+t.dataset.task].done = t.checked; await LM.data.saveStudio(oid, { tasks }); }
       if (t.id === 'vidIn' && t.files && t.files[0]) {
         const f = t.files[0]; if (f.size > 20 * 1024 * 1024 && LM.data.mode === 'cloud') { ui.toast('הקובץ גדול מ־20MB (מגבלת הדמו)', 'err'); return; }
@@ -407,7 +424,6 @@ window.LM = window.LM || {};
         await patch(o, LM.flow.removeVersion(o, d.delv)); await LM.storage.remove(v.assetId); ui.toast('הגרסה נמחקה');
       }
       if (d.watch) { const v = o.delivery.versions[d.watch]; ui.video(U.safeUrl(v.url), v.name); }
-      if (d.revdone) { await patch(o, { revisions: { [d.revdone]: { status: 'done', doneAt: U.now() } }, timeline: LM.flow.ev('revision-done', 'תיקון סומן כטופל', 'studio') }); ui.toast('סומן כטופל. העלו גרסה מתוקנת כדי לעדכן את הלקוח'); }
       if (d.send != null) { const t = main.querySelector('#msgText').value.trim(); if (!t) return; const id = U.id('m'); await patch(o, { outbox: { [id]: { id, at: U.now(), channel: 'site', kind: 'custom', text: t } }, timeline: LM.flow.ev('message', 'פורסם עדכון באזור האישי של הלקוח', 'studio') }); ui.toast('העדכון מופיע באזור האישי של הלקוח'); }
     });
   }

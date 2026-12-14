@@ -665,6 +665,9 @@ bdi.lt{white-space:normal}
 .rv-ol li::before{content:counter(rv);flex:none;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;margin-top:2px}
 .rv-ol .rv-at{flex:none;font-size:12.5px;font-weight:600;background:var(--ivory2);border-radius:6px;padding:2px 7px;margin-top:1px}
 .rv-ol p{flex:1;min-width:60%;margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.rv-check li::before{display:none}.rv-check li{padding-top:10px;border-top:1px solid var(--line2)}.rv-check li:first-child{border-top:0;padding-top:0}
+.rv-tick{display:flex;gap:8px;align-items:flex-start;flex:1;min-width:100%;cursor:pointer}.rv-tick input{width:22px;height:22px;accent-color:var(--ok);flex:none;margin-top:1px}
+.rv-check li.done p{color:var(--mute);text-decoration:line-through}
 .rv-sent{padding:10px 0;border-top:1px solid var(--line2)}.rv-sent:first-of-type{border-top:0;padding-top:4px}
 /* studio: versions of the film */
 .vl{display:flex;flex-direction:column;gap:10px;margin-top:16px}

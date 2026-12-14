@@ -158,7 +158,7 @@ async function state(p, name, vp, { layout = true, walk = true } = {}) {
 
 async function run(vpName, ctxOpts) {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ ...ctxOpts, locale: 'he-IL' }); const p = await ctx.newPage();
+  const ctx = await b.newContext({ ...ctxOpts, locale: 'he-IL', bypassCSP: true }); const p = await ctx.newPage();
   p.on('pageerror', (e) => pageErrors.push(vpName + ': ' + e.message));
   p.on('dialog', (d) => d.dismiss());
   const go = async (h) => { await p.goto(BASE + h); await p.waitForTimeout(900); };
