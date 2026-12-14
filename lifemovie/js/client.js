@@ -1214,11 +1214,13 @@ window.LM = window.LM || {};
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
   const LEGAL_VER = '2.1', LEGAL_DATE = '15.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
+  // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
+  const siteHost = () => location.host.replace(/^www\./, '');
   const LEGAL = { terms: 'תקנון', privacy: 'מדיניות פרטיות', accessibility: 'הצהרת נגישות', declaration: 'הצהרת המזמין', music: 'מדיניות מוזיקה', takedown: 'בקשה להסרת תוכן' };
   const legalCache = {};
   const legalFill = (s) => {
     const l = (S.cfg && S.cfg.legal) || {}; const osek = String(l.bizId || '').replace(/[^\d]/g, '');
-    return s.replace(/ מס' \{\{osek\}\}/g, osek ? ` מס' ${osek}` : '').replace(/\{\{site\}\}/g, location.host);
+    return s.replace(/ מס' \{\{osek\}\}/g, osek ? ` מס' ${osek}` : '').replace(/\{\{site\}\}/g, siteHost());
   };
   // a small renderer for the texts' own markdown: bold lines as headings, paragraphs, lists, check boxes, tables, **bold**
   function mdHtml(src) {
@@ -1277,7 +1279,7 @@ window.LM = window.LM || {};
     const b = t.biz || {}; const d = (x) => { const z = new Date(x); return isNaN(z) ? '' : z.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }); };
     return [
       'מסמך פרטי עסקה, LifeMovie', '',
-      '1. העוסק', `${b.name || ''}, עוסק פטור${b.osek ? ` מס' ${b.osek}` : ''}, ${b.city || ''}`, `טלפון ${b.phone || ''} | ${b.email || ''} | ${location.host}`, '',
+      '1. העוסק', `${b.name || ''}, עוסק פטור${b.osek ? ` מס' ${b.osek}` : ''}, ${b.city || ''}`, `טלפון ${b.phone || ''} | ${b.email || ''} | ${siteHost()}`, '',
       '2. העסקה', `מספר הזמנה: ${t.orderNo || ''}`, `תאריך העסקה: ${d(t.paidAt)}`, `המזמין: ${[t.name, t.phone, t.email].filter(Boolean).join(', ')}`,
       `סכום ששולם: ${t.total} ₪, בתשלום אחד. העוסק פטור ממע"מ, ולכן אין מע"מ.`, `אמצעי תשלום: ${t.method || ''}`, '',
       '3. השירות', `חבילה: ${t.pkgName || ''}`, `אורך הסרט: ${t.minutes || ''} | מספר תמונות מרבי: ${t.photos || ''}`,
@@ -1287,7 +1289,7 @@ window.LM = window.LM || {};
       'אחרי תחילת העבודה: ביטול אפשרי עד המסירה, בניכוי לפי השלב שהושלם (סעיף 6.3 בתקנון).', 'אזרח ותיק, אדם עם מוגבלות ועולה חדש: לפי הזכות המורחבת שבתקנון.',
       `איך מבטלים: כפתור "ביטול הזמנה" באזור האישי, ${b.email || ''}, או ${b.phone || ''}.`, 'ההחזר לאמצעי התשלום המקורי תוך 14 יום מקבלת הודעת הביטול.', '',
       '6. מחיקה', 'החומרים והסרט נמחקים אוטומטית 30 יום אחרי המסירה (בסרט הנצחה, 14 יום נוספים).', 'מומלץ להוריד את הסרט מיד כשהוא נמסר.', '',
-      '7. מסמכים בתוקף ביום ההזמנה', `תקנון: ${location.host}/#terms (גרסה ${t.ver || ''}) | מדיניות פרטיות: ${location.host}/#privacy`, `הסכמה לדיוור: ${t.marketing ? 'כן' : 'לא'}`,
+      '7. מסמכים בתוקף ביום ההזמנה', `תקנון: ${siteHost()}/#terms (גרסה ${t.ver || ''}) | מדיניות פרטיות: ${siteHost()}/#privacy`, `הסכמה לדיוור: ${t.marketing ? 'כן' : 'לא'}`,
     ].join('\n');
   };
   LM.client.biz = () => {
