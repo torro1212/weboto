@@ -785,7 +785,7 @@ async function removeObjects(env, rows) {
   if (!rows.length || !env.FILES) return 0;
   for (const r of rows) if (!r.done && r.upload) { try { await env.FILES.resumeMultipartUpload(r.id, r.upload).abort(); } catch (e) {} }
   const keys = rows.filter((r) => r.done).map((r) => r.id);
-  for (let i = 0; i < keys.length; i += 1000) await env.FILES.delete(keys.slice(i, i + 1000));
+  for (let i = 0; i < keys.length; i += 1000) { await env.FILES.delete(keys.slice(i, i + 1000)); if (env.BACKUP) await env.BACKUP.delete(keys.slice(i, i + 1000)); } // a deleted file leaves the backup too
   await runBatches(env, rows.map((r) => env.DB.prepare('DELETE FROM files WHERE id=?').bind(r.id)));
   return rows.length;
 }
@@ -885,8 +885,29 @@ async function runRetention(env, at = now()) {
     for (const [uid, rows] of Object.entries(fByUid)) { const used = await usedR2(env, uid); gone.push(...rows.filter((r) => !used.has(r.id))); }
     sum.stored += await removeObjects(env, gone);
   }
+  if (env.FILES && env.BACKUP) sum.backedUp = await backupFiles(env, at);
   console.log('retention', JSON.stringify({ retentionDays: ret, ...sum }));
   return sum;
+}
+
+/* Backup of customer files (audit F25). Only when a second bucket is bound as BACKUP (wrangler.jsonc); without it nothing runs.
+   Each night copies finished files in upload order from where the last run stopped (meta 'backup_upto', the boundary file is copied again, which is harmless); files still being
+   uploaded (under 2 hours old) wait for the next night. Deletions reach the backup through removeObjects, so the retention
+   rules hold there too. */
+const BACKUP_BATCH = 300, BACKUP_WALL = 8 * 60 * 1000;
+async function backupFiles(env, at = now()) {
+  const t0 = Date.now();
+  const cur = +((await env.DB.prepare("SELECT v FROM meta WHERE k='backup_upto'").first()) || {}).v || 0;
+  const rows = (await env.DB.prepare('SELECT id, created FROM files WHERE done=1 AND created>=? AND created<? ORDER BY created LIMIT ?').bind(cur, at - 2 * 3600000, BACKUP_BATCH).all()).results;
+  let n = 0, upto = cur;
+  for (const r of rows) {
+    if (Date.now() - t0 > BACKUP_WALL) break;
+    const obj = await env.FILES.get(r.id);
+    if (obj) { await env.BACKUP.put(r.id, obj.body, { httpMetadata: obj.httpMetadata, customMetadata: obj.customMetadata }); n++; }
+    upto = r.created;
+  }
+  if (upto > cur) await env.DB.prepare("INSERT INTO meta(k,v) VALUES('backup_upto',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(String(upto)).run();
+  return n;
 }
 
 // the studio's "delete materials" button: the same deletion as the scheduled job
