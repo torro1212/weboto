@@ -759,6 +759,8 @@ async function qaPage(req, env) {
   const a = await env.ASSETS.fetch(req);
   const res = new Response(a.body, a);
   res.headers.set('cache-control', 'no-store'); res.headers.set('x-robots-tag', 'noindex'); res.headers.set('referrer-policy', 'no-referrer');
+  // the check pages carry their script inline (the site-wide CSP in _headers allows only script files)
+  res.headers.set('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"); res.headers.set('x-frame-options', 'DENY');
   return res;
 }
 
