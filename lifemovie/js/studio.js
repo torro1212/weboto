@@ -37,6 +37,7 @@ window.LM = window.LM || {};
     revision: 'שלום {name}, קיבלנו את ההערות. נעדכן כשהגרסה המעודכנת תעלה.',
     delivered: 'שלום {name}, הסרט לזכר {hero} מוכן להורדה: {link}. מקווים שישמש אתכם לזיכרון.',
     reminder: 'שלום {name}, רק תזכורת שקטה: עדיין חסרים כמה חומרים לסרט לזכר {hero}. אפשר להשלים כשנוח לכם: {link}',
+    song: 'שלום {name}, השיר לסרט לזכר {hero} מוכן לשמיעה. אפשר לאשר אותו או לבקש שינוי: {link}',
     offer: 'שלום {name}, התמונות והחומרים ששלחתם לסרט לזכר {hero} יימחקו מהאחסון שלנו ב־{date}. אם תרצו לשמור עותק, אפשר להוריד אותם עד אז: {link}',
   };
   const compose = (kind, o) => {
@@ -65,12 +66,33 @@ window.LM = window.LM || {};
     </div>`;
   }
 
+  /* ---------------- the song for the film (delivery tab) ---------------- */
+  function songCard(o) {
+    if (!LM.flow.hasSong(o)) return '';
+    const sg = LM.flow.song(o); const st = o.style || {}; const extra = (o.extras || []).includes('song');
+    const asked = [st.music === 'special' ? `בסגנון של: ${st.song ? esc(st.song) : '<span class="muted">(הלקוח לא כתב שיר)</span>'} · מקורי ב-Suno, לא השיר עצמו` : '', extra ? `שיר מקורי בתשלום${st.songBrief ? ': ' + esc(st.songBrief) : ''}` : ''].filter(Boolean).join('<br>');
+    const badge = { approved: ['ok', 'הלקוח אישר'], changes: ['bad', 'הלקוח ביקש שינוי'], review: ['gold', 'אצל הלקוח לשמיעה'], waiting: ['mute', 'עוד לא נשלח'] }[sg.state];
+    return `<section class="card" style="margin-bottom:16px"><div class="row between" style="margin-bottom:6px"><h2 class="as-h3">${ic('music')} השיר לסרט</h2><span class="badge ${badge[0]}">${badge[1]}</span></div>
+      <p class="small" style="margin-bottom:12px">${asked}</p>
+      ${sg.open ? `<div class="req" style="margin-bottom:12px"><b class="small">הלקוח ביקש שינוי (גרסה ${esc(String((sg.s.versions[sg.open.version] || {}).n || ''))}):</b><p dir="rtl">${U.bidi(sg.open.text)}</p><p class="tiny muted">${U.fmtTime(sg.open.at)} · העלו גרסה חדשה ושלחו אותה ללקוח</p></div>` : ''}
+      ${sg.s.approvedAt ? `<div class="notice" style="margin-bottom:12px;background:var(--okBg);color:var(--ok)">${ic('check', 's')}<span>הלקוח אישר את השיר ב־${U.fmtTime(sg.s.approvedAt)}. אפשר לשלב אותו בסרט.</span></div>` : ''}
+      ${!sg.s.approvedAt ? `<span class="drop" data-for="songIn" role="button" tabindex="0"><span class="ic">${ic('music', 'l')}</span><b>בחירת קובץ שמע</b><span class="muted small">MP3, M4A או WAV מ-Suno</span></span><input type="file" id="songIn" class="sr" tabindex="-1" aria-label="קובץ שמע של השיר" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/ogg,audio/webm,.mp3,.m4a,.wav">
+      <label class="f" for="songNote" style="margin-top:12px">הערה ללקוח <span class="muted">(לא חובה)</span></label><input class="in" id="songNote" placeholder="לדוגמה: הנה השיר, נשמח לשמוע מה דעתכם">` : ''}
+      ${sg.versions.length ? `<div class="vl">${sg.versions.map((v) => { const cur = v.id === sg.s.current; const sent = v.sent === true; const locked = cur && sg.s.approvedAt; return `<div class="vrow ${sent ? '' : 'draft'}"><span class="av ${cur ? 'gold' : 'mute'}">${Number.isFinite(+v.n) ? +v.n : ''}</span><div class="grow"><b dir="rtl">${U.bidi(v.name)}</b><span class="tiny muted">${U.fmtTime(v.at)}</span>
+        <audio controls preload="none" src="${esc(U.safeUrl(v.url))}" style="width:100%;margin-top:6px"></audio>
+        <div class="row" style="gap:6px;margin-top:4px">${sent ? '<span class="badge ok">נשלח ללקוח</span>' : '<span class="badge warn">עוד לא נשלח</span>'}${cur ? '<span class="badge gold">מה שהלקוח שומע</span>' : ''}${locked ? '<span class="badge">הלקוח אישר</span>' : ''}</div></div>
+        <div class="vact">${(sent && cur) || sg.s.approvedAt ? '' : `<button class="btn sm" data-sendsong="${esc(v.id)}">${ic('send', 's')} ${sent ? 'החזרה ללקוח' : 'שליחה ללקוח'}</button>`}${locked ? '' : `<button class="btn sm ghost danger" data-delsong="${esc(v.id)}">${ic('trash', 's')} מחיקה</button>`}</div></div>`; }).join('')}</div>` : ''}
+      ${sg.notes.length ? `<details style="margin-top:12px"><summary class="small">בקשות השינוי של הלקוח (${sg.notes.length} מתוך ${LM.flow.SONG_NOTES})</summary>${sg.notes.map((n) => `<div class="rv-sent"><p dir="rtl" class="small">${U.bidi(n.text)}</p><p class="tiny muted">${U.fmtTime(n.at)}</p></div>`).join('')}</details>` : ''}
+    </section>`;
+  }
+
   /* ---------------- dashboard ---------------- */
   function todos() {
     const t = [];
     const L = live();
     L.forEach((o) => {
       const d = U.daysUntil(o.deadline);
+      { const sg = LM.flow.hasSong(o) && LM.flow.song(o); if (sg && sg.open && !['delivered', 'archived'].includes(o.status)) t.push({ o, pr: 0, tone: 'bad', ic: 'music', title: `בקשת שינוי בשיר · ${heroOf(o)}`, sub: sg.open.text.slice(0, 80), act: 'פתיחה', go: 'deliver' }); }
       if (openRev(o).length && o.status === 'revision') t.push({ o, pr: 0, tone: 'bad', ic: 'edit', title: `בקשת תיקון · ${heroOf(o)}`, sub: revSub(openRev(o)[0]), act: 'פתיחה', go: 'deliver' });
       if (!['delivered', 'archived', 'review'].includes(o.status) && d != null && d <= 3) t.push({ o, pr: 1, tone: 'bad', ic: 'clock', title: `מועד מסירה ${d < 0 ? 'עבר' : 'קרוב'} · ${heroOf(o)}`, sub: `יעד: ${U.fmtShort(o.deadline)} (${daysTxt(d)}) · ${C.status[o.status].label}`, act: 'פתיחה' });
       if (o.status === 'new') t.push({ o, pr: 2, tone: 'gold', ic: 'wand', title: o.materialsSubmittedAt ? `החומרים הושלמו · ${heroOf(o)}` : `הזמנה חדשה · ${heroOf(o)}`, sub: `${evLabel(o)} · ${LM.completeness(o).score}% מוכנות`, act: 'יצירת תסריט', go: 'script' });
@@ -306,7 +328,7 @@ window.LM = window.LM || {};
     if (ST.tab === 'deliver') {
       const versions = U.sortBy(U.vals(o.delivery && o.delivery.versions), 'n', -1); const revs = U.sortBy(U.vals(o.revisions), 'at', -1);
       const usedRev = revs.length;
-      return `<div class="two">
+      return `${songCard(o)}<div class="two">
         <section class="card"><h2 class="as-h3" style="margin-bottom:4px">גרסאות הסרט</h2><p class="tiny muted" style="margin-bottom:12px">גרסה שהעליתם נשארת אצלכם עד שלוחצים "שליחה ללקוח".</p>
           <span class="drop" data-for="vidIn" role="button" tabindex="0"><span class="ic">${ic('film', 'l')}</span><b>בחירת קובץ וידאו</b><span class="muted small">MP4 · עד 20MB בדמו</span></span><input type="file" id="vidIn" class="sr" tabindex="-1" aria-label="קובץ וידאו" accept="video/mp4,video/webm,video/*">
           <label class="f" for="vNote" style="margin-top:12px">הערה ללקוח <span class="muted">(לא חובה)</span></label><input class="in" id="vNote" placeholder="לדוגמה: גרסה ראשונה, נשמח לשמוע!">
@@ -327,7 +349,7 @@ window.LM = window.LM || {};
       const tl = U.sortBy(U.vals(o.timeline), 'at', -1); const out = U.sortBy(U.vals(o.outbox), 'at', -1);
       return `<div class="two">
         <section class="card"><h2 class="as-h3" style="margin-bottom:6px">עדכונים ללקוח</h2><p class="tiny muted" style="margin-bottom:10px">כל שינוי סטטוס מוסיף עדכון באזור האישי של הלקוח, לפי התבנית בהגדרות. כשהסרט מוכן (גרסה לצפייה או מסירה) הלקוח מקבל גם SMS, פעם אחת להזמנה.</p>
-          <div class="row" style="margin-bottom:8px"><select class="in" id="tplSel" style="flex:1" aria-label="תבנית הודעה"><option value="">הודעה חופשית</option>${Object.keys(C.templates).map((k) => `<option value="${k}">תבנית: ${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'תסריט', production: 'הפקה', review: 'גרסה לצפייה', revision: 'תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</option>`).join('')}</select></div>
+          <div class="row" style="margin-bottom:8px"><select class="in" id="tplSel" style="flex:1" aria-label="תבנית הודעה"><option value="">הודעה חופשית</option>${Object.keys(C.templates).map((k) => `<option value="${k}">תבנית: ${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'תסריט', production: 'הפקה', review: 'גרסה לצפייה', revision: 'תיקונים', delivered: 'מסירה', reminder: 'תזכורת', song: 'השיר לסרט' }[k]}</option>`).join('')}</select></div>
           <textarea class="in" id="msgText" placeholder="כתבו הודעה ללקוח"></textarea><button class="btn sm" style="margin-top:8px" data-send>${ic('send', 's')} פרסום באזור האישי</button>
           <h3 class="as-h4" style="margin:18px 0 0">מה הלקוח רואה <span class="muted small" style="font-weight:400">· ${out.length} עדכונים</span></h3>${LM.updates.list(out, { show: 5, empty: 'לא נשלחו עדכונים.' })}
         </section>
@@ -371,10 +393,15 @@ window.LM = window.LM || {};
         await LM.data.saveStudio(oid, { revNotes: rn }); ui.toast('ההערה נשמרה'); return;
       }
       if (t.dataset.task != null) { const tasks = U.clone(sd.tasks || []); tasks[+t.dataset.task].done = t.checked; await LM.data.saveStudio(oid, { tasks }); }
+      if (t.id === 'songIn' && t.files && t.files[0]) {
+        const f = t.files[0]; const lbl = main.querySelector('[data-for=songIn] b'); lbl.textContent = 'מעלים…';
+        try { const r = await LM.storage.putFile(f, { for: o.clientId }); await patch(o, LM.flow.addSong(o, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#songNote').value)); ui.toast('השיר הועלה. הוא אצלכם בלבד עד שתלחצו "שליחה ללקוח"'); }
+        catch (err) { console.error(err); ui.toast('ההעלאה נכשלה', 'err'); lbl.textContent = 'בחירת קובץ שמע'; }
+      }
       if (t.id === 'vidIn' && t.files && t.files[0]) {
         const f = t.files[0]; if (f.size > 20 * 1024 * 1024 && LM.data.mode === 'cloud') { ui.toast('הקובץ גדול מ־20MB (מגבלת הדמו)', 'err'); return; }
         const lbl = main.querySelector('[data-for=vidIn] b'); lbl.textContent = 'מעלים…';
-        try { const r = await LM.storage.putFile(f); await patch(o, LM.flow.addVersion(o, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value)); ui.toast('הגרסה הועלתה. היא אצלכם בלבד עד שתלחצו "שליחה ללקוח"'); }
+        try { const r = await LM.storage.putFile(f, { for: o.clientId }); await patch(o, LM.flow.addVersion(o, { ...r, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || undefined }, main.querySelector('#vNote').value)); ui.toast('הגרסה הועלתה. היא אצלכם בלבד עד שתלחצו "שליחה ללקוח"'); }
         catch (err) { console.error(err); ui.toast('ההעלאה נכשלה', 'err'); lbl.textContent = 'בחירת קובץ וידאו'; }
       }
     });
@@ -422,6 +449,16 @@ window.LM = window.LM || {};
         const txt = !sent ? 'הגרסה תימחק. הלקוח לא ראה אותה.' : `הגרסה תיעלם גם מהאזור האישי של הלקוח, יחד עם העדכון עליה. ${cur ? (others.length ? 'הלקוח יראה שוב את הגרסה הקודמת ששלחתם.' : 'לא תישאר גרסה אצל הלקוח, וההזמנה תחזור לשלב ההפקה.') : ''}${o.readySmsAt && cur && !others.length ? ' הלקוח כבר קיבל SMS שהסרט מוכן, וה-SMS לא יישלח שוב בשליחה הבאה.' : ''}`;
         if (!(await ui.confirm(`למחוק את גרסה ${v.n}?`, txt, 'מחיקה', true))) return;
         await patch(o, LM.flow.removeVersion(o, d.delv)); await LM.storage.remove(v.assetId); ui.toast('הגרסה נמחקה');
+      }
+      if (d.sendsong) {
+        const v = o.song.versions[d.sendsong]; if (!v) return;
+        if (!(await ui.confirm(`לשלוח את השיר (גרסה ${v.n}) ללקוח?`, 'השיר יופיע באזור האישי של הלקוח, עם עדכון שהוא מוכן לשמיעה. הלקוח יוכל לאשר אותו או לבקש שינוי. לא נשלח SMS.', 'שליחה ללקוח'))) return;
+        await patch(o, softOut(o, LM.flow.sendSong(o, S.cfg, d.sendsong))); ui.toast('השיר נשלח ללקוח');
+      }
+      if (d.delsong) {
+        const v = o.song.versions[d.delsong]; if (!v) return;
+        if (!(await ui.confirm(`למחוק את גרסה ${v.n} של השיר?`, v.sent === true ? 'הגרסה תיעלם גם מהאזור האישי של הלקוח, יחד עם העדכון עליה.' : 'הגרסה תימחק. הלקוח לא שמע אותה.', 'מחיקה', true))) return;
+        await patch(o, LM.flow.removeSong(o, d.delsong)); await LM.storage.remove(v.assetId); ui.toast('הגרסה נמחקה');
       }
       if (d.watch) { const v = o.delivery.versions[d.watch]; ui.video(U.safeUrl(v.url), v.name); }
       if (d.send != null) { const t = main.querySelector('#msgText').value.trim(); if (!t) return; const id = U.id('m'); await patch(o, { outbox: { [id]: { id, at: U.now(), channel: 'site', kind: 'custom', text: t } }, timeline: LM.flow.ev('message', 'פורסם עדכון באזור האישי של הלקוח', 'studio') }); ui.toast('העדכון מופיע באזור האישי של הלקוח'); }
@@ -487,7 +524,7 @@ window.LM = window.LM || {};
         </div>
       </div>
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">תבניות הודעות</h2><p class="tiny muted" style="margin-bottom:12px">משתנים: {name} שם המזמין · {hero} גיבור הסרט · {code} מספר הזמנה · {link} קישור למעקב</p>
-        <div class="grid2">${Object.keys(C.templates).map((k) => `<div><label class="f">${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'כתיבת תסריט', production: 'כניסה להפקה', review: 'גרסה לצפייה', revision: 'קבלת תיקונים', delivered: 'מסירה', reminder: 'תזכורת' }[k]}</label><textarea class="in" data-tpl="${k}" style="min-height:90px">${esc((cfg.templates && cfg.templates[k]) || C.templates[k])}</textarea></div>`).join('')}</div>
+        <div class="grid2">${Object.keys(C.templates).map((k) => `<div><label class="f">${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'כתיבת תסריט', production: 'כניסה להפקה', review: 'גרסה לצפייה', revision: 'קבלת תיקונים', delivered: 'מסירה', reminder: 'תזכורת', song: 'השיר לסרט' }[k]}</label><textarea class="in" data-tpl="${k}" style="min-height:90px">${esc((cfg.templates && cfg.templates[k]) || C.templates[k])}</textarea></div>`).join('')}</div>
       </section>
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">חיבורים</h2>
         <table class="tb stack"><thead><tr><th>שירות</th><th>מצב</th><th>בהמשך</th></tr></thead><tbody>

@@ -134,6 +134,46 @@ window.LM = window.LM || {};
     return { status: 'revision', revisions: { [id]: { id, at: U.now(), text, time: (items[0] && items[0].time) || '', items, status: 'open', version: o.delivery && o.delivery.current } }, timeline: ev('revision', n > 1 ? `הלקוח ביקש ${n} תיקונים` : 'הלקוח ביקש תיקון: ' + text.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
   };
 
+  /* ---- the song for the film: the studio sends it to the personal area first, and the customer approves it or asks for a change ----
+     Orders with a song: music "in the style of a song we love", or the paid original song. The server keeps song.* as the studio wrote it;
+     the customer may only approve the version they hear (the server writes when) or ask for one change per version, SONG_NOTES in all. */
+  const SONG_NOTES = 3;
+  flow.SONG_NOTES = SONG_NOTES;
+  flow.hasSong = (o) => !!(o && ((o.style && o.style.music === 'special') || (o.extras || []).includes('song')));
+  flow.song = (o) => {
+    const s = o && o.song && typeof o.song === 'object' ? o.song : {};
+    const versions = U.sortBy(U.vals(s.versions).filter((v) => v && typeof v === 'object'), 'n', -1);
+    const c0 = s.current && s.versions && s.versions[s.current]; const cur = c0 && c0.sent === true ? c0 : null;
+    const notes = U.sortBy(U.vals(s.notes).filter((n) => n && typeof n === 'object'), 'at', -1);
+    const open = cur && !s.approvedAt ? notes.find((n) => n.version === s.current) || null : null;
+    const state = s.approvedAt ? 'approved' : open ? 'changes' : cur ? 'review' : 'waiting';
+    return { s, versions, cur, notes, open, state, left: Math.max(0, SONG_NOTES - notes.length) };
+  };
+  flow.addSong = (o, file, note) => {
+    const id = U.id('sv'); const s = (o && o.song) || {};
+    const n = U.vals(s.versions).reduce((a, v) => Math.max(a, +(v && v.n) || 0), +s.lastN || 0) + 1;
+    return { song: { lastN: n, versions: { [id]: { id, n, at: U.now(), url: file.url, assetId: file.assetId || null, name: file.name || `השיר, גרסה ${n}`, note: note || '', sessionOnly: !!file.sessionOnly, sent: false } } }, timeline: ev('song-upload', `הועלתה גרסה ${n} של השיר (עוד לא נשלחה ללקוח)`, 'studio') };
+  };
+  flow.sendSong = (o, cfg, vid) => {
+    const v = o.song.versions[vid];
+    const patch = { song: { current: vid, versions: { [vid]: { sent: true, sentAt: U.now() } } }, timeline: ev('song', `השיר (גרסה ${v.n}) נשלח ללקוח לשמיעה`, 'studio') };
+    if (cfgOn(cfg, 'notify')) { patch.outbox = LM.notify.messages('song', o, cfg); const mid = Object.keys(patch.outbox)[0]; if (mid) patch.song.versions[vid].msg = mid; }
+    return patch;
+  };
+  flow.removeSong = (o, vid) => {
+    const v = o.song.versions[vid];
+    const rest = U.vals(o.song.versions).filter((x) => x && x.id !== vid && x.sent === true).sort((a, b) => (+b.n || 0) - (+a.n || 0));
+    const patch = { song: { versions: { [vid]: null } }, timeline: ev('song-removed', `גרסה ${v.n} של השיר נמחקה${v.sent === true ? ' (גם אצל הלקוח)' : ''}`, 'studio') };
+    if (o.song.current === vid) patch.song.current = rest[0] ? rest[0].id : null;
+    if (v.msg && o.outbox && o.outbox[v.msg]) patch.outbox = { [v.msg]: null };
+    return patch;
+  };
+  flow.approveSong = (o) => ({ song: { approvedAt: U.now() }, timeline: ev('song-approved', 'הלקוח אישר את השיר', 'client'), clientUpdatedAt: U.now() });
+  flow.songNote = (o, text) => {
+    const id = U.id('sn'); const t = String(text || '').trim().slice(0, 2000);
+    return { song: { notes: { [id]: { id, at: U.now(), text: t, version: o.song.current } } }, timeline: ev('song-changes', 'הלקוח ביקש שינוי בשיר: ' + t.slice(0, 60), 'client'), clientUpdatedAt: U.now() };
+  };
+
   flow.ev = ev;
   LM.flow = flow;
 })();

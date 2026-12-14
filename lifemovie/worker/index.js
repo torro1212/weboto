@@ -173,6 +173,28 @@ function roundsOf(o, cfg) {
 // the price of an extra round is per package (catalog, with the studio's override); 0 means none is sold
 function roundPrice(o, cfg) { const pk = pkgOf(o && o.pkg, cfg); const v = Math.round(+(pk && pk.roundPrice) || 0); return v > 0 && v <= 100000 ? v : 0; }
 
+// The song for the film (orders with "in the style of a song we love" or the paid original song): the studio uploads and sends it.
+// The customer may only approve the version they hear (the server writes when) or ask for one change per version, SONG_NOTES in all.
+const SONG_NOTES = 3;
+const NOTE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+function guardSong(prev, next) {
+  const ps = prev && prev.song;
+  if (!isObj(ps)) return undefined;
+  const s = { ...ps };
+  const c0 = ps.current && isObj(ps.versions) ? ps.versions[ps.current] : null;
+  if (!isObj(c0) || c0.sent !== true || ps.approvedAt) return s;
+  const ns = isObj(next && next.song) ? next.song : {};
+  const had = isObj(ps.notes) ? ps.notes : {};
+  if (ns.approvedAt) return { ...s, approvedAt: iso(), approvedVersion: ps.current };
+  if (!isObj(ns.notes)) return s;
+  const added = Object.entries(ns.notes).filter(([id]) => had[id] === undefined);
+  const waiting = Object.values(had).some((n) => isObj(n) && n.version === ps.current); // one change per version: the next one comes with a new version
+  if (added.length !== 1 || waiting || Object.keys(had).length >= SONG_NOTES) return s;
+  const [id, n] = added[0]; const text = isObj(n) ? asStr(n.text).trim().slice(0, 2000) : '';
+  if (!text || !NOTE_ID.test(id)) return s;
+  return { ...s, notes: { ...had, [id]: { id, at: iso(), text, version: ps.current } } };
+}
+
 function guardOrder(prev, next, ids) {
   const out = { ...next, id: ids.oid, clientId: ids.uid };
   for (const k of SERVER_KEYS) { if (prev && prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
@@ -188,6 +210,7 @@ function guardOrder(prev, next, ids) {
   out.status = ok ? next.status : ps;
   if (prev && (ps !== 'draft' || (prev.payment && prev.payment.status === 'paid'))) for (const k of PRICE_KEYS) { if (prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
   if (prev) for (const k of KEEP_ENTRIES) if (isObj(prev[k])) out[k] = { ...(isObj(out[k]) ? out[k] : {}), ...prev[k] };
+  { const sg = guardSong(prev, next); if (sg === undefined) delete out.song; else out.song = sg; }
   // a revision round: one new entry, sent while the film is in review, within the rounds the order has (package + bought)
   if (prev && isObj(out.revisions)) {
     const added = Object.keys(out.revisions).filter((id) => !(isObj(prev.revisions) && prev.revisions[id] !== undefined));

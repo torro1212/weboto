@@ -481,7 +481,7 @@ window.LM = window.LM || {};
     meta: {
       paid: ['check', 'ההזמנה התקבלה', 'ok'], materials: ['photo', 'בקשת חומרים', 'warn'], reminder: ['clock', 'תזכורת', 'warn'],
       script: ['wand', 'תסריט', 'blue'], production: ['film', 'בהפקה', 'blue'], review: ['play', 'גרסה לצפייה', 'gold'],
-      revision: ['edit', 'תיקונים', 'blue'], delivered: ['star', 'הסרט מוכן', 'gold'], offer: ['spark', 'הצעה מהסטודיו', 'gold'], custom: ['chat', 'הודעה מהסטודיו', 'blue'],
+      revision: ['edit', 'תיקונים', 'blue'], delivered: ['star', 'הסרט מוכן', 'gold'], offer: ['spark', 'הצעה מהסטודיו', 'gold'], custom: ['chat', 'הודעה מהסטודיו', 'blue'], song: ['music', 'השיר לסרט', 'gold'],
     },
     item(m, isNew) {
       const ic = LM.ui.ic; const [icon, label, tone] = LM.updates.meta[m.kind] || ['bell', 'עדכון', 'blue'];
@@ -657,6 +657,7 @@ ${JSON.stringify(brief)}`;
     add('עריכה', 'עריכה ראשית ותזמון כתוביות');
     if ((o.extras || []).includes('minute') && C.extraMinutes(o)) add('עריכה', `הארכת הסרט: ${C.minutesLabel(C.extraMinutes(o))}`);
     if ((o.extras || []).includes('song')) add('סאונד', 'כתיבה והלחנה של שיר מקורי' + (o.style && o.style.songBrief ? ': ' + o.style.songBrief.slice(0, 80) : ''));
+    if (LM.flow && LM.flow.hasSong(o)) add('סאונד', 'שליחת השיר ללקוח לשמיעה (לשונית מסירה) וקבלת אישור לפני השילוב בסרט');
     if ((o.extras || []).includes('dream')) for (let i = 0; i < C.qtyOf(o, 'dream'); i++) { const t = LM.dreamText(o, i); add('סצנות', `סצנת חלום ${i + 1}` + (t ? ': ' + t.slice(0, 80) : ' (לברר עם הלקוח מה החלום)')); }
     if ((o.extras || []).includes('trailer')) add('עריכה', 'גרסת טריילר 30 שניות');
     add('מסירה', 'בקרת איכות: צבע, סאונד, איות');

@@ -921,6 +921,8 @@ window.LM = window.LM || {};
           ${['delivered', 'archived'].includes(o.status) ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-dl>${ic('download', 's')} הורדת הסרט</button></div><p class="small muted" style="margin-top:8px">הקישור פרטי. שמרו את הקובץ אצלכם: החומרים יימחקו ${S.cfg.retentionDays || 60} יום אחרי המסירה.</p>` : ''}
         </section>` : ''}
 
+        ${songCard(o, paid)}
+
         ${['delivered', 'archived'].includes(o.status) && photosN && !o.materialsDeletedAt ? `<section class="card ${TR ? 'keep-card' : ''}"><h2 class="as-h3">${ic('photo')} התמונות המקוריות</h2>
           <p class="muted" style="margin:6px 0 14px">${TR ? 'לפני שהחומרים יימחקו, אפשר לשמור אצלכם את כל התמונות שהמשפחה העלתה.' : 'אפשר לשמור אצלכם את כל התמונות שהעליתם, לפני שהן יימחקו.'} ${keepUntil ? `החומרים יימחקו אוטומטית ב־${U.fmtDay(keepUntil)}.` : ''}</p>
           <button class="btn ${TR ? 'gold' : 'ghost'} block" data-zipme>${ic('download', 's')} הורדת ${photosN} התמונות המקוריות (ZIP)</button></section>` : ''}
@@ -947,6 +949,22 @@ window.LM = window.LM || {};
     </div></main>` + footer();
     bindTrack(o);
   };
+
+  // the song for the film: heard and approved here before it goes into the film
+  function songCard(o, paid) {
+    if (!paid || !LM.flow.hasSong(o)) return '';
+    const sg = LM.flow.song(o);
+    if (!sg.cur) return ['delivered', 'archived'].includes(o.status) ? '' : `<section class="card" id="song"><h2 class="as-h3">${ic('music')} השיר לסרט</h2><p class="muted" style="margin-top:6px">כשהשיר יהיה מוכן נשלח אותו לכאן, כדי שתשמעו ותאשרו אותו לפני שנשלב אותו בסרט.</p></section>`;
+    const c = sg.cur;
+    return `<section class="card" id="song"><div class="row between" style="margin-bottom:10px"><h2 class="as-h3">${ic('music')} השיר לסרט</h2>${sg.versions.filter((v) => v.sent === true).length > 1 ? `<span class="badge mute">גרסה ${esc(String(c.n))}</span>` : ''}</div>
+      <audio controls preload="metadata" src="${esc(U.safeUrl(c.url))}" style="width:100%"></audio>
+      ${c.note ? `<p class="small muted" style="margin-top:10px">מהסטודיו: ${esc(c.note)}</p>` : ''}
+      ${sg.state === 'review' ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-songok>${ic('check', 's')} מאשרים את השיר</button>${sg.left ? `<button class="btn ghost" data-songfix>${ic('edit', 's')} מבקשים שינוי</button>` : ''}</div>
+        <p class="tiny muted" style="margin-top:8px">${sg.left ? `אפשר לבקש עד ${sg.left === 1 ? 'שינוי אחד נוסף' : sg.left + ' שינויים'} בשיר.` : 'השתמשתם בכל בקשות השינוי בשיר. לשאלות אפשר לכתוב לנו.'}</p>` : ''}
+      ${sg.state === 'changes' ? `<div class="notice warn" style="margin-top:12px">${ic('clock', 's')}<span>ביקשתם שינוי: "${esc(sg.open.text.slice(0, 200))}". נעדכן כאן כשהגרסה החדשה מוכנה.</span></div>` : ''}
+      ${sg.state === 'approved' ? `<div class="notice" style="margin-top:12px;background:var(--okBg);color:var(--ok)">${ic('check', 's')}<span>אישרתם את השיר. הוא ייכנס לסרט.</span></div>` : ''}
+    </section>`;
+  }
 
   function bindTrack(o) {
     const root = app().querySelector('main'); const p = (patch) => LM.data.patch(LM.data.uid, o.id, patch);
@@ -980,6 +998,14 @@ window.LM = window.LM || {};
       if (d.reply) {
         const m = ui.modal(`<div class="mh"><h3>תשובה לסטודיו</h3><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div><textarea class="in" id="rtext" placeholder="כתבו כאן"></textarea><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="rsend">שליחה</button></div>`);
         m.el.querySelector('#rsend').onclick = async () => { const v = m.el.querySelector('#rtext').value.trim(); if (!v) return; await p(LM.flow.answerRequest(o, d.reply, v)); m.close(); ui.toast('נשלח לסטודיו'); };
+      }
+      if (d.songok != null) {
+        if (!(await ui.confirm('לאשר את השיר?', 'אחרי האישור נשלב את השיר בסרט, ולא יהיה אפשר לבקש בו שינויים.', 'מאשרים'))) return;
+        b.disabled = true; try { await p(LM.flow.approveSong(o)); ui.toast('תודה! השיר אושר'); } catch (err) { b.disabled = false; ui.toast('האישור לא נשלח. נסו שוב', 'err'); }
+      }
+      if (d.songfix != null) {
+        const m = ui.modal(`<div class="mh"><h3>מה לשנות בשיר?</h3><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div><p class="small muted" style="margin-bottom:8px">כתבו בכמה מילים, למשל: קצב איטי יותר, בלי תופים, להזכיר את השם בפזמון.</p><textarea class="in" id="sgtext" maxlength="2000" aria-label="מה לשנות בשיר"></textarea><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="sgsend">שליחה לסטודיו</button></div>`);
+        m.el.querySelector('#sgsend').onclick = async (ev2) => { const v = m.el.querySelector('#sgtext').value.trim(); if (!v) return; ev2.target.disabled = true; try { await p(LM.flow.songNote(o, v)); m.close(); ui.toast('הבקשה נשלחה לסטודיו'); } catch (err) { ev2.target.disabled = false; ui.toast('השליחה נכשלה. נסו שוב', 'err'); } };
       }
       if (d.alldone != null) { await p(LM.flow.clientDone(o)); ui.toast('מעולה! הסטודיו קיבל עדכון'); }
       if (d.approve != null) { const pend = rvLoad(o, cur).length; if (await ui.confirm('לאשר את הסרט?', (pend ? `ברשימה שלכם ${pend === 1 ? 'תיקון אחד שלא נשלח' : pend + ' תיקונים שלא נשלחו'}, והם לא יישלחו. ` : '') + 'אחרי האישור הסרט יהיה זמין להורדה, וההפקה תיסגר.', 'כן, מאשרים')) { rvSave(o, cur, []); await p(LM.flow.approve(o, S.cfg)); ui.toast(C.isTribute(o) ? 'הסרט אושר ומוכן להורדה' : 'מזל טוב! הסרט מאושר ומוכן להורדה'); } }
