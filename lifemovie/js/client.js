@@ -302,6 +302,8 @@ window.LM = window.LM || {};
   const verified = (o) => { const v = o.contact && o.contact.verified; return !!(v && (v.to === U.normPhone(o.contact.phone) || (v.to === String(o.contact.email || '').trim().toLowerCase() && o.contact.email))); };
   const eventOk = (o) => !!o.event.type && (o.event.type !== 'other' || !!(o.event.custom || '').trim());
   const heroOk = (o) => (o.hero.gender === 'p' ? Array.isArray(o.hero.people) && o.hero.people.length >= 2 && o.hero.people.every((x) => (x.name || '').trim()) : !!(o.hero.name || '').trim());
+  // the music part is done once the music is picked; with a song, once its style, voice and mood are picked
+  const musicOk = (o) => (LM.flow.hasSong(o) ? !!(o.style.songGenre && o.style.songVoice && o.style.songMood) : !!o.style.music);
   const storyOk = (o) => LM.completeness(o).items.find((x) => x.id === 'story').ok;
   function stepDone(i) {
     const o = W.o; const id = STEPS[i].id;
@@ -363,10 +365,11 @@ window.LM = window.LM || {};
       { id: 'event', icon: 'cal', label: 'האירוע', done: eventOk(o), html: eventBlock },
       { id: 'hero', icon: 'user', label: isAnniv() ? 'בני הזוג' : o.hero.gender === 'p' ? 'גיבורי הסרט' : 'גיבור הסרט', done: heroOk(o), html: heroStep },
       { id: 'tale', icon: 'doc', label: 'השאלות והסיפור', done: storyOk(o), html: taleBlock },
+      { id: 'music', icon: 'music', label: LM.flow.hasSong(o) ? 'השיר האישי' : 'המוזיקה', done: musicOk(o), html: musicBlock },
       { id: 'style', icon: 'star', label: 'סגנון', done: !!o.style.mood, html: styleBlock },
     ];
     if (!W.blk.size) { const f = bs.find((b) => !b.done); W.blk.add(f ? f.id : 'event'); }
-    return `<h2>הסיפור</h2><p class="sub">ארבעה חלקים קצרים. ממלאים בכל סדר, והכול נשמר אוטומטית.</p>
+    return `<h2>הסיפור</h2><p class="sub">חמישה חלקים קצרים. ממלאים בכל סדר, והכול נשמר אוטומטית.</p>
       <div class="wz-sec blocks">${bs.map((b) => { const open = W.blk.has(b.id); return `<section class="blk ${open ? 'open' : ''}">
         <h3 class="blk-h"><button type="button" data-blk="${b.id}" aria-expanded="${open}" ${open ? `aria-controls="bb-${b.id}"` : ''}><span class="ic">${ic(b.icon)}</span><b>${b.label}</b><span class="st-state ${b.done ? 'badge ok' : 'muted'}">${b.done ? '✓ הושלם' : 'עוד לא הושלם'}</span>${ic(open ? 'up' : 'down', 's')}</button></h3>
         ${open ? `<div class="blk-body" id="bb-${b.id}">${b.html()}</div>` : ''}</section>`; }).join('')}</div>
@@ -457,17 +460,21 @@ window.LM = window.LM || {};
       ${s.doc.text ? `<p class="small muted" style="margin-top:8px">חילצנו ${String(s.doc.text).length.toLocaleString('he-IL')} תווים מהמסמך. ${esc(String(s.doc.text).slice(0, 160))}…</p>` : `<p class="small muted" style="margin-top:8px">המסמך נשמר והסטודיו יקרא אותו.</p>`}</div>` : ''}
       <p id="docErr" class="err-msg" role="alert"></p></div>` : ''}`;
   }
+  function musicBlock() {
+    const o = W.o; const music = C.musicFor(o);
+    return `${LM.flow.hasSong(o) ? songBriefForm(o) : ''}
+      <div class="st-sec"><h4>${o.extras.includes('song') ? 'מוזיקת הרקע' : 'מוזיקה'}</h4><div class="pick-grid">${music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${esc(n.label)}</button>`).join('')}</div>
+        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="איזה שיר או אמן? (שם השיר והאמן)" value="${esc(o.style.song)}" placeholder="שם השיר והאמן"><p class="f-help">נלחין לסרט מוזיקה מקורית בסגנון הזה. בשיר עצמו לא נשתמש, בגלל זכויות יוצרים.</p>` : ''}
+      </div>
+    `;
+  }
   function styleBlock() {
     const o = W.o, tr = T();
     const narrOk = o.pkg !== 'story' || o.extras.includes('narration');
     const narr = C.narration.filter((n) => narrOk || !/^pro-/.test(n.id));
-    const music = C.musicFor(o);
     return `
       <div class="st-sec"><h4>אווירה</h4><div class="pick-grid">${C.moodsFor(o).map((m) => `<button type="button" class="pick" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}">${m.label}</button>`).join('')}</div>${W.err.mood ? '<p class="err-msg" role="alert">בחרו אווירה</p>' : ''}</div>
       <div class="st-sec"><h4>קריינות</h4><div class="pick-grid">${narr.map((n) => `<button type="button" class="pick" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${narrOk ? '' : '<p class="f-help">קריינות מקצועית כלולה בחבילות קלאסי ופרימיירה.</p>'}</div>
-      <div class="st-sec"><h4>מוזיקה</h4><div class="pick-grid">${music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${esc(n.label)}</button>`).join('')}</div>
-        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="איזה שיר או אמן? (שם השיר והאמן)" value="${esc(o.style.song)}" placeholder="שם השיר והאמן"><p class="f-help">נלחין לסרט מוזיקה מקורית בסגנון הזה. בשיר עצמו לא נשתמש, בגלל זכויות יוצרים.</p>` : ''}
-        ${LM.flow.hasSong(o) ? songBriefForm(o) : ''}</div>
       ${C.qtyOf(o, 'dream') ? `<div class="st-sec"><h4>החלומות שמתגשמים: איזה חלום להגשים בכל סצנה?</h4>${Array.from({ length: C.qtyOf(o, 'dream') }, (_, i) => `<label class="f" for="sDream${i}">חלום ${i + 1}</label><textarea class="in" id="sDream${i}" data-bind="style.dreams.${i}" rows="2" placeholder="${i ? 'חלום נוסף' : 'למשל: להבקיע בגמר בטדי, להטיס מטוס קרב, לשיר על במה בקיסריה'}">${esc(LM.dreamText(o, i))}</textarea>`).join('')}</div>` : ''}
       ${tr ? '' : `<div class="st-sec"><h4>הומור</h4><div class="pick-grid four">${C.humor.map((h, i) => `<button type="button" class="pick" data-hum="${i}" aria-pressed="${i === +o.style.humor}">${h}</button>`).join('')}</div></div>`}
       <div class="st-sec"><h4>מה ייכנס לסרט</h4><div class="chips">${C.elements.map((e) => `<button type="button" class="chip" data-el="${e.id}" aria-pressed="${o.style.elements.includes(e.id)}">${esc(e.label)}</button>`).join('')}</div></div>
@@ -598,7 +605,7 @@ window.LM = window.LM || {};
   }
   // refresh the ✓ marks and the event-aware questions without repainting the control being used
   function refreshBlocks(marksOnly) {
-    const o = W.o; const st = { event: eventOk(o), hero: heroOk(o), tale: storyOk(o), style: !!o.style.mood };
+    const o = W.o; const st = { event: eventOk(o), hero: heroOk(o), tale: storyOk(o), music: musicOk(o), style: !!o.style.mood };
     Object.entries(st).forEach(([k, v]) => { const el = document.querySelector(`[data-blk="${k}"] .st-state`); if (el) { el.className = 'st-state ' + (v ? 'badge ok' : 'muted'); el.textContent = v ? '✓ הושלם' : 'עוד לא הושלם'; } });
     const tb = !marksOnly && document.getElementById('bb-tale'); if (tb && !tb.contains(document.activeElement)) tb.innerHTML = taleBlock();
   }
@@ -916,7 +923,7 @@ window.LM = window.LM || {};
     const B = C.songBrief; const st = o.style; const inst = st.songVoice === 'none';
     const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${st[k] === x[0]}">${x[1]}</button>`).join('')}</div></div>`;
     const field = (k, label, ph, max, area, key) => `${key ? `<div class="f-row" style="margin-top:10px"><label class="f" for="sb-${k}">${label}</label>${mic(key)}</div>` : `<label class="f" for="sb-${k}" style="margin-top:10px">${label}</label>`}${area ? `<textarea class="in" id="sb-${k}" data-bind="style.${k}" rows="3" maxlength="${max}" placeholder="${ph}">${esc(st[k] || '')}</textarea>` : `<input class="in" id="sb-${k}" data-bind="style.${k}" maxlength="${max}" value="${esc(st[k] || '')}" placeholder="${ph}">`}`;
-    return `<div class="sb-box" style="margin-top:14px"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
+    return `<div class="st-sec"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
       ${row('songGenre')}${row('songVoice')}${row('songMood', C.songMoodsFor(o))}
       ${inst ? '' : field('songStories', 'למי השיר, ו-2-3 רגעים שתרצו שיסופרו בו', 'למשל: מהילדים לאמא. הטיול לאילת, הדירה הראשונה, הלידה של הנכדה', 1200, true)
         + field('songBrief', 'שמות ומילים שחייבים להופיע', 'שמות, כינויים, משפט שאומרים תמיד', 800, true, 'song')
