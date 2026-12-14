@@ -938,6 +938,22 @@ const PART = 16 * MB; // every part but the last has exactly this size (R2 wants
 const FILE_RE = /^[A-Za-z0-9_-]{22}$/;
 const UID_RE = /^[au]-[A-Za-z0-9_-]{6,40}$/;
 // only types the site itself makes or asks for; never html/svg/js, which would run on this origin
+// What a file's first bytes say it is: 'image', 'av' (video or recording) or 'pdf'. Only the kind is checked against the declared
+// type: phones label the same picture or clip differently (a .mov as video/mp4, an m4a as audio/mp4), and the kind is what matters.
+const typeKind = (t) => (t.startsWith('image/') ? 'image' : t === 'application/pdf' ? 'pdf' : 'av');
+function sniffKind(b) {
+  const at = (o, str) => [...str].every((c, i) => b[o + i] === c.charCodeAt(0));
+  if (b.length < 12) return '';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image';
+  if (b[0] === 0x89 && at(1, 'PNG')) return 'image';
+  if (at(0, 'RIFF') && at(8, 'WEBP')) return 'image';
+  if (at(0, '%PDF-')) return 'pdf';
+  if (['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip', 'pnot'].some((t) => at(4, t))) return 'av'; // mp4, mov, m4a
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'av'; // webm
+  if (at(0, 'OggS') || at(0, 'ID3') || at(0, 'ADIF') || (at(0, 'RIFF') && at(8, 'WAVE'))) return 'av';
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'av'; // mp3 / aac frames
+  return '';
+}
 const FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/webm', 'audio/ogg', 'application/pdf']);
 // per file, and all of one customer's files together (the studio has no total)
 const LIMITS = { account: { file: 600 * MB, total: 4096 * MB }, admin: { file: 8192 * MB } }; // no uploads before login: the order wizard asks for the code first
@@ -987,6 +1003,11 @@ async function uploadRoute(env, req, me, url, step) {
     if (parts.length !== Math.ceil(row.size / PART) || parts.some((p, i) => !p || p.n !== i + 1 || typeof p.etag !== 'string')) return bad('parts');
     const obj = await env.FILES.resumeMultipartUpload(id, row.upload).complete(parts.map((p) => ({ partNumber: p.n, etag: p.etag })));
     if (!obj || obj.size !== row.size) { await env.FILES.delete(id); await env.DB.prepare('DELETE FROM files WHERE id=?').bind(id).run(); return bad('size'); }
+    // the first bytes must be a picture, a video / recording or a PDF of the kind that was declared, so a page or script
+    // dressed up as a photo is never stored (it would be served from this site's own address)
+    const head = await env.FILES.get(id, { range: { offset: 0, length: 64 } });
+    const kind = head ? sniffKind(new Uint8Array(await new Response(head.body).arrayBuffer())) : '';
+    if (kind !== typeKind(row.type)) { await env.FILES.delete(id); await env.DB.prepare('DELETE FROM files WHERE id=?').bind(id).run(); await secLog('upload_type', { declared: row.type, found: kind || 'unknown' }); return bad('type', 415); }
     await env.DB.prepare('UPDATE files SET done=1, upload=NULL WHERE id=?').bind(id).run();
     return J({ ok: true, id, size: obj.size, url: '/f/' + id });
   }
