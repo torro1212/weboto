@@ -17,7 +17,7 @@
  * Fields only the server may set on a customer's order: payment, contact.verified, and the status moves past "new".
  */
 
-const J = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });
+const J = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', ...extra } });
 const bad = (msg, status = 400) => J({ ok: false, error: msg }, status);
 const enc = new TextEncoder();
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -120,18 +120,91 @@ function canWrite(me, path) {
   return s.length === 2 || (s.length === 4 && (s[2] === 'orders' || s[2] === 'img'));
 }
 const isOrder = (path) => /^clients\/[^/]+\/orders\/[^/]+$/.test(path);
-// a customer may not set payment or proof of the code, and may move the status only draft → … → new
-function guardOrder(prev, next) {
-  const out = { ...next };
-  out.payment = prev ? prev.payment : undefined;
-  if (out.payment === undefined) delete out.payment;
+// What a customer may change in their own order. Everything the studio or the server decides stays as it was:
+//   - payment, the price paid for, proof of the code, delivery (the film), dates of delivery / deletion / SMS;
+//   - the order's own id and owner come from its path, never from the body (the studio acts on what they say);
+//   - after payment the package and extras are fixed (the price was paid for them);
+//   - studio entries already on the timeline / outbox / requests / revisions cannot be edited (new ones may be added);
+//   - the status moves only along the customer's own steps: draft, materials → new, review → delivered (approve) or revision.
+const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt'];
+const PRICE_KEYS = ['pkg', 'extras', 'extraMinutes', 'extraQty'];
+const KEEP_ENTRIES = ['timeline', 'outbox', 'requests', 'revisions'];
+const CLIENT_STEPS = { draft: ['draft'], materials: ['new'], review: ['delivered', 'revision'] };
+// text fields are text: an object or number where the pages expect a string breaks the studio's screens (or worse)
+const asStr = (v) => (typeof v === 'string' ? v : v == null ? '' : typeof v === 'number' ? String(v) : '');
+function cleanTypes(o) {
+  for (const k of ['deadline', 'updatedAt', 'clientUpdatedAt', 'materialsSubmittedAt', 'deleteRequestedAt', 'code']) if (o[k] != null && typeof o[k] !== 'string') delete o[k];
+  if (isObj(o.event)) { o.event = { ...o.event }; if (o.event.date != null && typeof o.event.date !== 'string') delete o.event.date; if (o.event.type != null) o.event.type = asStr(o.event.type); }
+  if (o.extras !== undefined) o.extras = Array.isArray(o.extras) ? o.extras.filter((x) => typeof x === 'string') : [];
+  if (o.pkg != null && typeof o.pkg !== 'string') delete o.pkg;
+  if (isObj(o.story)) {
+    const st = { ...o.story };
+    if ('free' in st) st.free = asStr(st.free);
+    for (const k of ['stations', 'people']) if (st[k] !== undefined) st[k] = isObj(st[k]) ? Object.fromEntries(Object.entries(st[k]).map(([a, b]) => [a, asStr(b)])) : {};
+    if (isObj(st.doc)) st.doc = { ...st.doc, name: asStr(st.doc.name), text: asStr(st.doc.text) }; else if (st.doc !== undefined && st.doc !== null) st.doc = null;
+    o.story = st;
+  } else if (o.story !== undefined) delete o.story;
+  if (isObj(o.hero)) { o.hero = { ...o.hero }; for (const k of ['name', 'nickname', 'about']) if (o.hero[k] != null) o.hero[k] = asStr(o.hero[k]); if (o.hero.traits !== undefined && !Array.isArray(o.hero.traits)) o.hero.traits = []; if (o.hero.people !== undefined && !Array.isArray(o.hero.people)) o.hero.people = []; }
+  for (const k of ['photos', ...KEEP_ENTRIES]) {
+    if (o[k] === undefined) continue;
+    if (!isObj(o[k])) { o[k] = {}; continue; }
+    const m = {};
+    for (const [id, e] of Object.entries(o[k])) {
+      if (!isObj(e)) continue;
+      const q = { ...e, id: asStr(e.id) || id };
+      for (const f of ['text', 'note', 'reply', 'name', 'cat', 'kind', 'by', 'time', 'type', 'status']) if (q[f] != null) q[f] = asStr(q[f]);
+      if (q.at != null && typeof q.at !== 'string' && typeof q.at !== 'number') delete q.at;
+      m[id] = q;
+    }
+    o[k] = m;
+  }
+  return o;
+}
+function guardOrder(prev, next, ids) {
+  const out = { ...next, id: ids.oid, clientId: ids.uid };
+  for (const k of SERVER_KEYS) { if (prev && prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
   const pv = prev && prev.contact && prev.contact.verified;
-  if (out.contact) { out.contact = { ...out.contact }; if (pv) out.contact.verified = pv; else delete out.contact.verified; }
+  if (isObj(out.contact)) { out.contact = { ...out.contact }; if (pv) out.contact.verified = pv; else delete out.contact.verified; }
+  else if (out.contact !== undefined) out.contact = prev && prev.contact !== undefined ? prev.contact : {};
   const ps = prev ? prev.status : 'draft';
-  const ok = (ps === next.status) || (ps === 'materials' && next.status === 'new') || (!prev && next.status === 'draft');
-  if (!ok) out.status = ps;
-  if (prev) { out.paidAt = prev.paidAt; if (out.paidAt === undefined) delete out.paidAt; }
+  const ok = (ps === next.status) || ((CLIENT_STEPS[ps] || []).includes(next.status) && !!prev) || (!prev && next.status === 'draft');
+  out.status = ok ? next.status : ps;
+  if (prev && (ps !== 'draft' || (prev.payment && prev.payment.status === 'paid'))) for (const k of PRICE_KEYS) { if (prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
+  if (prev) for (const k of KEEP_ENTRIES) if (isObj(prev[k])) out[k] = { ...(isObj(out[k]) ? out[k] : {}), ...prev[k] };
+  // entries the customer adds: their own words only (answers to a request, a revision), with what the studio set kept
+  if (prev) {
+    if (isObj(out.requests) && isObj(next.requests)) for (const [id, r] of Object.entries(next.requests)) if (isObj(r) && isObj(prev.requests && prev.requests[id])) out.requests[id] = { ...prev.requests[id], ...(r.status === 'done' ? { status: 'done', doneAt: iso() } : {}), ...(typeof r.reply === 'string' ? { reply: r.reply.slice(0, 4000) } : {}) };
+  }
+  // approving the film: the server writes when
+  if (prev && ps === 'review' && out.status === 'delivered') { out.deliveredAt = iso(); out.delivery = { ...(isObj(prev.delivery) ? prev.delivery : {}), approvedAt: iso() }; }
+  cleanTypes(out);
+  // the customer downloaded the film: only the time, written by the server
+  if (prev && isObj(prev.delivery) && !prev.delivery.downloadedAt && isObj(next.delivery) && next.delivery.downloadedAt) out.delivery = { ...out.delivery, downloadedAt: iso() };
   return out;
+}
+
+/* ---------- how much a visitor may store in the database ----------
+   D1 has a fixed size for the whole site, so one visitor (or a script making visitors) must not be able to fill it.
+   Anonymous visitors (before the code) keep only small drafts; photos go to file storage after login.
+   A logged-in customer has a generous cap: photos normally live in R2, docs only hold text. */
+const QUOTA = { anon: { doc: 300_000, docs: 12, bytes: 1_000_000, newPerIpHour: 60 }, account: { docs: 1500, bytes: 40_000_000 } };
+async function docQuota(env, req, me, path, next, isNew) {
+  const s = path.split('/');
+  const anon = !me.to;
+  if (anon && s[2] === 'img' && env.FILES) return bad('login', 401); // photos are for logged-in customers (as file uploads are)
+  const size = JSON.stringify(next).length;
+  const lim = anon ? QUOTA.anon : QUOTA.account;
+  if (anon && size > lim.doc) return bad('too_big', 413);
+  const root = 'clients/' + me.uid;
+  const use = await env.DB.prepare('SELECT COUNT(*) AS n, IFNULL(SUM(LENGTH(data)),0) AS b FROM docs WHERE (path=? OR substr(path,1,?)=?) AND path<>?').bind(root, root.length + 1, root + '/', path).first();
+  if (use.n + 1 > lim.docs || use.b + size > lim.bytes) return bad('quota', 413);
+  if (anon && isNew) {
+    const ip = req.headers.get('cf-connecting-ip') || 'x';
+    const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM sendlog WHERE dest=? AND at>?').bind('w:' + ip, now() - 3600000).first();
+    if (r.n >= lim.newPerIpHour) return bad('rate', 429);
+    await env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?)').bind('w:' + ip, now()).run();
+  }
+  return null;
 }
 
 /* ---------- documents ---------- */
@@ -167,7 +240,8 @@ async function docRoute(env, req, me, url) {
   if (req.method === 'PUT') next = body.data;
   else if (req.method === 'PATCH') { if (!prev) return bad('missing', 404); next = merge(prev.data, body.data); }
   else return bad('method', 405);
-  if (!me.admin && isOrder(path)) next = guardOrder(prev && prev.data, next);
+  if (!me.admin && isOrder(path)) { const [, uid, , oid] = path.split('/'); next = guardOrder(prev && prev.data, next, { uid, oid }); }
+  if (!me.admin) { const q = await docQuota(env, req, me, path, next, !prev); if (q) return q; }
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
   if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
   await putDoc(env, path, next);
@@ -196,17 +270,22 @@ async function sendOtp(env, req) {
   if (channel === 'sms' ? !isMobile(to) : !isMail(to)) return bad('to');
   const ip = req.headers.get('cf-connecting-ip') || 'x';
   const hour = now() - 3600000;
-  const [byDest, byIp, last] = await Promise.all([
+  const day = now() - 86400000;
+  const [byDest, byIp, ipDay, all, last] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind(to, hour).first(),
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('ip:' + ip, hour).first(),
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('ip:' + ip, day).first(),
+    env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('all', day).first(),
     env.DB.prepare('SELECT sent FROM otp WHERE dest=?').bind(to).first(),
   ]);
-  if (byDest.n >= 5 || byIp.n >= 20) return bad('rate', 429);
+  if (byDest.n >= 5 || byIp.n >= 10 || ipDay.n >= 30) return bad('rate', 429);
+  // a ceiling for the whole site, so a script with many addresses cannot run up the SMS bill (OTP_DAILY_CAP, default 300 a day)
+  if (all.n >= (parseInt(env.OTP_DAILY_CAP, 10) || 300)) { console.error('otp daily cap reached'); return bad('busy', 429); }
   if (last && now() - last.sent < 30000) return bad('wait', 429);
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   await env.DB.batch([
     env.DB.prepare('INSERT INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash, exp=excluded.exp, tries=0, sent=excluded.sent').bind(to, await sha256(to + ':' + code), now() + 10 * 60000, now()),
-    env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?)').bind(to, now(), 'ip:' + ip, now()),
+    env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?),(?,?)').bind(to, now(), 'ip:' + ip, now(), 'all', now()),
     env.DB.prepare('DELETE FROM sendlog WHERE at<?').bind(now() - 86400000),
   ]);
   const sent = await deliver(env, channel, to, code, new URL(req.url).hostname);
@@ -297,8 +376,14 @@ async function verifyOtp(env, req) {
   const to = normTo(b.to); const code = String(b.code || '').replace(/\D/g, '');
   const row = await env.DB.prepare('SELECT hash, exp, tries FROM otp WHERE dest=?').bind(to).first();
   if (!row || now() > row.exp) return J({ ok: false, reason: 'expired' });
-  if (row.tries >= 5) return J({ ok: false, reason: 'tries' });
-  if ((await sha256(to + ':' + code)) !== row.hash) { await env.DB.prepare('UPDATE otp SET tries=tries+1 WHERE dest=?').bind(to).run(); return J({ ok: false, reason: row.tries + 1 >= 5 ? 'tries' : 'wrong' }); }
+  // 5 wrong tries per code, and at most 10 wrong tries a day for one phone / email (a new code does not reset this),
+  // so guessing a 6-digit code stays hopeless even for someone who asks for codes all day
+  const fails = await env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('fail:' + to, now() - 86400000).first();
+  if (row.tries >= 5 || fails.n >= 10) return J({ ok: false, reason: 'tries' });
+  if ((await sha256(to + ':' + code)) !== row.hash) {
+    await env.DB.batch([env.DB.prepare('UPDATE otp SET tries=tries+1 WHERE dest=?').bind(to), env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?)').bind('fail:' + to, now())]);
+    return J({ ok: false, reason: row.tries + 1 >= 5 || fails.n + 1 >= 10 ? 'tries' : 'wrong' });
+  }
   await env.DB.prepare('DELETE FROM otp WHERE dest=?').bind(to).run();
   const uid = await accountUid(to);
   const via = to.includes('@') ? 'email' : 'sms';
@@ -346,7 +431,9 @@ async function pay(env, req, me) {
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
   const payment = { status: 'paid', amount, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
-  const patch = { ...b.patch }; delete patch.payment; delete patch.contact;
+  // the page's pay patch may add its timeline / outbox / pricing / deadline lines, never the studio's fields or another order's id
+  const patch = { ...b.patch }; for (const k of [...SERVER_KEYS.filter((k) => k !== 'pricing'), ...PRICE_KEYS, 'contact', 'status', 'id', 'clientId']) delete patch[k];
+  cleanTypes(patch);
   const next = merge(o, { ...patch, status: 'materials', paidAt: iso(), payment });
   await putDoc(env, path, next);
   return J({ ok: true, payment });

@@ -1,0 +1,102 @@
+// Security tests for the LifeMovie worker: order guard, quotas, OTP limits. Run: bun build worker/index.js → worker.mjs, then node sec-test.mjs
+// Setup: bun build worker/index.js --target=node --format=esm --outfile=<dir>/worker.mjs, copy this file next to it, node sec-test.mjs
+import { DatabaseSync } from 'node:sqlite';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+const W = (await import('./worker.mjs')).default;
+const sql = new DatabaseSync(':memory:');
+const stmt = (q, args = []) => ({ q, args, bind(...a) { return stmt(q, a); },
+  async first() { return sql.prepare(q).get(...args) ?? null; }, async all() { return { results: sql.prepare(q).all(...args) }; },
+  async run() { const r = sql.prepare(q).run(...args); return { meta: { changes: r.changes } }; } });
+const DB = { prepare: (q) => stmt(q), async batch(list) { for (const s of list) await s.run(); } };
+const FILES = { async createMultipartUpload() { return { uploadId: 'u' }; }, resumeMultipartUpload() { return {}; }, async get() { return null; }, async delete() {} };
+const env = { DB, FILES, ASSETS: { fetch: async () => new Response('a') }, PAY_MODE: 'mock', OTP_DEV: '0', OTP_DAILY_CAP: '25', ACTIVETRAIL_API_KEY: 'k' };
+// SMS sending: pretend ActiveTrail accepts, count sends
+let sends = 0; globalThis.fetch = async () => { sends++; return new Response('{}', { status: 200 }); };
+let ipN = 0; const freshIp = () => '10.0.' + Math.floor(++ipN / 250) + '.' + (ipN % 250);
+const go = async (method, path, { tok, body, ip = '1.1.1.1' } = {}) => {
+  const h = { 'cf-connecting-ip': ip }; if (tok) h.authorization = 'Bearer ' + tok; let b; if (body) { b = JSON.stringify(body); h['content-type'] = 'application/json'; }
+  const r = await W.fetch(new Request('https://lm.test' + path, { method, headers: h, body: b }), env); return { status: r.status, j: await r.json() };
+};
+const sha = (s) => createHash('sha256').update(s).digest('base64url');
+const anon = async () => (await go('POST', '/api/anon')).j;
+const login = async (to, tok) => { await go('GET', '/api/hello'); sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(to, sha(to + ':111111'), Date.now() + 600000, Date.now() - 60000); return (await go('POST', '/api/otp/verify', { tok, body: { to, code: '111111' } })).j; };
+const doc = (p) => JSON.parse(sql.prepare('SELECT data FROM docs WHERE path=?').get(p).data);
+const put = (tok, p, data, m = 'PUT', ip) => go(m, '/api/doc?path=' + encodeURIComponent(p), { tok, body: { data }, ip });
+
+await go('GET', '/api/hello');
+sql.prepare("INSERT INTO meta(k,v) VALUES('admins','[\"0500000000\"]')").run();
+const A = await login('0501111111', (await anon()).token); const tA = A.token; const P = `clients/${A.uid}/orders/o1`;
+const ADM = await login('0500000000', (await anon()).token); assert.equal(ADM.admin, true);
+
+// 1. a new order: id / owner from the path, studio fields dropped, status only draft
+let x = await put(tA, P, { id: 'victim', clientId: 'u-victim', status: 'delivered', pkg: 'story', extras: [], payment: { status: 'paid' }, paidAt: 'x', pricing: { total: 1 }, delivery: { versions: { a: { id: 'a', n: '<img src=x onerror=alert(1)>' } } }, deliveredAt: '2000-01-01', materialsDeletedAt: 'x', readySmsAt: 'x', demo: true, story: { free: { length: '<img src=x onerror=alert(1)>' }, stations: { a: 5 } } });
+assert.equal(x.status, 200);
+let d = doc(P);
+assert.equal(d.id, 'o1'); assert.equal(d.clientId, A.uid); assert.equal(d.status, 'draft');
+for (const k of ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'materialsDeletedAt', 'readySmsAt', 'demo']) assert.equal(d[k], undefined, k);
+assert.equal(d.story.free, ''); assert.equal(d.story.stations.a, '5');
+// 2. status cannot jump; payment cannot be patched in
+await put(tA, P, { status: 'materials', payment: { status: 'paid', amount: 1 } }, 'PATCH'); d = doc(P); assert.equal(d.status, 'draft'); assert.equal(d.payment, undefined);
+// 3. mock payment, then the package and extras are fixed
+x = await go('POST', '/api/otp/verify', { tok: tA, body: { to: '0501111111', code: '0' } }); // no code: nothing changes
+sql.prepare('UPDATE docs SET data=json_set(data,\'$.contact\',json(?)) WHERE path=?').run(JSON.stringify({ phone: '0501111111', verified: { to: '0501111111', via: 'sms', at: 'x' } }), P);
+x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { pricing: { total: 500 }, payment: { amount: 500 }, id: 'victim', delivery: { versions: { a: { n: '<b>' } } }, timeline: { p: { id: 'p', type: 'paid', text: 'paid', by: 'system' } } } } }); assert.equal(doc(P).id, 'o1'); assert.equal(doc(P).delivery, undefined); assert.equal(x.status, 200, JSON.stringify(x.j));
+const paidPkg = doc(P).pkg; const paidTotal = doc(P).pricing.total;
+await put(tA, P, { pkg: 'legacy', extras: ['express', 'music'], pricing: { total: 999999 } }, 'PATCH');
+d = doc(P); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
+// 4. the customer's own steps: materials → new allowed
+await put(tA, P, { status: 'new' }, 'PATCH'); assert.equal(doc(P).status, 'new');
+// studio adds a timeline entry and a request, uploads a version, moves to review (admin: unguarded)
+await put(ADM.token, P, { status: 'review', timeline: { s1: { id: 's1', type: 'status', text: 'studio', by: 'studio', at: 'x' } }, requests: { r1: { id: 'r1', text: 'more photos', status: 'open', kind: 'photos' } }, delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, url: '/f/aaaaaaaaaaaaaaaaaaaaaa' } } } }, 'PATCH');
+// customer cannot rewrite studio entries or the film; may answer the request and add own entries
+await put(tA, P, { timeline: { s1: { text: 'forged', by: 'studio' }, c1: { id: 'c1', type: 'note', text: 'mine', by: 'client' } }, requests: { r1: { text: 'changed', status: 'done', reply: 'here' } }, delivery: { versions: { v1: { url: 'https://evil.example/x', n: '<b>' } } } }, 'PATCH');
+d = doc(P); assert.equal(d.timeline.s1.text, 'studio'); assert.equal(d.timeline.c1.text, 'mine');
+assert.equal(d.requests.r1.text, 'more photos'); assert.equal(d.requests.r1.status, 'done'); assert.equal(d.requests.r1.reply, 'here');
+assert.equal(d.delivery.versions.v1.url, '/f/aaaaaaaaaaaaaaaaaaaaaa'); assert.equal(d.delivery.versions.v1.n, 1);
+// 5. approve: review → delivered, the server writes the dates
+await put(tA, P, { status: 'delivered', deliveredAt: '1999-01-01', delivery: { approvedAt: '1999-01-01' } }, 'PATCH');
+d = doc(P); assert.equal(d.status, 'delivered'); assert.ok(d.deliveredAt > '2026'); assert.ok(d.delivery.approvedAt > '2026'); assert.equal(d.delivery.current, 'v1');
+// a draft cannot be moved to delivered, and review → revision is allowed
+const P2 = `clients/${A.uid}/orders/o2`; await put(tA, P2, { status: 'draft' }); await put(tA, P2, { status: 'delivered' }, 'PATCH'); assert.equal(doc(P2).status, 'draft');
+await put(ADM.token, P2, { status: 'review' }, 'PATCH'); await put(tA, P2, { status: 'revision' }, 'PATCH'); assert.equal(doc(P2).status, 'revision');
+// admin writes stay unguarded
+await put(ADM.token, P2, { delivery: { x: 1 }, demo: true }, 'PATCH'); assert.equal(doc(P2).demo, true);
+
+// 6. quotas: anonymous visitors
+const N = await anon();
+x = await put(N.token, `clients/${N.uid}/img/i1`, { data: 'data:image/jpeg;base64,AAAA' }); assert.equal(x.status, 401); assert.equal(x.j.error, 'login');
+x = await put(N.token, `clients/${N.uid}/orders/big`, { status: 'draft', story: { free: 'x'.repeat(310000) } }); assert.equal(x.status, 413);
+for (let i = 0; i < 12; i++) { x = await put(N.token, `clients/${N.uid}/orders/d${i}`, { status: 'draft' }, 'PUT', '2.2.2.2'); assert.equal(x.status, 200, 'anon doc ' + i); }
+x = await put(N.token, `clients/${N.uid}/orders/d12`, { status: 'draft' }, 'PUT', '2.2.2.2'); assert.equal(x.status, 413);
+x = await put(N.token, `clients/${N.uid}/orders/d3`, { status: 'draft', step: 1 }, 'PUT', '2.2.2.2'); assert.equal(x.status, 200, 'rewriting an existing doc is fine');
+// many anonymous ids from one address: 60 new docs an hour
+let last;
+for (let i = 0; i < 60; i++) { const n = await anon(); last = await put(n.token, `clients/${n.uid}/orders/z`, { status: 'draft' }, 'PUT', '3.3.3.3'); if (last.status !== 200) break; }
+assert.equal(last.status, 200);
+{ const n = await anon(); x = await put(n.token, `clients/${n.uid}/orders/z`, { status: 'draft' }, 'PUT', '3.3.3.3'); assert.equal(x.status, 429); }
+// logged-in customer may keep photo docs
+x = await put(tA, `clients/${A.uid}/img/i1`, { data: 'data:image/jpeg;base64,AAAA' }); assert.equal(x.status, 200);
+// account cap: 40 MB
+sql.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?)').run(`clients/${A.uid}/img/huge`, `clients/${A.uid}/img`, JSON.stringify({ data: 'x'.repeat(39_990_000) }), Date.now());
+x = await put(tA, `clients/${A.uid}/img/i2`, { data: 'x'.repeat(20000) }); assert.equal(x.status, 413); assert.equal(x.j.error, 'quota');
+
+// 7. OTP: per address 10 an hour; wrong codes 10 a day across new codes; site-wide daily cap
+sends = 0;
+for (let i = 0; i < 10; i++) { x = await go('POST', '/api/otp/send', { ip: '4.4.4.4', body: { to: '05200000' + String(i).padStart(2, '0') } }); assert.equal(x.status, 200, JSON.stringify(x.j)); }
+x = await go('POST', '/api/otp/send', { ip: '4.4.4.4', body: { to: '0520000099' } }); assert.equal(x.status, 429); assert.equal(x.j.error, 'rate');
+const V = '0531234567';
+for (let round = 0; round < 2; round++) {
+  sql.prepare('DELETE FROM otp WHERE dest=?').run(V);
+  x = await go('POST', '/api/otp/send', { ip: freshIp(), body: { to: V } }); assert.equal(x.status, 200);
+  for (let i = 0; i < 5; i++) x = await go('POST', '/api/otp/verify', { body: { to: V, code: '000000' } });
+  assert.equal(x.j.reason, 'tries');
+}
+// a third code: even the right one is refused today
+sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, sha(V + ':222222'), Date.now() + 600000, Date.now());
+x = await go('POST', '/api/otp/verify', { body: { to: V, code: '222222' } }); assert.equal(x.j.ok, false); assert.equal(x.j.reason, 'tries');
+// site-wide: 25 in the test env, then 'busy'
+let busy = null;
+for (let i = 0; i < 40 && !busy; i++) { x = await go('POST', '/api/otp/send', { ip: freshIp(), body: { to: '05400000' + String(i).padStart(2, '0') } }); if (x.status === 429) busy = x.j.error; }
+assert.equal(busy, 'busy');
+console.log('sec passed; sms sends attempted:', sends);

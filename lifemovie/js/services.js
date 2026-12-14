@@ -50,7 +50,9 @@ window.LM = window.LM || {};
   // async form for downloads / zip: always the real bytes
   U.fileUrl = async (u) => { const m = typeof u === 'string' && u.match(DBIMG); return m ? U.dbImgLoad(m[1]) : U.safeUrl(u); };
   U.safeUrl = (u) => { const m = typeof u === 'string' && u.match(DBIMG); if (m) { if (imgCache[m[1]]) return imgCache[m[1]]; if (LM.data && LM.data.db) U.dbImgLoad(m[1]).catch(() => {}); return GIF + '#' + m[1]; } return safeUrl0(u); };
-  const safeUrl0 = (u) => (typeof u === 'string' && (/^https:\/\//.test(u) || /^\/_blob\//.test(u) || /^\/f\/[A-Za-z0-9_-]{22}$/.test(u) || /^media\//.test(u) || /^data:image\//.test(u) || /^data:video\//.test(u) || /^blob:/.test(u)) ? u : '');
+  // only addresses the site itself makes: its own files, its own media, images/videos kept in the page. No outside hosts
+  // (a customer could put any link in their order, and the studio opens orders), no "..", no javascript:/html data.
+  const safeUrl0 = (u) => (typeof u === 'string' && !/\.\.|[\\\s]/.test(u) && (/^\/_blob\/[A-Za-z0-9_-]+$/.test(u) || /^\/f\/[A-Za-z0-9_-]{22}$/.test(u) || /^media\/[A-Za-z0-9_\/.-]+$/.test(u) || /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u) || /^data:video\/(mp4|webm);base64,[A-Za-z0-9+\/=]+$/.test(u) || /^blob:/.test(u)) ? u : '');
   LM.U = U;
 
   /* ---------------- local store (fallback + QA). Same surface as the artifact db subset we use. ---------------- */
@@ -207,7 +209,7 @@ window.LM = window.LM || {};
     if (!me.to && s) LM.auth.setSession(null);
     LM.auth.provider = 'server'; LM.auth.endpoint = '/api';
     // the studio reads every order in one request
-    data.watchAll = (cb, err) => db.watch(async () => { const j = await db.call('GET', 'orders'); return [j.docs.map((d) => d.path + ':' + d.updated).join('|'), j.docs.map((d) => d.data)]; }, cb, err);
+    data.watchAll = (cb, err) => db.watch(async () => { const j = await db.call('GET', 'orders'); return [j.docs.map((d) => d.path + ':' + d.updated).join('|'), j.docs.map((d) => { const s = d.path.split('/'); return { ...d.data, id: s[3], clientId: s[1] }; })]; }, cb, err);
     // payment is recorded by the server, never by the page
     data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.payment; };
     // stored files (R2): only when the server has the bucket; without it photos stay as docs and big files are not offered
@@ -255,7 +257,7 @@ window.LM = window.LM || {};
   // customer: my orders
   data.watchMine = (cb, err) => {
     if (!data.uid) { cb([]); return () => {}; }
-    const m = { start: () => { m.unsub = data.db.collection(`clients/${data.uid}/orders`).onSnapshot((s) => cb(s.docs.filter((d) => d.exists).map((d) => d.data())), err); } };
+    const m = { start: () => { m.unsub = data.db.collection(`clients/${data.uid}/orders`).onSnapshot((s) => cb(s.docs.filter((d) => d.exists).map((d) => ({ ...d.data(), id: d.id, clientId: data.uid }))), err); } };
     m.start(); mineSubs.push(m);
     return () => { m.unsub && m.unsub(); mineSubs.splice(mineSubs.indexOf(m), 1); };
   };
@@ -498,10 +500,11 @@ window.LM = window.LM || {};
     const pk = LM.pkg(o.pkg) || { photos: 40 };
     const minPhotos = Math.min(20, Math.round(pk.photos * 0.35));
     const st = (o.story && o.story.stations) || {};
-    const storyLen = ((o.story && o.story.free) || '').length + Object.values(st).join(' ').length + Object.values((o.story && o.story.people) || {}).join(' ').length + ((o.story && o.story.doc && o.story.doc.text) || '').length;
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const storyLen = str(o.story && o.story.free).length + Object.values(st).map(str).join(' ').length + Object.values((o.story && o.story.people) || {}).map(str).join(' ').length + str(o.story && o.story.doc && o.story.doc.text).length;
     const hasDoc = !!(o.story && o.story.doc && o.story.doc.name);
     const secs = C.storyFor(o, true);
-    const filled = Object.keys(st).filter((k) => (st[k] || '').trim().length > 20);
+    const filled = Object.keys(st).filter((k) => str(st[k]).trim().length > 20);
     const catsWithPhotos = new Set(photos.map((p) => p.cat).filter((c) => c && c !== 'other'));
     const items = [
       { id: 'hero', label: 'פרטי גיבור הסרט', ok: !!(o.hero && o.hero.name) },

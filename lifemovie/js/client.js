@@ -265,7 +265,7 @@ window.LM = window.LM || {};
     app().innerHTML = `
     <div class="wz">
       <header class="wz-top"><div class="wrap">
-        <a href="${W.edit ? '#track-' + o.id : '#home'}" >${W.edit ? `<span class="row small" style="text-decoration:none">${ic('right', 's')} חזרה להזמנה</span>` : '<img src="media/brand/logo.png" alt="LifeMovie · יציאה לדף הבית">'}</a>
+        <a href="${W.edit ? '#track-' + esc(o.id) : '#home'}" >${W.edit ? `<span class="row small" style="text-decoration:none">${ic('right', 's')} חזרה להזמנה</span>` : '<img src="media/brand/logo.png" alt="LifeMovie · יציאה לדף הבית">'}</a>
         <span class="wz-stepno">שלב ${pos + 1} מתוך ${steps.length} · ${st.label}</span>
         <span id="wzSave" class="wz-save"></span>
       </div>
@@ -434,12 +434,12 @@ window.LM = window.LM || {};
       <textarea class="in" data-station="${st.id}" aria-label="${esc(st.label)}" placeholder="כתבו כאן, אפילו בנקודות">${esc(t)}</textarea></div>` : ''}</div>`; }).join('')}
       <p class="f-help" style="margin-top:12px">לא חייבים למלא הכול. שניים־שלושה נושאים עם קצת פרטים כבר מספיקים לסרט טוב.</p></div>` : ''}
     ${s.mode === 'free' ? `<div class="wz-sec"><div class="qbox">${ic('spark', 's')}<span class="grow">${esc(ideas)}</span></div>
-      <textarea class="in" data-bind="story.free" aria-label="הסיפור" style="min-height:260px" placeholder="ספרו את הסיפור מההתחלה, בקצב שלכם">${esc(s.free)}</textarea><p class="f-help" id="freeCount">${(s.free || '').length.toLocaleString('he-IL')} תווים</p></div>` : ''}
+      <textarea class="in" data-bind="story.free" aria-label="הסיפור" style="min-height:260px" placeholder="ספרו את הסיפור מההתחלה, בקצב שלכם">${esc(s.free)}</textarea><p class="f-help" id="freeCount">${(typeof s.free === 'string' ? s.free.length : 0).toLocaleString('he-IL')} תווים</p></div>` : ''}
     ${s.mode === 'doc' ? `<div class="wz-sec">
       <span class="drop" data-for="docIn" role="button" tabindex="0"><span class="ic">${ic('doc', 'l')}</span><b>${s.doc ? 'החלפת המסמך' : 'בחירת מסמך'}</b><span class="muted small">Word, PDF או טקסט · עד 5MB</span></span>
       <input type="file" id="docIn" class="sr" tabindex="-1" aria-label="מסמך עם הסיפור" accept=".pdf,.txt,.docx,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
       ${s.doc ? `<div class="card flat" style="margin-top:12px"><div class="row">${ic('doc')}<b class="grow">${esc(s.doc.name)}</b><span class="muted small">${(s.doc.size / 1024).toFixed(0)}KB</span><button class="icon-btn" data-deldoc aria-label="הסרת המסמך">${ic('trash', 's')}</button></div>
-      ${s.doc.text ? `<p class="small muted" style="margin-top:8px">חילצנו ${s.doc.text.length.toLocaleString('he-IL')} תווים מהמסמך. ${esc(s.doc.text.slice(0, 160))}…</p>` : `<p class="small muted" style="margin-top:8px">המסמך נשמר והסטודיו יקרא אותו.</p>`}</div>` : ''}
+      ${s.doc.text ? `<p class="small muted" style="margin-top:8px">חילצנו ${String(s.doc.text).length.toLocaleString('he-IL')} תווים מהמסמך. ${esc(String(s.doc.text).slice(0, 160))}…</p>` : `<p class="small muted" style="margin-top:8px">המסמך נשמר והסטודיו יקרא אותו.</p>`}</div>` : ''}
       <p id="docErr" class="err-msg" role="alert"></p></div>` : ''}`;
   }
   function styleBlock() {
@@ -474,7 +474,7 @@ window.LM = window.LM || {};
     <div class="ph-total"><b>${all.length}</b> תמונות<div class="meter ${all.length >= c.minPhotos ? 'ok' : ''}"><i style="width:${Math.min(100, (all.length / c.minPhotos) * 100)}%"></i></div></div>
     <div class="per-list">${cats.map((ct) => { const ps = of(ct.id); const lbl = ct.id === 'other' ? 'תמונות נוספות' : ct.label; return `
       <section class="per" data-cat="${ct.id}"><div class="per-h"><b>${esc(lbl)}</b>${ct.optional && ct.id !== 'other' ? ' <span class="muted tiny">לא חובה</span>' : ''}<span class="cnt ${ct.rec && ps.length >= ct.rec ? 'ok' : ''}">${ct.rec ? `${ps.length}/${ct.rec}<span class="sr-only"> מתוך ${ct.rec} מומלצות</span>` : ps.length}</span><span class="ph-add" data-for="phIn" data-addto="${ct.id}" role="button" tabindex="0">${ic('plus', 's')} הוספה<span class="sr-only"> של תמונות: ${esc(lbl)}</span></span></div>
-        <div class="per-row">${ps.map((p) => `<div class="ph" data-ph="${p.id}">${ui.img(p.url, '')}<button type="button" class="ph-x" data-rm="${p.id}" aria-label="הסרת התמונה">${ic('x', 's')}</button></div>`).join('')}<span id="upSlots-${ct.id}" class="slot-end"></span></div>
+        <div class="per-row">${ps.map((p) => `<div class="ph" data-ph="${esc(p.id)}">${ui.img(p.url, '')}<button type="button" class="ph-x" data-rm="${esc(p.id)}" aria-label="הסרת התמונה">${ic('x', 's')}</button></div>`).join('')}<span id="upSlots-${ct.id}" class="slot-end"></span></div>
       </section>`; }).join('')}</div>
     <p class="notice wz-sec">${ic('doc', 's')}<span>יש מסמך, מכתב או סיפור כתוב? אפשר להעלות אותו בשלב "הסיפור", בחלק השאלות והסיפור.</span></p>
     <p class="ph-note">${ic('shield', 's')} התמונות נשמרות באחסון פרטי ומוצגות רק לכם ולצוות ההפקה.</p>`;
@@ -598,7 +598,7 @@ window.LM = window.LM || {};
     return !Object.keys(W.err).length;
   }
   const focusErr = () => setTimeout(() => { const f = document.querySelector('#wzBody .in.err, #wzBody .err input, #wzBody [aria-invalid=true]'); const m = document.querySelector('#wzBody .err-msg, #wzBody .err'); if (f) f.focus({ preventScroll: true }); else if (m) { const b = m.closest('.blk'); const bt = b && b.querySelector('.card-pick'); if (bt) bt.focus({ preventScroll: true }); } (f || m || {}).scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, 30);
-  const sendErr = (e) => (e && e.code === 'wait' ? 'קוד נשלח לפני רגע. אפשר לבקש שוב בעוד חצי דקה' : e && e.code === 'rate' ? 'נשלחו יותר מדי קודים. נסו שוב בעוד שעה' : 'שליחת הקוד נכשלה, נסו שוב');
+  const sendErr = (e) => (e && e.code === 'wait' ? 'קוד נשלח לפני רגע. אפשר לבקש שוב בעוד חצי דקה' : e && e.code === 'rate' ? 'נשלחו יותר מדי קודים. נסו שוב בעוד שעה' : e && e.code === 'busy' ? 'שליחת קודים מושהית כרגע. נסו שוב מאוחר יותר' : 'שליחת הקוד נכשלה, נסו שוב');
   async function sendCode(channel) {
     const o = W.o; const to = channel === 'email' ? String(o.contact.email).trim().toLowerCase() : U.normPhone(o.contact.phone);
     const btn = document.querySelector('[data-next]'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> שולחים קוד…'; }
