@@ -166,9 +166,9 @@ window.LM = window.LM || {};
   C.music = [
     { id: 'piano', label: 'פסנתר עדין' }, { id: 'israeli', label: 'ישראלית נוסטלגית' },
     { id: 'orchestral', label: 'תזמורתית' }, { id: 'upbeat', label: 'שמחה וקצבית' },
-    { id: 'special', label: 'יש לנו שיר מיוחד' }, { id: 'strings', label: 'מיתרים עדינים' },
+    { id: 'special', label: 'בסגנון של שיר שאנחנו אוהבים' }, { id: 'strings', label: 'מיתרים עדינים' },
   ];
-  C.musicFor = (o) => (C.isTribute(o) ? [C.music[0], C.music[5], { id: 'special', label: tpl(o, '{השיר שהוא אהב|השיר שהיא אהבה|השיר שהם אהבו}') }] : C.music.slice(0, 5));
+  C.musicFor = (o) => (C.isTribute(o) ? [C.music[0], C.music[5], { id: 'special', label: tpl(o, '{בסגנון השיר שהוא אהב|בסגנון השיר שהיא אהבה|בסגנון השיר שהם אהבו}') }] : C.music.slice(0, 5));
   C.memorial = [['azkara', 'אזכרה'], ['shloshim', 'שלושים'], ['year', 'שנה'], ['other', 'אחר']];
   C.humor = ['בלי הומור', 'קורטוב', 'בנדיבות', 'הרבה צחוק'];
   C.elements = [
