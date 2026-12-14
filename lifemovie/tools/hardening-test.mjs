@@ -62,4 +62,12 @@ const sc = an.headers.get('set-cookie'); assert.match(sc, /^__Secure-lm_t=[^;]+;
 // 5. HSTS covers subdomains
 assert.match(an.headers.get('strict-transport-security'), /includeSubDomains/);
 
+// 6. the customer's copy of an order has no unsent versions; the studio still sees them
+rawPut(P, { status: 'review', pkg: 'story', delivery: { current: 'v1', versions: { v1: { id: 'v1', n: 1, sent: true }, v2: { id: 'v2', n: 2, sent: false } } }, song: { current: 's2', versions: { s1: { id: 's1', sent: true }, s2: { id: 's2' } } } });
+x = await go('GET', '/api/doc?path=' + encodeURIComponent(P), { tok: tA }); assert.equal(x.status, 200, JSON.stringify(x.j));
+assert.deepEqual(Object.keys(x.j.data.delivery.versions), ['v1']); assert.deepEqual(Object.keys(x.j.data.song.versions), ['s1']);
+x = await go('GET', '/api/list?path=' + encodeURIComponent(`clients/${A.uid}/orders`), { tok: tA }); assert.equal(x.status, 200, JSON.stringify(x.j));
+const h1 = x.j.docs.find((d) => d.path === P); assert.deepEqual(Object.keys(h1.data.delivery.versions), ['v1']);
+assert.equal(Object.keys(doc(P).delivery.versions).length, 2); // stored copy unchanged
+
 console.log('hardening passed');

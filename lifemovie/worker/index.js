@@ -336,13 +336,27 @@ async function listDocs(env, parent) {
   return r.results.map((x) => ({ path: x.path, data: JSON.parse(x.data), updated: x.updated }));
 }
 
+// A customer's copy of an order leaves out versions the studio has not sent yet (audit F14): the page hid them, now the browser never gets them.
+function forReader(me, path, data) {
+  if (me.admin || !isOrder(path) || !isObj(data)) return data;
+  const keep = (box, sent) => {
+    if (!isObj(box) || !isObj(box.versions)) return box;
+    const v = {}; for (const [k, x] of Object.entries(box.versions)) if (isObj(x) && sent(x)) v[k] = x;
+    return { ...box, versions: v };
+  };
+  const out = { ...data };
+  if (isObj(out.delivery)) out.delivery = keep(out.delivery, (x) => x.sent !== false);
+  if (isObj(out.song)) out.song = keep(out.song, (x) => x.sent === true);
+  return out;
+}
+
 async function docRoute(env, req, me, url) {
   const path = url.searchParams.get('path') || '';
   if (!PATH_RE.test(path)) return bad('path');
   if (req.method === 'GET') {
     if (!canRead(me, path)) return bad('forbidden', 403);
     const d = await getDoc(env, path);
-    return J({ ok: true, exists: !!d, data: d ? d.data : null, updated: d ? d.updated : 0 });
+    return J({ ok: true, exists: !!d, data: d ? forReader(me, path, d.data) : null, updated: d ? d.updated : 0 });
   }
   if (!canWrite(me, path)) return bad('forbidden', 403);
   if (req.method === 'DELETE') {
@@ -392,7 +406,7 @@ async function listRoute(env, me, url) {
   const parent = url.searchParams.get('path') || '';
   if (!PATH_RE.test(parent)) return bad('path');
   if (parent === 'clients' ? !me.admin : !canRead(me, parent + '/x')) return bad('forbidden', 403);
-  return J({ ok: true, docs: await listDocs(env, parent) });
+  return J({ ok: true, docs: (await listDocs(env, parent)).map((d) => ({ ...d, data: forReader(me, d.path, d.data) })) });
 }
 
 // every order of every customer, for the studio, in one request

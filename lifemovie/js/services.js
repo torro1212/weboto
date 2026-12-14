@@ -438,6 +438,7 @@ window.LM = window.LM || {};
     setSession(s) { this._mem = s; try { if (s) localStorage.setItem(authKey, JSON.stringify(s)); else localStorage.removeItem(authKey); } catch (e) {} },
     logout() {
       this._mem = null; try { localStorage.removeItem(authKey); } catch (e) {}
+      try { Object.keys(localStorage).filter((k) => /^lm-(rvd|seen)-/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} // drafts and read marks of this account stay off a shared browser
       if (LM.data.backend === 'cf') { LM.data.signOut(); setTimeout(() => location.reload(), 60); } // a fresh anonymous id
     },
   };
