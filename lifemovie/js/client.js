@@ -717,6 +717,7 @@ window.LM = window.LM || {};
       let res;
       if (LM.data.pay) res = await LM.data.pay(o.id, LM.flow.pay(o, S.cfg, { status: 'paid' })); // the server records the payment
       else res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
+      if (res && res.redirect) { location.href = res.redirect; return; } // the card is paid on the provider's page; it returns to #paid-<id>
       const patch = LM.flow.pay(o, S.cfg, res);
       if (!LM.data.pay) await LM.data.patch(LM.data.uid, o.id, patch);
       let merged = U.merge(U.merge(U.clone(o), patch), { status: 'materials' });
@@ -806,6 +807,34 @@ window.LM = window.LM || {};
       location.hash = '#' + (target || 'my'); if (location.hash === '#' + (target || 'my')) LM.client.route();
     };
     paint();
+  };
+
+  /* ---------- back from the payment page (#paid-<id>) ----------
+     The provider tells the server; the page waits until the order shows as paid, then hands it to the studio
+     the same way as a payment made on the page itself. */
+  const handed = new Set();
+  LM.client.paid = (oid) => {
+    const o = S.mine.find((x) => x.id === oid);
+    const p = o && o.payment;
+    if (o && p && p.status === 'paid') {
+      if (!o.materialsSubmittedAt && !handed.has(oid)) {
+        handed.add(oid);
+        const p2 = LM.flow.materialsDone(o, S.cfg);
+        LM.data.patch(LM.data.uid, oid, p2).catch((e) => console.error(e));
+        S.mine = S.mine.map((x) => (x.id === oid ? U.merge(U.clone(x), p2) : x));
+      }
+      location.hash = '#track-' + oid;
+      ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
+        <h2 style="font-size:26px">התשלום התקבל</h2><p class="muted" style="margin:10px 0 18px">מספר הזמנה: ${U.ltr(o.code)}. הסטודיו מתחיל לעבוד על הסרט. אפשר לעקוב ולהוסיף חומרים מהאזור האישי.</p>
+        <button class="btn gold block" data-close>לדף ההזמנה</button></div>`);
+      return;
+    }
+    // the order list refreshes by itself every few seconds; after 90 seconds say so and point to the orders page
+    if (!S.paidWait || S.paidWait.id !== oid) S.paidWait = { id: oid, at: Date.now(), timer: setTimeout(() => { if (location.hash === '#paid-' + oid) LM.client.route(); }, 91000) };
+    const late = Date.now() - S.paidWait.at > 90000;
+    app().innerHTML = header() + `<main class="loading"><div class="empty">${late
+      ? `<h1 class="as-h3">התשלום עוד לא אושר אצלנו</h1><p>אם החיוב עבר, ההזמנה תתעדכן לבד בדקות הקרובות. אפשר לסגור את הדף ולחזור ל"ההזמנות שלי".</p><a class="btn" href="#my" style="margin-top:14px">ההזמנות שלי</a>`
+      : `<h1 class="as-h3">מאשרים את התשלום</h1><p>זה לוקח כמה שניות.</p><div class="spin dark" style="margin-top:14px"></div>`}</div></main>`;
   };
 
   /* ---------- tracking ---------- */

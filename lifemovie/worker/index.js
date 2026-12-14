@@ -330,8 +330,26 @@ async function verifyOtp(env, req) {
   return withCookies(J({ ok: true, token, uid, to, verified, admin }), [setCookie(token, to), qaCookie(admin ? token : '')]);
 }
 
-/* ---------- payment ---------- */
-// Until a provider is connected (PAY_MODE "mock") the order is marked paid without charging anyone.
+/* ---------- payment ----------
+ * PAY_MODE "mock": the order is marked paid without charging anyone (until a provider is connected).
+ * PAY_MODE "grow": Grow (Meshulam) Light API. The server opens a payment page for the price it computes itself,
+ *   the customer pays on Grow's page, and Grow's server-to-server callback (/api/pay/grow-notify) marks the order paid
+ *   after the server asks Grow for the process's status. Secrets: GROW_USER_ID, GROW_PAGE_CODE (and GROW_API_KEY only
+ *   if Grow gives one). GROW_ENV "production" switches from the sandbox; GROW_BASE overrides the address.
+ *   processId / processToken stay in meta 'grow:<processId>' (Grow asks that the customer never sees them). */
+const PAY_KEEP = ['timeline', 'outbox']; // what the page's pay patch may add; the rest is the server's
+function payPatch(b, total) {
+  const src = isObj(b.patch) ? b.patch : {}; const out = {};
+  for (const k of PAY_KEEP) if (isObj(src[k])) out[k] = src[k];
+  if (typeof src.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.deadline)) out.deadline = src.deadline;
+  if (out.timeline) { // the "paid" line carries the server's amount, not the page's
+    const t = {}; for (const [id, e] of Object.entries(out.timeline)) t[id] = isObj(e) && e.type === 'paid' ? { ...e, text: `תשלום התקבל: ₪${total.toLocaleString('en-US')}` } : e;
+    out.timeline = t;
+  }
+  return out;
+}
+const priceOnly = ({ base, extras, total }) => ({ base, extras, total });
+
 async function pay(env, req, me) {
   const b = await req.json().catch(() => null);
   if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '') || !isObj(b.patch)) return bad('body');
@@ -343,13 +361,107 @@ async function pay(env, req, me) {
   if (o.payment && o.payment.status === 'paid') return bad('paid', 409);
   const v = o.contact && o.contact.verified;
   if (!v || v.to !== me.to) return bad('verify', 403);
+  const cfg = ((await getDoc(env, 'config/main')) || {}).data || {};
+  const price = priceOf(o, cfg);
+  if (!(price.total > 0)) return bad('price');
+  const patch = payPatch(b, price.total);
+  if (env.PAY_MODE === 'grow') return growStart(env, req, path, o, price, patch);
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
-  const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
-  const payment = { status: 'paid', amount, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
-  const patch = { ...b.patch }; delete patch.payment; delete patch.contact;
-  const next = merge(o, { ...patch, status: 'materials', paidAt: iso(), payment });
+  const payment = { status: 'paid', amount: price.total, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
+  const next = merge(o, { ...patch, pricing: priceOnly(price), status: 'materials', paidAt: iso(), payment });
   await putDoc(env, path, next);
   return J({ ok: true, payment });
+}
+
+const growBase = (env) => String(env.GROW_BASE || (env.GROW_ENV === 'production' ? 'https://secure.meshulam.co.il' : 'https://sandbox.meshulam.co.il')).replace(/\/+$/, '');
+const growText = (s, n = 120) => String(s || '').replace(/[^\p{L}\p{N} .,'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n); // Grow refuses special characters
+async function growCall(env, method, params) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== '') fd.append(k, String(v));
+  const r = await fetch(`${growBase(env)}/api/light/server/1.0/${method}`, { method: 'POST', body: fd });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) console.error('grow', method, r.status);
+  return j;
+}
+
+async function growStart(env, req, path, o, price, patch) {
+  if (!env.GROW_USER_ID || !env.GROW_PAGE_CODE) return bad('provider_setup', 503);
+  const origin = new URL(req.url).origin;
+  const c = o.contact || {};
+  const name = growText(c.name, 60); const phone = normPhone(c.phone); const email = String(c.email || '').trim();
+  const pk = growText(price.pkgName, 40);
+  const params = {
+    userId: env.GROW_USER_ID, pageCode: env.GROW_PAGE_CODE, apiKey: env.GROW_API_KEY || '',
+    sum: price.total, chargeType: 1,
+    description: growText(`LifeMovie ${pk} ${o.code || ''}`, 100),
+    successUrl: `${origin}/#paid-${o.id}`, cancelUrl: `${origin}/#draft-${o.id}`,
+    notifyUrl: `${origin}/api/pay/grow-notify`,
+    'pageField[fullName]': name.split(' ').length >= 2 ? name : '',
+    'pageField[phone]': isMobile(phone) ? phone : '',
+    'pageField[email]': isMail(email) ? email : '',
+    cField1: path,
+  };
+  const j = await growCall(env, 'createPaymentProcess', params);
+  const g = j && j.status == 1 && isObj(j.data) ? j.data : null;
+  if (!g || !g.url || !g.processId || !g.processToken) { console.error('grow create', j && JSON.stringify(j.err || j).slice(0, 300)); return bad('provider', 502); }
+  const pid = String(g.processId);
+  await setMeta(env, 'grow:' + pid, JSON.stringify({ path, token: String(g.processToken), amount: price.total, pricing: priceOnly(price), patch, at: iso() }));
+  const next = merge(o, { payment: { status: 'pending', provider: 'grow', amount: price.total, at: iso() } });
+  await putDoc(env, path, next);
+  return J({ ok: true, url: g.url });
+}
+
+// Grow posts the callback as form fields (sometimes as data[...]); read either shape, and JSON just in case
+async function formFields(req) {
+  const out = {};
+  const type = req.headers.get('content-type') || '';
+  if (type.includes('json')) { const j = await req.json().catch(() => ({})); const src = isObj(j.data) ? { ...j, ...j.data } : j; for (const [k, v] of Object.entries(src || {})) if (!isObj(v)) out[k] = String(v); return out; }
+  const fd = await req.formData().catch(() => null);
+  if (fd) for (const [k, v] of fd.entries()) { if (typeof v !== 'string') continue; const m = k.match(/^data\[([^\]]+)\]$/); out[m ? m[1] : k] = v; }
+  return out;
+}
+
+async function growNotify(env, req) {
+  if (env.PAY_MODE !== 'grow' || !env.GROW_PAGE_CODE) return bad('provider', 501);
+  const f = await formFields(req);
+  const pid = String(f.processId || ''), ptok = String(f.processToken || '');
+  if (!/^\d{1,20}$/.test(pid) || !ptok) return bad('body');
+  const raw = await meta(env, 'grow:' + pid);
+  const rec = raw ? JSON.parse(raw) : null;
+  if (!rec || rec.token !== ptok) return bad('unknown', 404); // only a process this server opened
+  if (rec.done) return J({ ok: true }); // Grow repeats the callback until it is answered
+  // the callback alone is not proof: ask Grow what happened to this process
+  const info = await growCall(env, 'getPaymentProcessInfo', { pageCode: env.GROW_PAGE_CODE, processId: pid, processToken: ptok });
+  const txs = info && info.status == 1 && isObj(info.data) && Array.isArray(info.data.transactions) ? info.data.transactions : null;
+  if (!txs) return bad('verify', 502); // Grow will send the callback again
+  const tx = txs.find((t) => String(t.statusCode) === '2'); // 2 = paid ("שולם")
+  if (!tx) return J({ ok: true, paid: false });
+  const sum = +tx.sum || 0;
+  const d = await getDoc(env, rec.path);
+  if (!d) { console.error('grow paid for a missing order', rec.path); await setMeta(env, 'grow:' + pid, JSON.stringify({ ...rec, done: iso(), orphan: true })); return J({ ok: true }); }
+  const o = d.data;
+  const card = [tx.cardBrand, tx.cardSuffix ? '••' + tx.cardSuffix : ''].filter(Boolean).join(' ');
+  const payment = { status: 'paid', provider: 'grow', amount: sum, ref: String(tx.asmachta || ''), method: card ? 'כרטיס ' + card : 'Grow', payments: +tx.paymentsNum || 1, at: iso() };
+  if (o.payment && o.payment.status === 'paid') {
+    // a second process paid for an order already paid: keep it for the studio to refund
+    await putDoc(env, rec.path, merge(o, { payment: { duplicates: { [pid]: { amount: sum, ref: payment.ref, at: iso() } } } }));
+  } else if (sum + 0.001 < rec.amount) {
+    console.error('grow sum below price', rec.path, sum, rec.amount);
+    await putDoc(env, rec.path, merge(o, { payment: { ...payment, status: 'check', expected: rec.amount } }));
+  } else {
+    const st = o.status === 'draft' ? { status: 'materials' } : {};
+    await putDoc(env, rec.path, merge(o, { ...rec.patch, ...st, pricing: rec.pricing, paidAt: iso(), payment }));
+  }
+  await setMeta(env, 'grow:' + pid, JSON.stringify({ ...rec, patch: null, done: iso() }));
+  // Grow asks for this acknowledgement; the charge stands whether or not it succeeds
+  const ack = { pageCode: env.GROW_PAGE_CODE };
+  for (const k of ['transactionId', 'transactionToken', 'transactionTypeId', 'paymentType', 'sum', 'firstPaymentSum', 'periodicalPaymentSum', 'paymentsNum', 'allPaymentsNum', 'paymentDate', 'asmachta', 'description', 'fullName', 'payerPhone', 'payerEmail', 'cardSuffix', 'cardType', 'cardTypeCode', 'cardBrand', 'cardBrandCode', 'cardExp']) {
+    const val = tx[k] != null ? tx[k] : f[k] != null ? f[k] : k === 'transactionTypeId' ? f.TransactionTypeId : null;
+    if (val != null) ack[k] = val;
+  }
+  ack.processId = pid; ack.processToken = ptok;
+  try { const a = await growCall(env, 'approveTransaction', ack); if (!a || a.status != 1) console.error('grow approve', a && JSON.stringify(a.err || a).slice(0, 200)); } catch (e) { console.error('grow approve', e && e.message); }
+  return J({ ok: true });
 }
 
 /* ---------- retention: what is deleted, and when ----------
@@ -515,6 +627,7 @@ async function purgeRoute(env, req, me) {
 }
 
 import MEDIA_SIZES from './media-sizes.json';
+import { priceOf } from './pricing.js';
 /* ---------- video byte ranges ----------
    Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
    So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */
@@ -695,6 +808,7 @@ export default {
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
+      if (r === 'pay/grow-notify' && req.method === 'POST') return growNotify(env, req); // Grow's server, no login
       const me = await who(env, req);
       if (r === 'me') {
         const c = me.uid ? await readToken(env, req) : null;
