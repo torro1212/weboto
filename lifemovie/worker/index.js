@@ -564,14 +564,21 @@ async function mfaCaller(env, req) {
   if (!c || !c.to || c.legacy || !(await admins(env)).includes(c.to) || !c.lt || now() - c.lt > MFA_FRESH) return null;
   return c;
 }
+const PENDING_TTL = 30 * 60000;
+const otpUri = (secret) => `otpauth://totp/LifeMovie:studio?secret=${secret}&issuer=LifeMovie&algorithm=SHA1&digits=6&period=30`;
+const pendingKey = (raw) => { let p = null; try { p = JSON.parse(raw || 'null'); } catch (e) {} return p && p.v === 2 && typeof p.s === 'string' && now() - p.at <= PENDING_TTL ? p : null; };
 async function mfaSetup(env, req) {
   const c = await mfaCaller(env, req);
   if (!c) return bad('forbidden', 403);
   if (await meta(env, 'totp:' + c.to)) return bad('exists', 409); // set up once; to start over, delete meta totp:<phone> in D1
+  // The same key until it is used or 30 minutes pass, so a reload, or coming back from the authenticator app,
+  // shows the key that the app already holds. Keys made before this change (no v:2) are never used again.
+  const p = pendingKey(await meta(env, 'totp_pending:' + c.to));
+  if (p) return J({ ok: true, secret: p.s, uri: otpUri(p.s) });
   const secret = b32enc(crypto.getRandomValues(new Uint8Array(20)));
-  await setMeta(env, 'totp_pending:' + c.to, JSON.stringify({ s: secret, at: now() }));
+  await setMeta(env, 'totp_pending:' + c.to, JSON.stringify({ v: 2, s: secret, at: now() }));
   await secLog('mfa_setup', { to: c.to });
-  return J({ ok: true, secret, uri: `otpauth://totp/LifeMovie:studio?secret=${secret}&issuer=LifeMovie&algorithm=SHA1&digits=6&period=30` });
+  return J({ ok: true, secret, uri: otpUri(secret) });
 }
 async function mfaVerify(env, req) {
   const c = await mfaCaller(env, req);
@@ -582,8 +589,8 @@ async function mfaVerify(env, req) {
   const code = String(b.code || '').replace(/\D/g, '');
   let secret = await meta(env, 'totp:' + c.to); let pending = false;
   if (!secret) {
-    let p = null; try { p = JSON.parse((await meta(env, 'totp_pending:' + c.to)) || 'null'); } catch (e) {}
-    if (!p || now() - p.at > MFA_FRESH) return J({ ok: false, reason: 'setup' });
+    const p = pendingKey(await meta(env, 'totp_pending:' + c.to));
+    if (!p) return J({ ok: false, reason: 'setup' });
     secret = p.s; pending = true;
   }
   const step = Math.floor(now() / 30000); const last = parseInt((await meta(env, 'totp_last:' + c.to)) || '0', 10);

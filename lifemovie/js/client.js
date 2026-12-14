@@ -867,7 +867,8 @@ window.LM = window.LM || {};
         ${enroll ? (s ? `<ol class="sub" style="padding-inline-start:18px;margin:0 0 12px">
             <li>פתחו אפליקציית אימות (Google Authenticator, Microsoft Authenticator או אחרת) והוסיפו חשבון.</li>
             <li><a href="${esc(s.uri)}">פתיחה באפליקציה</a>, או הקלדה של המפתח: <b class="ltr" dir="ltr" style="word-break:break-all">${esc(s.secret.replace(/(.{4})/g, '$1 ').trim())}</b> <button type="button" class="link" data-mcopy>העתקה</button></li>
-            <li>הקלידו כאן את הקוד בן 6 הספרות שהאפליקציה מציגה.</li></ol>` : `<p class="sub">מכינים את ההגדרה…</p>`)
+            <li>הקלידו כאן את הקוד בן 6 הספרות שהאפליקציה מציגה.</li></ol>
+            <p class="sub" style="margin:0 0 12px">כבר הוספתם LifeMovie לאפליקציה קודם? מחקו שם את הרשומות הישנות של LifeMovie והוסיפו אותה מחדש מהמפתח שכאן. המפתח לא משתנה אם מרעננים את הדף.</p>` : `<p class="sub">מכינים את ההגדרה…</p>`)
           : `<p class="sub">הקלידו את הקוד בן 6 הספרות מאפליקציית האימות.</p>`}
         <label class="f" for="mfaCode">קוד מהאפליקציה</label>
         <input class="in otp-in ltr ${M.err ? 'err' : ''}" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••" aria-required="true" maxlength="6">
@@ -886,7 +887,7 @@ window.LM = window.LM || {};
       M.busy = true; const r = await LM.data.mfaVerify(code).catch(() => ({ ok: false, reason: 'server' })); M.busy = false;
       if (r.ok) return;
       if (r.reason === 'login') { LM.data.mfa = 'login'; M.err = ''; return LM.client.login(target); }
-      M.err = r.reason === 'tries' ? 'יותר מדי ניסיונות. נסו שוב בעוד רבע שעה' : r.reason === 'setup' ? 'ההגדרה פגה. רעננו את הדף והתחילו שוב' : r.reason === 'wrong' ? 'הקוד לא נכון' : 'משהו השתבש. נסו שוב';
+      M.err = r.reason === 'tries' ? 'יותר מדי ניסיונות. נסו שוב בעוד רבע שעה' : r.reason === 'setup' ? 'ההגדרה פגה. רעננו את הדף והתחילו שוב' : r.reason === 'wrong' ? (enroll ? 'הקוד לא נכון. ודאו שהקוד מגיע מהרשומה של LifeMovie שהוספתם מהמפתח שבדף הזה' : 'הקוד לא נכון') : 'משהו השתבש. נסו שוב';
       paint();
     };
     M.err = '';

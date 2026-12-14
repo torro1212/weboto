@@ -87,9 +87,28 @@ const C3 = await login('0503333333', (await anon()).token);
 await go('PUT', '/api/doc?path=' + encodeURIComponent(`clients/${C3.uid}/orders/p1`), { tok: C3.token, body: JSON.parse('{"data":{"__proto__":{"polluted":1},"story":{"constructor":{"prototype":{"polluted":2}}}}}') });
 assert.equal(({}).polluted, undefined);
 
+// 5b. setup keeps one key: a reload gives the same key; a key made before the fix (no v:2) is never used
+sql.prepare("UPDATE meta SET v='[\"0500000000\",\"0504444444\"]' WHERE k='admins'").run();
+const OLD = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+sql.prepare("INSERT INTO meta(k,v) VALUES(?,?)").run('totp_pending:0504444444', JSON.stringify({ s: OLD, at: Date.now() }));
+const E0 = await login('0504444444', (await anon()).token); assert.equal(E0.mfa, 'enroll');
+x = await go('POST', '/api/mfa', { tok: E0.token, body: { code: totp(OLD, step()) } }); assert.equal(x.j.ok, false); assert.equal(x.j.reason, 'setup'); // the old key opens nothing
+const K1 = (await go('POST', '/api/mfa/setup', { tok: E0.token })).j; assert.notEqual(K1.secret, OLD);
+const K2 = (await go('POST', '/api/mfa/setup', { tok: E0.token })).j; assert.equal(K2.secret, K1.secret); // reload: same key
+assert.equal(K2.uri, K1.uri);
+shift += 31000;
+const E1 = (await go('POST', '/api/mfa', { tok: E0.token, body: { code: totp(K1.secret, step()) } })).j; assert.equal(E1.admin, true, JSON.stringify(E1));
+assert.equal(sql.prepare("SELECT v FROM meta WHERE k='totp:0504444444'").get().v, K1.secret);
+assert.equal(sql.prepare("SELECT COUNT(*) n FROM meta WHERE k='totp_pending:0504444444'").get().n, 0);
+// a pending key older than 30 minutes is replaced by a new one
+sql.prepare("INSERT INTO meta(k,v) VALUES(?,?)").run('totp_pending:0505555555', JSON.stringify({ v: 2, s: OLD, at: Date.now() - 31 * 60000 }));
+sql.prepare("UPDATE meta SET v='[\"0500000000\",\"0504444444\",\"0505555555\"]' WHERE k='admins'").run();
+const F0 = await login('0505555555', (await anon()).token);
+assert.notEqual((await go('POST', '/api/mfa/setup', { tok: F0.token })).j.secret, OLD);
+
 // 6. security log lines carry no phone number
 const secLines = logs.filter((l) => l.includes('"sec"')); assert.ok(secLines.length > 3);
-for (const l of secLines) for (const ph of ['0500000000', '0501111111', '0502222222', '0503333333', '500000000']) assert.ok(!l.includes(ph), l);
+for (const l of secLines) for (const ph of ['0500000000', '0501111111', '0502222222', '0503333333', '0504444444', '0505555555', '500000000']) assert.ok(!l.includes(ph), l);
 assert.ok(secLines.some((l) => l.includes('login_fail') || l.includes('studio_open')));
 console.log = realLog; Date.now = realNow;
 console.log('auth passed');
