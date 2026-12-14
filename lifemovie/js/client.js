@@ -193,7 +193,7 @@ window.LM = window.LM || {};
     hero: { name: '', nickname: '', gender: 'm', birthYear: '', deathDate: '', relation: '', traits: [], about: '', remember: '' },
     story: { mode: 'stations', stations: {}, free: '', doc: null }, photos: {},
     style: { mood: '', narration: '', music: 'piano', song: '', humor: 1, elements: ['restore', 'timeline', 'subtitles'], notes: '', avoid: '', ending: '' },
-    contact: { name: '', phone: '', email: '', relation: '', channel: 'whatsapp', consent: false },
+    contact: { name: '', phone: '', email: '', relation: '', consent: false },
     requests: {}, outbox: {}, timeline: {}, revisions: {},
   });
 
@@ -205,7 +205,6 @@ window.LM = window.LM || {};
     const c = o.contact; const p = (last && last.contact) || {};
     const mine = s.to.includes('@') ? { email: s.to } : { phone: s.to.replace(/^(\d{3})(\d{7})$/, '$1-$2') };
     for (const k of ['name', 'phone', 'email']) if (!String(c[k] || '').trim()) c[k] = String(mine[k] || p[k] || '');
-    if (p.channel && c.channel === 'whatsapp') c.channel = p.channel;
   };
   // the code is asked once: a customer logged in with this phone / email continues without a new code (the server checks the same)
   const byLogin = (o) => { const s = LM.auth.session(); return !!(s && s.to && o.contact && (s.to === U.normPhone(o.contact.phone) || s.to === String(o.contact.email || '').trim().toLowerCase())); };
@@ -590,7 +589,6 @@ window.LM = window.LM || {};
       else if (d.micdel) micDel(d.micdel);
       else if (d.sb && C.songBrief[d.sb]) { o.style[d.sb] = o.style[d.sb] === d.v ? '' : d.v; save(); redraw(); }
       else if (d.el) { const el = o.style.elements; o.style.elements = el.includes(d.el) ? el.filter((x) => x !== d.el) : [...el, d.el]; save(); redraw(); }
-      else if (d.chan) { o.contact.channel = d.chan; save(); redraw(); }
       else if (d.rm) { if (o.photos[d.rm]) { o.photos[d.rm].removed = true; LM.data.patch(LM.data.uid, o.id, { photos: { [d.rm]: { removed: true } } }); redraw(); ui.toast('התמונה הוסרה'); } }
       else if (d.deldoc != null) { o.story.doc = null; save(['story']); redraw(); }
     });
@@ -1246,7 +1244,7 @@ window.LM = window.LM || {};
       <h2>2. למה המידע משמש</h2>
       <ul>
         <li>הפקת הסרט ומסירתו.</li>
-        <li>שליחת קוד כניסה חד-פעמי ועדכונים על ההזמנה בהודעת SMS, וואטסאפ או אימייל.</li>
+        <li>שליחת קוד כניסה חד-פעמי ועדכונים על ההזמנה בהודעת SMS או באימייל.</li>
         <li>הנהלת חשבונות, הפקת קבלות ועמידה בחובות לפי דין.</li>
         <li>שירות לקוחות וטיפול בפניות.</li>
       </ul>
