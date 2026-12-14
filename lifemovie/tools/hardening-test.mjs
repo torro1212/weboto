@@ -18,8 +18,9 @@ const go = async (method, path, { tok, body, ip = '1.1.1.1' } = {}) => {
   const r = await W.fetch(new Request('https://lm.test' + path, { method, headers: h, body: b }), env); return { status: r.status, j: await r.json() };
 };
 const sha = (s) => createHash('sha256').update(s).digest('base64url');
+let lastKey; const otpH = (to, code) => { const k = env.SIGN_KEY && env.SIGN_KEY.length >= 32 ? env.SIGN_KEY : (lastKey = (sql.prepare("SELECT v FROM meta WHERE k='sign_key'").get() || {}).v || lastKey); return 'h1.' + createHmac('sha256', k).update('otp:' + to + ':' + code).digest('base64url'); };
 const anon = async () => (await go('POST', '/api/anon')).j;
-const login = async (to, tok) => { await go('GET', '/api/hello'); sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(to, sha(to + ':111111'), Date.now() + 600000, Date.now() - 60000); return (await go('POST', '/api/otp/verify', { tok, body: { to, code: '111111' } })).j; };
+const login = async (to, tok) => { await go('GET', '/api/hello'); sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(to, otpH(to, '111111'), Date.now() + 600000, Date.now() - 60000); return (await go('POST', '/api/otp/verify', { tok, body: { to, code: '111111' } })).j; };
 const doc = (p) => JSON.parse(sql.prepare('SELECT data FROM docs WHERE path=?').get(p).data);
 const put = (tok, p, data, m = 'PUT', ip) => go(m, '/api/doc?path=' + encodeURIComponent(p), { tok, body: { data }, ip });
 
@@ -46,5 +47,13 @@ rawPut(P, { status: 'review', pkg: 'story', payment: { status: 'paid', amount: 7
 const [b1, b2] = await Promise.all([go('POST', '/api/pay/round', { tok: tA, body: { order: 'h1' } }), go('POST', '/api/pay/round', { tok: tA, body: { order: 'h1' } })]);
 const oks = [b1, b2].filter((r) => r.status === 200); assert.equal(oks.length, 1, JSON.stringify([b1.j, b2.j]));
 assert.equal(doc(P).extraRounds, 1); assert.equal(Object.keys(doc(P).roundPayments).length, 1);
+
+// 3. a code sent by the site is kept as a keyed hash, never as a plain hash of the code
+x = await go('POST', '/api/otp/send', { body: { to: '0508888888' }, ip: '9.9.9.1' }); assert.equal(x.status, 200, JSON.stringify(x.j));
+const row = sql.prepare("SELECT hash FROM otp WHERE dest='0508888888'").get(); assert.ok(row.hash.startsWith('h1.'), row.hash);
+for (let c = 100000; c < 100050; c++) assert.notEqual(row.hash, sha('0508888888:' + c));
+// an old-style row (plain hash) opens nothing
+sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run('0508888889', sha('0508888889:123456'), Date.now() + 600000, Date.now() - 60000);
+x = await go('POST', '/api/otp/verify', { body: { to: '0508888889', code: '123456' }, ip: '9.9.9.2' }); assert.equal(x.j.ok, false);
 
 console.log('hardening passed');

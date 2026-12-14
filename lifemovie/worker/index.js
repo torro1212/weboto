@@ -399,6 +399,15 @@ async function allOrders(env, me) {
 }
 
 /* ---------- one-time code ---------- */
+// The code is kept as an HMAC with the server's signing key, so a copy of the database alone cannot be used to work it out
+// (a plain hash of a 6-digit code falls to a quick search). A code made just before SIGN_KEY was set still checks with the old key.
+const otpHash = async (env, key, to, code) => 'h1.' + b64u(await crypto.subtle.sign('HMAC', key, enc.encode('otp:' + to + ':' + code)));
+async function otpMatch(env, stored, to, code) {
+  if (!String(stored).startsWith('h1.')) return false;
+  if (eqStr(await otpHash(env, await signKey(env), to, code), stored)) return true;
+  const old = secretKey(env) ? await legacyKey(env, false) : null;
+  return !!old && eqStr(await otpHash(env, old, to, code), stored);
+}
 async function sendOtp(env, req) {
   const b = await req.json().catch(() => ({}));
   const to = normTo(b.to); const channel = to.includes('@') ? 'email' : 'sms';
@@ -424,7 +433,7 @@ async function sendOtp(env, req) {
   if (last && now() - last.sent < 30000) return bad('wait', 429);
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash, exp=excluded.exp, tries=0, sent=excluded.sent').bind(to, await sha256(to + ':' + code), now() + 10 * 60000, now()),
+    env.DB.prepare('INSERT INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash, exp=excluded.exp, tries=0, sent=excluded.sent').bind(to, await otpHash(env, await signKey(env), to, code), now() + 10 * 60000, now()),
     env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?),(?,?),(?,?)').bind(to, now(), 'pair:' + to + '|' + ip, now(), 'ip:' + ip, now(), known ? 'known' : 'all', now()),
     env.DB.prepare('DELETE FROM sendlog WHERE at<?').bind(now() - 86400000),
   ]);
@@ -526,7 +535,7 @@ async function verifyOtp(env, req) {
     env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('fail:' + to + '|' + ip, day).first(),
   ]);
   if (row.tries >= 5 || fails.n >= 50 || pairFails.n >= 10) return J({ ok: false, reason: 'tries' });
-  if (!eqStr(await sha256(to + ':' + code), row.hash)) {
+  if (!(await otpMatch(env, row.hash, to, code))) {
     await env.DB.batch([env.DB.prepare('UPDATE otp SET tries=tries+1 WHERE dest=?').bind(to), env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?),(?,?)').bind('fail:' + to, now(), 'fail:' + to + '|' + ip, now())]);
     await secLog('login_fail', { to, ip });
     return J({ ok: false, reason: row.tries + 1 >= 5 || fails.n + 1 >= 50 || pairFails.n + 1 >= 10 ? 'tries' : 'wrong' });

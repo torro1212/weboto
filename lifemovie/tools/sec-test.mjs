@@ -19,8 +19,9 @@ const go = async (method, path, { tok, body, ip = '1.1.1.1' } = {}) => {
   const r = await W.fetch(new Request('https://lm.test' + path, { method, headers: h, body: b }), env); return { status: r.status, j: await r.json() };
 };
 const sha = (s) => createHash('sha256').update(s).digest('base64url');
+let lastKey; const otpH = (to, code) => { const k = env.SIGN_KEY && env.SIGN_KEY.length >= 32 ? env.SIGN_KEY : (lastKey = (sql.prepare("SELECT v FROM meta WHERE k='sign_key'").get() || {}).v || lastKey); return 'h1.' + createHmac('sha256', k).update('otp:' + to + ':' + code).digest('base64url'); };
 const anon = async () => (await go('POST', '/api/anon')).j;
-const login = async (to, tok) => { await go('GET', '/api/hello'); sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(to, sha(to + ':111111'), Date.now() + 600000, Date.now() - 60000); return (await go('POST', '/api/otp/verify', { tok, body: { to, code: '111111' } })).j; };
+const login = async (to, tok) => { await go('GET', '/api/hello'); sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(to, otpH(to, '111111'), Date.now() + 600000, Date.now() - 60000); return (await go('POST', '/api/otp/verify', { tok, body: { to, code: '111111' } })).j; };
 const doc = (p) => JSON.parse(sql.prepare('SELECT data FROM docs WHERE path=?').get(p).data);
 const put = (tok, p, data, m = 'PUT', ip) => go(m, '/api/doc?path=' + encodeURIComponent(p), { tok, body: { data }, ip });
 
@@ -175,17 +176,17 @@ const V = '0531234567';
 // wrong codes from one address: 10 a day lock that address only; the owner, from another address, still logs in
 for (let round = 0; round < 2; round++) {
   sql.prepare('DELETE FROM otp WHERE dest=?').run(V);
-  sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, sha(V + ':222222'), Date.now() + 600000, Date.now() - 60000);
+  sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, otpH(V, '222222'), Date.now() + 600000, Date.now() - 60000);
   for (let i = 0; i < 5; i++) x = await go('POST', '/api/otp/verify', { ip: '6.6.6.6', body: { to: V, code: '000000' } });
   assert.equal(x.j.reason, 'tries');
 }
-sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, sha(V + ':222222'), Date.now() + 600000, Date.now());
+sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V, otpH(V, '222222'), Date.now() + 600000, Date.now());
 x = await go('POST', '/api/otp/verify', { ip: '6.6.6.6', body: { to: V, code: '222222' } }); assert.equal(x.j.reason, 'tries'); // that address is done for today
 x = await go('POST', '/api/otp/verify', { ip: '7.7.7.7', body: { to: V, code: '222222' } }); assert.equal(x.j.ok, true, JSON.stringify(x.j)); // the owner is not
 // 50 wrong tries from many addresses: the phone is locked for the day (the ceiling against guessing)
 const V2 = '0531234568';
-for (let i = 0; i < 10; i++) { sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V2, sha(V2 + ':222222'), Date.now() + 600000, Date.now()); for (let k = 0; k < 5; k++) await go('POST', '/api/otp/verify', { ip: '8.8.' + i + '.1', body: { to: V2, code: '000000' } }); }
-sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V2, sha(V2 + ':222222'), Date.now() + 600000, Date.now());
+for (let i = 0; i < 10; i++) { sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V2, otpH(V2, '222222'), Date.now() + 600000, Date.now()); for (let k = 0; k < 5; k++) await go('POST', '/api/otp/verify', { ip: '8.8.' + i + '.1', body: { to: V2, code: '000000' } }); }
+sql.prepare('INSERT OR REPLACE INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?)').run(V2, otpH(V2, '222222'), Date.now() + 600000, Date.now());
 x = await go('POST', '/api/otp/verify', { ip: '9.9.9.9', body: { to: V2, code: '222222' } }); assert.equal(x.j.reason, 'tries');
 // site-wide: 25 in the test env, then 'busy'
 let busy = null;
