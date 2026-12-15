@@ -14,7 +14,7 @@ async function page({ url = 'https://lifemovie.co.il/#home', pixel = true, store
   for (const [k, v] of Object.entries(store)) w.localStorage.setItem(k, v);
   if (cookie) w.document.cookie = cookie;
   w.LM = { ui: { toast: (m) => { w.__toast = m; } } };
-  w.eval(pixel ? SRC.replace("const META_PIXEL = '';", `const META_PIXEL = '${PIX}';`) : SRC);
+  w.eval(SRC.replace(/const META_PIXEL = '\d*';/, `const META_PIXEL = '${pixel ? PIX : ''}';`));
   if (w.document.readyState === 'loading') await new Promise((r) => w.document.addEventListener('DOMContentLoaded', r));
   return w;
 }

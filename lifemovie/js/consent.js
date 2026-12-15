@@ -6,7 +6,7 @@
 window.LM = window.LM || {};
 (() => {
   const CF_TOKEN = '6dc2db9ef3d944b0b49e44c005bafec3'; // Cloudflare Web Analytics site token for lifemovie.co.il (public by design)
-  const META_PIXEL = ''; // the Meta Pixel (dataset) ID from Events Manager, digits only. Empty = no pixel and no banner.
+  const META_PIXEL = '1909761373603371'; // the Meta Pixel (dataset) ID from Events Manager, digits only. Empty = no pixel and no banner.
   const CONSENT_VER = '1';
   const KEY = 'lm_consent';
   const live = /^(www\.)?lifemovie\.co\.il$|\.workers\.dev$/.test(location.hostname) && location.protocol === 'https:';
