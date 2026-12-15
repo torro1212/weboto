@@ -23,7 +23,7 @@ window.LM = window.LM || {};
   <footer class="foot"><div class="wrap">
     <div class="stack"><img src="media/brand/logo-light.png" alt="LifeMovie"><p>כשהחיים הופכים לסרט. סרטי חיים קולנועיים בהתאמה אישית.</p></div>
     <div class="stack small"><p>${ic('shield', 's')} החומרים נשמרים באחסון פרטי, נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית לאחר המסירה לפי המדיניות.</p>
-    <p><a href="#terms">תקנון</a> · <a href="#privacy">מדיניות פרטיות</a> · <a href="#accessibility">הצהרת נגישות</a> · <a href="#music">מדיניות מוזיקה</a> · <a href="#declaration">הצהרת המזמין</a> · <a href="#takedown">בקשה להסרת תוכן</a></p>
+    <p><a href="#terms">תקנון</a> · <a href="#privacy">מדיניות פרטיות</a> · <a href="#accessibility">הצהרת נגישות</a> · <a href="#music">מדיניות מוזיקה</a> · <a href="#declaration">הצהרת המזמין</a> · <a href="#takedown">בקשה להסרת תוכן</a>${LM.consent ? LM.consent.footerLink() : ''}</p>
     <p>© ${esc((S.cfg && S.cfg.legal && S.cfg.legal.bizName) || 'LifeMovie')} · כל הזכויות שמורות</p></div>
   </div></footer>`;
 
@@ -771,6 +771,7 @@ window.LM = window.LM || {};
       const paid = patch.payment.status === 'paid';
       if (paid) { const p2 = LM.flow.materialsDone(merged, S.cfg); await LM.data.patch(LM.data.uid, o.id, p2); merged = U.merge(merged, p2); }
       S.mine = S.mine.map((x) => (x.id === o.id ? merged : x)); // cloud docs are frozen: replace, never mutate
+      if (paid && LM.track) LM.track.purchase(o, patch.payment.amount != null ? patch.payment.amount : LM.pricing(o, S.cfg).total); // ad measurement, only with consent
       W.o = null; location.hash = '#track-' + o.id;
       ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
         <h2 style="font-size:26px">${paid ? 'התשלום התקבל' : 'ההזמנה התקבלה'}</h2><p class="muted" style="margin:10px 0 18px">מספר הזמנה: ${U.ltr(o.code)}. ${paid ? 'הסטודיו מתחיל לעבוד על הסרט. אפשר לעקוב ולהוסיף חומרים מהאזור האישי.' : 'נעדכן אתכם כשהתשלום יאושר.'}</p>
@@ -1211,7 +1212,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.0', LEGAL_DATE = '14.12.2026';
+  const LEGAL_VER = '2.1', LEGAL_DATE = '15.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   const LEGAL = { terms: 'תקנון', privacy: 'מדיניות פרטיות', accessibility: 'הצהרת נגישות', declaration: 'הצהרת המזמין', music: 'מדיניות מוזיקה', takedown: 'בקשה להסרת תוכן' };
   const legalCache = {};

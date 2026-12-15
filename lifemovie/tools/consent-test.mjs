@@ -1,0 +1,113 @@
+// Cookie choice, visit statistics and ad measurement (js/consent.js) in a simulated browser.
+// Run: node tools/consent-test.mjs <lifemovie dir>   (needs jsdom: NODE_PATH=<dir with node_modules/jsdom>)
+import fs from 'node:fs'; import { createRequire } from 'node:module';
+const require = createRequire(process.env.NODE_PATH ? process.env.NODE_PATH + '/' : import.meta.url);
+const { JSDOM } = require('jsdom');
+const dir = process.argv[2] || '.';
+const SRC = fs.readFileSync(`${dir}/js/consent.js`, 'utf8');
+const PIX = '123456789012345';
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else console.log('ok  ', m); };
+
+async function page({ url = 'https://lifemovie.co.il/#home', pixel = true, store = {}, cookie = '' } = {}) {
+  const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><div id="app"></div></body></html>', { url, runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  for (const [k, v] of Object.entries(store)) w.localStorage.setItem(k, v);
+  if (cookie) w.document.cookie = cookie;
+  w.LM = { ui: { toast: (m) => { w.__toast = m; } } };
+  w.eval(pixel ? SRC.replace("const META_PIXEL = '';", `const META_PIXEL = '${PIX}';`) : SRC);
+  if (w.document.readyState === 'loading') await new Promise((r) => w.document.addEventListener('DOMContentLoaded', r));
+  return w;
+}
+const q = (w) => (w.fbq && w.fbq.queue ? w.fbq.queue.map((a) => Array.from(a)) : []);
+const tracks = (w, ev) => q(w).filter((a) => a[0] === 'track' && a[1] === ev);
+const hash = (w, h) => { w.location.hash = h; w.dispatchEvent(new w.HashChangeEvent('hashchange')); };
+const scripts = (w) => Array.from(w.document.querySelectorAll('script')).map((s) => s.src);
+
+// 1. no pixel ID yet: statistics only, nothing to choose
+let w = await page({ pixel: false });
+const cf = w.document.querySelector('script[data-cf-beacon]');
+ok(cf && cf.src === 'https://static.cloudflareinsights.com/beacon.min.js', 'statistics script loads on the live site');
+ok(cf && JSON.parse(cf.getAttribute('data-cf-beacon')).token === '6dc2db9ef3d944b0b49e44c005bafec3', 'statistics script carries the site token');
+ok(!w.document.getElementById('ckBanner'), 'no banner without a pixel');
+ok(w.LM.consent.footerLink() === '', 'no footer link without a pixel');
+ok(!scripts(w).some((s) => s.includes('facebook')), 'no Meta script without a pixel');
+
+// 2. localhost / tests: nothing third-party at all
+w = await page({ url: 'http://localhost:8787/#home' });
+ok(!w.document.querySelector('script[data-cf-beacon]') && !scripts(w).some((s) => s.includes('facebook')), 'nothing loads off the live site');
+
+// 3. first visit with a pixel: banner, and Meta waits
+w = await page();
+const b = w.document.getElementById('ckBanner');
+ok(!!b, 'banner shows on first visit');
+ok(b && b.getAttribute('role') === 'region' && b.getAttribute('aria-label') === 'בחירת עוגיות', 'banner is a labelled region');
+ok(b && b.querySelectorAll('button').length === 2 && b.querySelector('a[href="#privacy"]'), 'banner has two buttons and the privacy link');
+ok(!w.fbq && !scripts(w).some((s) => s.includes('facebook')), 'Meta does not load before a choice');
+ok(w.LM.consent.footerLink().includes('data-cookie-settings'), 'footer link offered');
+
+// 4. "only necessary"
+b.querySelector('[data-ck="0"]').click();
+ok(!w.document.getElementById('ckBanner'), 'banner closes after "only necessary"');
+ok(JSON.parse(w.localStorage.getItem('lm_consent')).ads === false, 'refusal saved');
+ok(!w.fbq, 'Meta still not loaded after refusal');
+w = await page({ store: { lm_consent: w.localStorage.getItem('lm_consent') } });
+ok(!w.document.getElementById('ckBanner') && !w.fbq, 'refusal remembered on the next visit');
+
+// 5. accept
+w = await page();
+w.document.querySelector('#ckBanner [data-ck="1"]').click();
+const saved = JSON.parse(w.localStorage.getItem('lm_consent'));
+ok(saved.ads === true && saved.ver === '1' && !isNaN(Date.parse(saved.at)), 'consent saved with date and version');
+ok(scripts(w).includes('https://connect.facebook.net/en_US/fbevents.js'), 'Meta script loads after consent');
+const Q = q(w);
+ok(Q.some((a) => a[0] === 'set' && a[1] === 'autoConfig' && a[2] === false && a[3] === PIX), 'automatic form and button scanning off');
+ok(Q.some((a) => a[0] === 'consent' && a[1] === 'grant'), 'consent granted to Meta');
+ok(Q.some((a) => a[0] === 'init' && a[1] === PIX && a.length === 2), 'init with the pixel ID and no customer data');
+ok(tracks(w, 'PageView').length === 1, 'one page view on accept');
+ok(w.fbq.disablePushState === true, "Meta's own automatic page views are off");
+
+// 6. which pages are measured
+hash(w, '#draft-abc123'); hash(w, '#track-abc123'); hash(w, '#my'); hash(w, '#studio-orders'); hash(w, '#edit-abc-1');
+ok(tracks(w, 'PageView').length === 1, 'no page views on order, personal area or studio pages');
+hash(w, '#start');
+ok(tracks(w, 'PageView').length === 2 && tracks(w, 'InitiateCheckout').length === 1, 'order form: page view + start of order');
+hash(w, '#home'); hash(w, '#start');
+ok(tracks(w, 'InitiateCheckout').length === 1, 'start of order counted once per visit');
+
+// 7. purchase: amount only
+w.LM.track.purchase({ id: 'o1', code: 'LM-1042', pkg: 'premium', contact: { name: 'דנה', phone: '0501234567', email: 'd@x.co' }, hero: { name: 'סבא' } }, 1290);
+const p = tracks(w, 'Purchase')[0];
+ok(p && p[2].value === 1290 && p[2].currency === 'ILS' && p[3].eventID === 'order-LM-1042', 'purchase sent with amount, currency and order code');
+ok(p && !/דנה|0501234567|d@x\.co|סבא/.test(JSON.stringify(p)), 'purchase carries no name, phone, email or story');
+
+// 8. returning visitor who accepted: no banner, Meta loads
+w = await page({ store: { lm_consent: JSON.stringify(saved) } });
+ok(!w.document.getElementById('ckBanner') && scripts(w).some((s) => s.includes('fbevents')), 'consent remembered on the next visit');
+
+// 9. change of mind from the footer link
+w = await page({ store: { lm_consent: JSON.stringify(saved) }, cookie: '_fbp=fb.1.123.456; path=/' });
+ok(w.document.cookie.includes('_fbp'), '(setup) Meta cookie present');
+const a = w.document.createElement('a'); a.href = '#'; a.setAttribute('data-cookie-settings', ''); w.document.body.appendChild(a); a.click();
+ok(!!w.document.getElementById('ckBanner'), 'footer link reopens the choice');
+w.document.querySelector('#ckBanner [data-ck="0"]').click();
+ok(q(w).some((x) => x[0] === 'consent' && x[1] === 'revoke'), 'consent revoked at Meta');
+ok(!w.document.cookie.includes('_fbp'), 'Meta cookie deleted');
+ok(JSON.parse(w.localStorage.getItem('lm_consent')).ads === false, 'withdrawal saved');
+
+// 10. the studio is not asked; a new text version asks again
+w = await page({ url: 'https://lifemovie.co.il/#studio' });
+ok(!w.document.getElementById('ckBanner'), 'no banner in the studio');
+w = await page({ store: { lm_consent: JSON.stringify({ ads: true, at: '2026-01-01T00:00:00Z', ver: '0' }) } });
+ok(!!w.document.getElementById('ckBanner') && !w.fbq, 'an old consent version asks again and loads nothing');
+
+// 11. the site's CSP lets these hosts in, and nothing else new
+const hdr = fs.readFileSync(`${dir}/_headers`, 'utf8');
+const csp = (hdr.match(/Content-Security-Policy: (.*)/) || [])[1] || '';
+const dirOf = (n) => (csp.split(';').map((s) => s.trim()).find((s) => s.startsWith(n + ' ')) || '');
+ok(dirOf('script-src') === "script-src 'self' https://static.cloudflareinsights.com https://connect.facebook.net", 'CSP script-src');
+ok(dirOf('connect-src').includes('https://cloudflareinsights.com') && dirOf('connect-src').includes('https://www.facebook.com'), 'CSP connect-src');
+ok(dirOf('img-src').includes('https://www.facebook.com'), 'CSP img-src');
+ok(!/unsafe-inline/.test(dirOf('script-src')), 'still no inline scripts');
+
+if (fails) { console.error(fails + ' failed'); process.exit(1); }
+console.log('consent passed');

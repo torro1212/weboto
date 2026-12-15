@@ -696,3 +696,12 @@ fieldset.aware{border:0;padding:0;margin:0;display:grid;gap:10px}fieldset.aware 
 .legal-body ol{padding-inline-start:22px;margin:6px 0 10px}.legal-body li.cont{list-style:none}.legal-body ul.boxes{list-style:none;padding-inline-start:4px}
 .tbl-wrap{overflow-x:auto;margin:10px 0 14px}.legal-tbl{border-collapse:collapse;width:100%;font-size:14px}.legal-tbl th,.legal-tbl td{border:1px solid var(--line2);padding:8px 10px;text-align:start;vertical-align:top}.legal-tbl th{background:var(--ivory)}
 .txdoc{white-space:pre-wrap;font-size:14px;line-height:1.7;background:var(--ivory);border-radius:10px;padding:14px;margin-top:10px;max-height:420px;overflow:auto}
+/* cookie choice (js/consent.js): above the order bar, below dialogs */
+.ck-banner{position:fixed;inset-inline:0;bottom:0;z-index:90;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+.ck-in{pointer-events:auto;max-width:720px;margin:0 auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(14,27,61,.22);padding:14px 16px;display:grid;gap:6px}
+.ck-t{margin:0;font-size:16px}.ck-p{margin:0;font-size:14.5px;line-height:1.55;color:var(--ink2)}.ck-p a{color:var(--goldT);font-weight:600}
+.ck-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ck-btns .btn{flex:1 1 150px}
+/* it never hides the order form's next/pay bar or the bottom tabs */
+body:has(.wz-bar) .ck-banner{bottom:calc(72px + env(safe-area-inset-bottom))}
+body:has(.tabbar) .ck-banner{bottom:calc(58px + env(safe-area-inset-bottom))}
+@media(max-width:420px){.ck-in{padding:12px 14px}.ck-p{font-size:14px}}
