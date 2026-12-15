@@ -285,7 +285,7 @@ window.LM = window.LM || {};
       </div>
       <div class="prog"><i style="width:${pct}%"></i></div>
       <div class="wrap"><nav class="wz-steps" aria-label="שלבי ההזמנה">${steps.map((i, k) => `<button type="button" data-go="${i}" ${i === W.step ? 'aria-current="step"' : ''} class="${i === W.step ? 'on' : stepDone(i) ? 'done' : ''}" ${locked(i) ? 'disabled' : ''}>${stepDone(i) && i !== W.step ? '✓ ' : ''}${k + 1}. ${STEPS[i].label}</button>`).join('')}</nav></div></header>
-      <main class="wz-body" id="wzBody"><h1 class="sr-only">הזמנת סרט · שלב ${pos + 1} מתוך ${steps.length}: ${st.label}</h1>${body(st.id)}</main>
+      <main class="wz-body" id="wzBody" data-clarity-mask="true"><h1 class="sr-only">הזמנת סרט · שלב ${pos + 1} מתוך ${steps.length}: ${st.label}</h1>${body(st.id)}</main>
       <div class="wz-bar" role="region" aria-label="מחיר וניווט בין השלבים"><div class="in-bar">
         <div class="wz-price" id="wzPrice">${priceInner()}</div>
         ${pos > 0 ? `<button class="btn ghost prev" data-prev aria-label="הקודם">${ic('right', 's')}<span class="hide-xs"> הקודם</span></button>` : ''}
@@ -294,6 +294,7 @@ window.LM = window.LM || {};
       </div></div>
     </div>`;
     paintSave(); bindWizard(st.id);
+    if (!W.edit && LM.track && LM.track.step) LM.track.step(st.id); // which step, for the drop-off funnel (only with consent)
     window.scrollTo({ top: 0 });
     ui.centerTab(document.querySelector('.wz-steps .on'));
   }
@@ -354,12 +355,12 @@ window.LM = window.LM || {};
     const ex = C.extrasFor(o);
     return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. התשלום רק בסוף, אחרי הסיפור והתמונות.</p>
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
-      <div class="pk-pick" role="group" aria-label="חבילות">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
+      <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>מוכן תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי תוספות.</p>
-      ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras">${ex.map((e) => { const pr = LM.extraUnit(e, o, S.cfg); if (e.max) return qtyRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
+      ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras" data-clarity-unmask="true">${ex.map((e) => { const pr = LM.extraUnit(e, o, S.cfg); if (e.max) return qtyRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
 </div>` : ''}
       <h3 class="st-title wz-sec">לאן לשלוח עדכונים?</h3><p class="small muted">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
       <div class="grid2 contact-grid">
@@ -650,7 +651,7 @@ window.LM = window.LM || {};
   async function sendCode(channel) {
     const o = W.o; const to = channel === 'email' ? String(o.contact.email).trim().toLowerCase() : U.normPhone(o.contact.phone);
     const btn = document.querySelector('[data-next]'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> שולחים קוד…'; }
-    try { const r = await LM.auth.send({ channel, to }); W.otp = { channel, to, mock: r.mockCode || '', code: '', err: '' }; }
+    try { const r = await LM.auth.send({ channel, to }); W.otp = { channel, to, mock: r.mockCode || '', code: '', err: '' }; if (LM.track) LM.track.event('code_sent'); }
     catch (e) { console.error(e); ui.toast(sendErr(e), 'err'); }
     redraw(); setTimeout(() => document.getElementById('otpCode')?.focus(), 50);
     if (W.otp && W.otp.channel === 'sms') LM.auth.listenSms();
@@ -659,7 +660,8 @@ window.LM = window.LM || {};
     const o = W.o; const code = (document.getElementById('otpCode') || {}).value || '';
     if (!/^\d{6}$/.test(code.trim())) { W.otp.err = 'הקוד הוא 6 ספרות'; return redraw(); }
     const r = await LM.auth.verify({ to: W.otp.to, code, order: o.id });
-    if (!r.ok) { W.otp.err = r.reason === 'expired' ? 'הקוד פג תוקף. שלחו קוד חדש' : r.reason === 'tries' ? 'יותר מדי ניסיונות. שלחו קוד חדש' : 'הקוד לא נכון'; W.otp.code = code; return redraw(); }
+    if (!r.ok) { if (LM.track) LM.track.event('code_wrong'); W.otp.err = r.reason === 'expired' ? 'הקוד פג תוקף. שלחו קוד חדש' : r.reason === 'tries' ? 'יותר מדי ניסיונות. שלחו קוד חדש' : 'הקוד לא נכון'; W.otp.code = code; return redraw(); }
+    if (LM.track) LM.track.event('code_ok');
     o.contact.verified = { to: W.otp.to, via: W.otp.channel, at: U.now() };
     LM.auth.setSession({ to: W.otp.to, via: W.otp.channel, at: U.now(), token: r.token || null });
     W.otp = null; await save(['contact'], true); go(S_STORY);
@@ -667,7 +669,7 @@ window.LM = window.LM || {};
   async function next() {
     const id = STEPS[W.step].id;
     if (id === 'start' && !W.edit && W.otp) return checkCode();
-    if (!validate(id)) { redraw(); focusErr(); return; }
+    if (!validate(id)) { if (!W.edit && LM.track) LM.track.event('form_error_' + id); redraw(); focusErr(); return; }
     const steps = stepList(); const i = steps.indexOf(W.step);
     if (W.edit) { if (i === steps.length - 1) return finish(); return go(steps[i + 1]); }
     if (id === 'start') { if (!verified(W.o) && byLogin(W.o)) { const t = LM.auth.session().to; W.o.contact.verified = { to: t, via: t.includes('@') ? 'email' : 'sms', at: U.now() }; if (W.created) await save(['contact'], true); } if (!W.created) await save(null, true); if (!verified(W.o)) return sendCode('sms'); }
@@ -685,6 +687,7 @@ window.LM = window.LM || {};
   async function later() {
     await flush(); await save(null, true);
     const paid = W.edit;
+    if (!paid && LM.track) LM.track.event('saved_for_later');
     ui.modal(`<div class="mh"><h2>${paid ? 'השינויים נשמרו' : 'הטיוטה נשמרה'}</h2><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div>
       <ul class="later-list">${paid ? '<li>אפשר להמשיך להשלים את הסיפור והתמונות מדף ההזמנה, בכל זמן.</li>' : `<li>כל מה שמילאתם שמור בחשבון שלכם.</li><li>כדי לחזור: נכנסים ל"ההזמנות שלי" עם קוד שנשלח לטלפון, ולוחצים "המשך".</li><li>טיוטה שלא שולמה נמחקת ${DRAFT_DAYS} יום אחרי השינוי האחרון, יחד עם התמונות שהועלו.</li>`}</ul>
       <div class="row" style="margin-top:18px;justify-content:flex-end"><button class="btn ghost" data-close>להמשיך עכשיו</button><a class="btn" href="${paid ? '#track-' + esc(W.o.id) : '#my'}" data-close>${paid ? 'לדף ההזמנה' : 'להזמנות שלי'}</a></div>`);
@@ -727,7 +730,7 @@ window.LM = window.LM || {};
       } catch (e) { console.error(e); failed++; ph[i].innerHTML = '<span class="tiny" style="color:var(--bad);padding:6px">לא נתמך</span>'; }
     };
     for (let i = 0; i < list.length; i += 3) await Promise.all(list.slice(i, i + 3).map((f, k) => work(f, i + k)));
-    if (done) ui.toast(`${done} תמונות נוספו`);
+    if (done) { ui.toast(`${done} תמונות נוספו`); if (!W.edit && LM.track) LM.track.event('photos_added'); }
     if (failed) ui.toast(`${failed} תמונות לא נקלטו. נסו JPG או PNG`, 'err');
     redraw();
   }
@@ -760,6 +763,7 @@ window.LM = window.LM || {};
     if (!validate('start') || !verified(o)) { W.step = S_START; renderWizard(); focusErr(); return; }
     if (!validate('story')) { W.step = S_STORY; renderWizard(); focusErr(); return; }
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span> מעבירים לתשלום…';
+    if (LM.track) LM.track.event('pay_clicked');
     try {
       await save(null, true);
       let res;
@@ -778,13 +782,14 @@ window.LM = window.LM || {};
         <button class="btn gold block" data-close>לדף ההזמנה</button></div>`);
     } catch (e) {
       if (e && e.code === 'provider') { // payment is not open yet: the order stays saved as a draft
+        if (LM.track) LM.track.event('pay_not_open');
         btn.disabled = false; btn.innerHTML = `לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}`;
         ui.modal(`<div style="text-align:center;padding:10px 4px"><h2 style="font-size:24px">התשלום באתר ייפתח בקרוב</h2>
           <p class="muted" style="margin:10px 0 18px">עדיין אי אפשר לשלם כאן, ולא חויבתם. ההזמנה שלכם שמורה, ואפשר לחזור אליה ולשלם דרך "ההזמנות שלי" ברגע שהתשלום ייפתח.</p>
           <button class="btn gold block" data-close>הבנתי</button></div>`);
         return;
       }
-      console.error(e); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום לא הושלם, נסו שוב', 'err');
+      console.error(e); if (LM.track) LM.track.event('pay_failed'); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום לא הושלם, נסו שוב', 'err');
     }
   }
 
@@ -1221,7 +1226,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.1', LEGAL_DATE = '15.12.2026';
+  const LEGAL_VER = '2.2', LEGAL_DATE = '15.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

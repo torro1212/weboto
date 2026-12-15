@@ -6,15 +6,16 @@ const { JSDOM } = require('jsdom');
 const dir = process.argv[2] || '.';
 const SRC = fs.readFileSync(`${dir}/js/consent.js`, 'utf8');
 const PIX = '123456789012345';
+const CLA = 'abc123xyz9';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else console.log('ok  ', m); };
 
-async function page({ url = 'https://lifemovie.co.il/#home', pixel = true, store = {}, cookie = '' } = {}) {
+async function page({ url = 'https://lifemovie.co.il/#home', pixel = true, clarity = false, store = {}, cookie = '' } = {}) {
   const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><div id="app"></div></body></html>', { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   for (const [k, v] of Object.entries(store)) w.localStorage.setItem(k, v);
   if (cookie) w.document.cookie = cookie;
   w.LM = { ui: { toast: (m) => { w.__toast = m; } } };
-  w.eval(SRC.replace(/const META_PIXEL = '\d*';/, `const META_PIXEL = '${pixel ? PIX : ''}';`));
+  w.eval(SRC.replace(/const META_PIXEL = '\d*';/, `const META_PIXEL = '${pixel ? PIX : ''}';`).replace(/const CLARITY_ID = '[a-z0-9]*';/i, `const CLARITY_ID = '${clarity ? CLA : ''}';`));
   if (w.document.readyState === 'loading') await new Promise((r) => w.document.addEventListener('DOMContentLoaded', r));
   return w;
 }
@@ -104,10 +105,63 @@ ok(!!w.document.getElementById('ckBanner') && !w.fbq, 'an old consent version as
 const hdr = fs.readFileSync(`${dir}/_headers`, 'utf8');
 const csp = (hdr.match(/Content-Security-Policy: (.*)/) || [])[1] || '';
 const dirOf = (n) => (csp.split(';').map((s) => s.trim()).find((s) => s.startsWith(n + ' ')) || '');
-ok(dirOf('script-src') === "script-src 'self' https://static.cloudflareinsights.com https://connect.facebook.net", 'CSP script-src');
+ok(dirOf('script-src') === "script-src 'self' https://static.cloudflareinsights.com https://connect.facebook.net https://*.clarity.ms", 'CSP script-src');
+ok(dirOf('connect-src').includes('https://*.clarity.ms') && dirOf('img-src').includes('https://*.clarity.ms'), 'CSP lets Clarity send and show');
 ok(dirOf('connect-src').includes('https://cloudflareinsights.com') && dirOf('connect-src').includes('https://www.facebook.com'), 'CSP connect-src');
 ok(dirOf('img-src').includes('https://www.facebook.com'), 'CSP img-src');
 ok(!/unsafe-inline/.test(dirOf('script-src')), 'still no inline scripts');
+
+// 12. Microsoft Clarity: same "מאשר/ת", masks, order-form funnel
+const cq = (w) => (w.clarity && w.clarity.q ? w.clarity.q.map((a) => Array.from(a)) : []);
+const cev = (w) => cq(w).filter((a) => a[0] === 'event').map((a) => a[1]);
+w = await page({ clarity: true });
+ok(!scripts(w).some((s) => s.includes('clarity')) && !w.clarity, 'Clarity does not load before a choice');
+ok(/Microsoft Clarity/.test(w.document.getElementById('ckBanner').textContent) && /Meta/.test(w.document.getElementById('ckBanner').textContent), 'banner names both Meta and Clarity');
+ok(!w.document.getElementById('app').hasAttribute('data-clarity-mask'), 'home page is not masked');
+hash(w, '#my'); ok(w.document.getElementById('app').getAttribute('data-clarity-mask') === 'true', 'personal area masked whole');
+hash(w, '#track-abc'); ok(w.document.getElementById('app').getAttribute('data-clarity-mask') === 'true', 'order page masked whole');
+hash(w, '#edit-abc-1'); ok(w.document.getElementById('app').getAttribute('data-clarity-mask') === 'true', 'paid order editing masked whole');
+hash(w, '#studio-orders'); ok(w.document.getElementById('app').getAttribute('data-clarity-mask') === 'true', 'studio masked whole');
+hash(w, '#start'); ok(!w.document.getElementById('app').hasAttribute('data-clarity-mask'), 'order form not masked whole (its body masks itself)');
+hash(w, '#draft-ord-abc'); ok(!w.document.getElementById('app').hasAttribute('data-clarity-mask'), 'draft form not masked whole');
+w.LM.track.step('start'); w.LM.track.event('code_sent');
+ok(!w.clarity, 'no step events before consent');
+w.document.querySelector('#ckBanner [data-ck="1"]').click();
+ok(scripts(w).includes('https://www.clarity.ms/tag/' + CLA), 'Clarity loads after consent');
+ok(cq(w).some((a) => a[0] === 'consentv2' && a[1].analytics_Storage === 'granted' && a[1].ad_Storage === 'denied'), 'Clarity told: analytics yes, ads no');
+ok(cev(w).includes('step_1_package_details'), 'step already open is reported once Clarity loads');
+ok(JSON.parse(w.localStorage.getItem('lm_consent')).ver === '2', 'consent version 2 with Clarity');
+w.LM.track.step('start'); ok(cev(w).filter((e) => e === 'step_1_package_details').length === 1, 'a redraw of the same step is not counted again');
+w.LM.track.event('code_sent'); w.LM.track.event('code_ok');
+w.LM.track.step('story'); w.LM.track.step('photos'); w.LM.track.event('photos_added'); w.LM.track.step('pay'); w.LM.track.event('pay_clicked'); w.LM.track.event('pay_not_open');
+w.LM.track.event('Dana 0501234567');
+ok(JSON.stringify(cev(w)) === JSON.stringify(['step_1_package_details', 'code_sent', 'code_ok', 'step_2_story', 'step_3_photos', 'photos_added', 'step_4_payment', 'pay_clicked', 'pay_not_open']), 'funnel events in order, unknown names dropped');
+ok(cq(w).some((a) => a[0] === 'upgrade'), 'recordings of order-form visits are kept');
+w.LM.track.purchase({ id: 'o1', code: 'LM-1', pkg: 'story', contact: { name: 'דנה' } }, 990);
+ok(cev(w).includes('payment_done'), 'payment reported to Clarity');
+ok(!/דנה|0501234567/.test(JSON.stringify(cq(w))), 'nothing personal sent to Clarity');
+ok(!cq(w).some((a) => a[0] === 'identify'), 'no identify call');
+
+// 13. Clarity accepted earlier: loads; an old (Meta-only) consent asks again
+const saved2 = w.localStorage.getItem('lm_consent');
+w = await page({ clarity: true, store: { lm_consent: saved2 } });
+ok(!w.document.getElementById('ckBanner') && scripts(w).some((s) => s.includes('clarity.ms/tag')), 'Clarity consent remembered');
+w = await page({ clarity: true, store: { lm_consent: JSON.stringify(saved) } });
+ok(!!w.document.getElementById('ckBanner') && !w.clarity && !w.fbq, 'a Meta-only consent is asked again once Clarity is on');
+w = await page({ clarity: true, pixel: false });
+ok(/Microsoft Clarity/.test(w.document.getElementById('ckBanner').textContent) && !/Meta/.test(w.document.getElementById('ckBanner').textContent), 'Clarity alone: banner names only Clarity');
+w = await page({ clarity: false });
+ok(!w.document.getElementById('app').hasAttribute('data-clarity-mask') && !/Clarity/.test(w.document.getElementById('ckBanner').textContent), 'no Clarity ID: nothing about Clarity');
+w = await page({ url: 'http://localhost:8787/#home', clarity: true, store: { lm_consent: saved2 } });
+ok(!scripts(w).some((s) => s.includes('clarity')), 'Clarity does not load off the live site');
+
+// 14. withdrawal: Clarity told, its cookies deleted, page reloads
+w = await page({ clarity: true, store: { lm_consent: saved2 }, cookie: '_clck=abc; path=/' });
+w.document.cookie = '_clsk=def; path=/';
+const a2 = w.document.createElement('a'); a2.href = '#'; a2.setAttribute('data-cookie-settings', ''); w.document.body.appendChild(a2); a2.click();
+w.document.querySelector('#ckBanner [data-ck="0"]').click();
+ok(cq(w).some((x) => x[0] === 'consentv2' && x[1].analytics_Storage === 'denied') && cq(w).some((x) => x[0] === 'consent' && x[1] === false), 'Clarity told consent is withdrawn');
+ok(!/_clck|_clsk/.test(w.document.cookie), 'Clarity cookies deleted');
 
 if (fails) { console.error(fails + ' failed'); process.exit(1); }
 console.log('consent passed');

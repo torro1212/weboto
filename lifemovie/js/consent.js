@@ -1,16 +1,22 @@
-/* LifeMovie — visit statistics and ad measurement, with a cookie choice
+/* LifeMovie — visit statistics, ad measurement and visit recordings, with a cookie choice
    - Cloudflare Web Analytics: counts visits, where they came from, country and device. No cookies, nothing that identifies a visitor, so it needs no consent.
    - Meta Pixel (Facebook / Instagram ads): sets Meta cookies and tells Meta about the visit, so it loads ONLY after the visitor taps "מאשר/ת".
-     Until META_PIXEL is filled in there is nothing that needs consent, so no banner is shown and the footer link stays hidden.
-   The choice is kept in localStorage (lm_consent) with its date and text version; changing CONSENT_VER asks everyone again. */
+   - Microsoft Clarity: records how a visitor moves through the site (pages, clicks, scrolling) and shows heatmaps, so it also loads ONLY after "מאשר/ת".
+     What is typed, the customer's photos and everything inside the order form are masked (data-clarity-mask) and never leave the browser;
+     the personal area, order pages and the studio are masked whole. The order form reports its steps as Clarity events, for a drop-off funnel.
+   Until META_PIXEL or CLARITY_ID is filled in there is nothing that needs consent, so no banner is shown and the footer link stays hidden.
+   The choice is kept in localStorage (lm_consent) with its date and text version; a new CONSENT_VER asks everyone again. */
 window.LM = window.LM || {};
 (() => {
   const CF_TOKEN = '6dc2db9ef3d944b0b49e44c005bafec3'; // Cloudflare Web Analytics site token for lifemovie.co.il (public by design)
   const META_PIXEL = '1909761373603371'; // the Meta Pixel (dataset) ID from Events Manager, digits only. Empty = no pixel and no banner.
-  const CONSENT_VER = '1';
+  const CLARITY_ID = ''; // the Microsoft Clarity project ID (Settings > Overview), letters and digits. Empty = no recordings.
+  const clarityOn = /^[a-z0-9]{6,20}$/i.test(CLARITY_ID);
+  const CONSENT_VER = clarityOn ? '2' : '1'; // Clarity widens what "מאשר/ת" covers, so everyone is asked again once it is on
   const KEY = 'lm_consent';
   const live = /^(www\.)?lifemovie\.co\.il$|\.workers\.dev$/.test(location.hostname) && location.protocol === 'https:';
   const pixelOn = /^\d{6,20}$/.test(META_PIXEL);
+  const askOn = pixelOn || clarityOn; // is there anything that needs a choice
 
   // routes whose address carries an order id, a login target or the studio: no ad events there
   const PUBLIC = /^(home|start|terms|privacy|accessibility|declaration|music|takedown)?$/;
@@ -19,7 +25,9 @@ window.LM = window.LM || {};
   const read = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && c.ver === CONSENT_VER ? c : null; } catch (e) { return null; } };
   const write = (ads) => { try { localStorage.setItem(KEY, JSON.stringify({ ads: !!ads, at: new Date().toISOString(), ver: CONSENT_VER })); } catch (e) { /* private mode: the choice lasts this visit */ } };
   let choice = read();
-  const adsOk = () => pixelOn && !!(choice && choice.ads);
+  const agreed = () => !!(choice && choice.ads); // "ads" is the stored name of the one "מאשר/ת" choice
+  const adsOk = () => pixelOn && agreed();
+  const recOk = () => clarityOn && agreed();
 
   // ---- Cloudflare Web Analytics (cookieless) ----
   function loadCf() {
@@ -65,48 +73,102 @@ window.LM = window.LM || {};
 
   // a paid order: amount and currency only, never names, phone, email or the story
   function purchase(o, amount) {
+    if (o) event('payment_done');
     if (!fbLoaded || !o) return;
     const v = Math.max(0, Math.round(+amount || 0));
     window.fbq('track', 'Purchase', { value: v, currency: 'ILS', content_type: 'product', content_ids: [String(o.pkg || 'film')] }, { eventID: 'order-' + String(o.code || o.id) });
   }
 
+  // ---- Microsoft Clarity (after consent only) ----
+  // pages that hold a customer's own details are masked whole; the order form masks its own body
+  const OPEN = /^(home|start|draft-[\w-]+|terms|privacy|accessibility|declaration|music|takedown)?$/;
+  function maskRoute() {
+    const app = document.getElementById('app'); if (!app) return;
+    if (OPEN.test(route())) app.removeAttribute('data-clarity-mask'); else app.setAttribute('data-clarity-mask', 'true');
+  }
+  let clLoaded = false;
+  const cl = (...a) => { if (clLoaded && window.clarity) { try { window.clarity(...a); } catch (e) { /* ignore */ } } };
+  function loadClarity() {
+    if (clLoaded || !recOk() || !live) return;
+    clLoaded = true;
+    /* Clarity's standard loader, as a file (the site's CSP allows no inline scripts) */
+    window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
+    const s = document.createElement('script'); s.async = true; s.src = 'https://www.clarity.ms/tag/' + CLARITY_ID;
+    document.head.appendChild(s);
+    // analytics only: no Microsoft Advertising cookie
+    cl('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
+    if (/^(start|draft-)/.test(route())) step(null); // the order form was already open
+  }
+  function revokeClarity() {
+    cl('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' });
+    cl('consent', false); // Clarity erases its own cookies
+    const host = location.hostname.replace(/^www\./, '');
+    for (const name of ['_clck', '_clsk']) for (const d of ['', '; domain=' + host, '; domain=.' + host]) document.cookie = `${name}=; Max-Age=0; path=/${d}`;
+  }
+
+  // the order form's steps, as Clarity events (for a funnel). No names, phone, email, story or photos, only which step.
+  const STEP_EVENT = { start: 'step_1_package_details', story: 'step_2_story', photos: 'step_3_photos', pay: 'step_4_payment' };
+  let lastStep = '';
+  function step(id) {
+    if (id) lastStep = id;
+    if (!clLoaded || !lastStep) return;
+    const key = lastStep + '|' + location.hash;
+    if (step.sent === key) return; // a redraw of the same step is not a new step
+    step.sent = key;
+    if (lastStep === 'start') cl('upgrade', 'order form'); // keep the recording of every visit that opens the order form
+    cl('event', STEP_EVENT[lastStep]);
+  }
+  const EVENTS = new Set(['code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos', 'saved_for_later', 'photos_added', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done']);
+  const event = (name) => { if (EVENTS.has(name)) cl('event', name); };
+
   // ---- the banner ----
+  function bannerText() {
+    const meta = 'של Meta (פייסבוק ואינסטגרם) כדי לדעת אילו מהמודעות שלנו עובדות';
+    const ms = 'של Microsoft Clarity כדי לראות איך גולשים באתר, איפה לוחצים ואיפה נתקעים, ולשפר אותו. מה שמקלידים והתמונות שלכם מוסתרים';
+    if (pixelOn && clarityOn) return `נשמח להשתמש בעוגיות ${meta}, ובעוגיות ${ms}.`;
+    return `נשמח להשתמש בעוגיות ${clarityOn ? ms : meta}.`;
+  }
   function hideBanner() { document.getElementById('ckBanner')?.remove(); }
   function showBanner() {
-    if (!pixelOn) return;
+    if (!askOn) return;
     hideBanner();
     const b = document.createElement('section');
     b.id = 'ckBanner'; b.className = 'ck-banner'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'בחירת עוגיות');
     b.innerHTML = `<div class="ck-in">
-      <p class="ck-t"><b>עוגיות למדידת מודעות</b></p>
-      <p class="ck-p">נשמח להשתמש בעוגיות של Meta (פייסבוק ואינסטגרם) כדי לדעת אילו מהמודעות שלנו עובדות. רק אם תאשרו, והאתר עובד אותו דבר גם בלי. <a href="#privacy">פרטים במדיניות הפרטיות</a></p>
+      <p class="ck-t"><b>${clarityOn ? 'עוגיות למדידה ולשיפור האתר' : 'עוגיות למדידת מודעות'}</b></p>
+      <p class="ck-p">${bannerText()} רק אם תאשרו, והאתר עובד אותו דבר גם בלי. <a href="#privacy">פרטים במדיניות הפרטיות</a></p>
       <div class="ck-btns"><button type="button" class="btn" data-ck="1">מאשר/ת</button><button type="button" class="btn ghost" data-ck="0">רק עוגיות הכרחיות</button></div>
     </div>`;
     b.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-ck]'); if (!btn) return;
       const ads = btn.dataset.ck === '1';
-      const was = adsOk();
+      const was = agreed();
       write(ads); choice = read() || { ads };
       hideBanner();
-      if (ads) loadPixel(); else if (was) revokePixel();
+      if (ads) { loadPixel(); loadClarity(); } else if (was) { revokePixel(); if (clLoaded) { revokeClarity(); reloadSoon(); } }
       if (LM.ui && LM.ui.toast) LM.ui.toast(ads ? 'תודה, הבחירה נשמרה' : 'נשמר: רק עוגיות הכרחיות');
     });
     document.body.appendChild(b);
   }
 
+  // after a withdrawal Clarity would go on counting without cookies; a fresh page stops it for good
+  function reloadSoon() { setTimeout(() => { try { location.reload(); } catch (e) { /* ignore */ } }, 1200); }
+
   LM.consent = {
-    enabled: () => pixelOn,
+    enabled: () => askOn,
+    recordings: recOk,
     ads: adsOk,
     open: showBanner, // the footer's "הגדרות עוגיות"
     // a footer link only when there is something to choose
-    footerLink: () => (pixelOn ? ' · <a href="#" data-cookie-settings>הגדרות עוגיות</a>' : ''),
+    footerLink: () => (askOn ? ' · <a href="#" data-cookie-settings>הגדרות עוגיות</a>' : ''),
   };
-  LM.track = { purchase };
+  LM.track = { purchase, step, event };
   document.addEventListener('click', (e) => { const a = e.target.closest('[data-cookie-settings]'); if (a) { e.preventDefault(); showBanner(); } });
 
+  if (clarityOn) { maskRoute(); window.addEventListener('hashchange', maskRoute); } // runs before the app draws the new page
   loadCf();
-  if (adsOk()) loadPixel();
-  else if (pixelOn && !choice) {
+  if (agreed()) { loadPixel(); loadClarity(); }
+  else if (askOn && !choice) {
     // the studio (owners and editors) is not asked
     const ask = () => { if (!route().startsWith('studio')) showBanner(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ask); else ask();
