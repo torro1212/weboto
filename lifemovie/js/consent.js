@@ -10,7 +10,7 @@ window.LM = window.LM || {};
 (() => {
   const CF_TOKEN = '6dc2db9ef3d944b0b49e44c005bafec3'; // Cloudflare Web Analytics site token for lifemovie.co.il (public by design)
   const META_PIXEL = '1909761373603371'; // the Meta Pixel (dataset) ID from Events Manager, digits only. Empty = no pixel and no banner.
-  const CLARITY_ID = ''; // the Microsoft Clarity project ID (Settings > Overview), letters and digits. Empty = no recordings.
+  const CLARITY_ID = 'ztiu6cifnk'; // the Microsoft Clarity project ID (Settings > Overview), letters and digits. Empty = no recordings.
   const clarityOn = /^[a-z0-9]{6,20}$/i.test(CLARITY_ID);
   const CONSENT_VER = clarityOn ? '2' : '1'; // Clarity widens what "מאשר/ת" covers, so everyone is asked again once it is on
   const KEY = 'lm_consent';
@@ -110,6 +110,7 @@ window.LM = window.LM || {};
   const STEP_EVENT = { start: 'step_1_package_details', story: 'step_2_story', photos: 'step_3_photos', pay: 'step_4_payment' };
   let lastStep = '';
   function step(id) {
+    if (id && STEP_EVENT[id] && LM.stats) LM.stats.add(STEP_EVENT[id]); // the site's own statistics (js/stats.js), for everyone, counted once per tab
     if (id) lastStep = id;
     if (!clLoaded || !lastStep) return;
     const key = lastStep + '|' + location.hash;
@@ -119,7 +120,7 @@ window.LM = window.LM || {};
     cl('event', STEP_EVENT[lastStep]);
   }
   const EVENTS = new Set(['code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos', 'saved_for_later', 'photos_added', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done']);
-  const event = (name) => { if (EVENTS.has(name)) cl('event', name); };
+  const event = (name) => { if (!EVENTS.has(name)) return; if (LM.stats) LM.stats.add(name); cl('event', name); };
 
   // ---- the banner ----
   function bannerText() {
@@ -145,7 +146,7 @@ window.LM = window.LM || {};
       const was = agreed();
       write(ads); choice = read() || { ads };
       hideBanner();
-      if (ads) { loadPixel(); loadClarity(); } else if (was) { revokePixel(); if (clLoaded) { revokeClarity(); reloadSoon(); } }
+      if (ads) { loadPixel(); loadClarity(); } else if (was) { revokePixel(); if (LM.stats) LM.stats.forget(); if (clLoaded) { revokeClarity(); reloadSoon(); } }
       if (LM.ui && LM.ui.toast) LM.ui.toast(ads ? 'תודה, הבחירה נשמרה' : 'נשמר: רק עוגיות הכרחיות');
     });
     document.body.appendChild(b);
@@ -157,6 +158,7 @@ window.LM = window.LM || {};
   LM.consent = {
     enabled: () => askOn,
     recordings: recOk,
+    agreed: () => askOn && agreed(), // tapped "מאשר/ת" (the site's own statistics then keep the visit's path in order)
     ads: adsOk,
     open: showBanner, // the footer's "הגדרות עוגיות"
     // a footer link only when there is something to choose

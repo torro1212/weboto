@@ -247,7 +247,7 @@ footer.foot img{height:44px;width:auto}
 .st-top{display:flex;align-items:center;gap:10px;padding:12px max(4vw,16px);background:var(--navy);color:#fff;position:sticky;top:0;z-index:30}
 @media(min-width:980px){.st-top{display:none}}
 .st-top img{height:30px;width:auto}
-.tabbar{position:fixed;bottom:0;inset-inline:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar{position:fixed;bottom:0;inset-inline:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);background:var(--paper);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 @media(min-width:980px){.tabbar{display:none}}
 .tabbar a{display:grid;justify-items:center;gap:2px;padding:8px 4px;font-size:12px;color:var(--mute);text-decoration:none;min-height:56px}
 .tabbar a.on{color:var(--navy);font-weight:700}.tabbar a.on svg{color:var(--goldT)}

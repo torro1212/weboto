@@ -57,6 +57,11 @@ async function ensureSchema(env) {
     // stored files (R2): one row per object, the key in the bucket is the id
     env.DB.prepare('CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid TEXT NOT NULL, size INTEGER NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, upload TEXT, done INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS files_uid ON files(uid)'),
+    // the site's own visit statistics (POST /api/t, read in the studio): no IP, no names, no order details
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS ev (at INTEGER NOT NULL, day TEXT NOT NULL, n TEXT NOT NULL, v TEXT NOT NULL, src TEXT NOT NULL, camp TEXT NOT NULL, dev TEXT NOT NULL, cc TEXT NOT NULL, ms INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ev_at ON ev(at)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ev_v ON ev(v, at)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS evq (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)'),
   ]);
   schemaReady = true;
 }
@@ -890,6 +895,9 @@ async function runRetention(env, at = now()) {
     sum.stored += await removeObjects(env, gone);
   }
   if (env.FILES && env.BACKUP) sum.backedUp = await backupFiles(env, at);
+  // visit statistics: kept STATS_DAYS; the hourly counters expire after an hour
+  sum.stats = (await env.DB.prepare('DELETE FROM ev WHERE at<?').bind(at - STATS_DAYS * DAY).run()).meta?.changes || 0;
+  await env.DB.prepare('DELETE FROM evq WHERE exp<?').bind(at).run();
   console.log('retention', JSON.stringify({ retentionDays: ret, ...sum }));
   return sum;
 }
@@ -1113,6 +1121,67 @@ async function qaPage(req, env) {
   return res;
 }
 
+/* ---------- the site's own statistics ----------
+ * POST /api/t: the page sends a few named events (which page, which order step, which key click). Stored: the event name, the time,
+ * where the visit came from (facebook / instagram / google / direct …, and the ad campaign name), the device type and the country.
+ * Never the IP, names, phone, email, story, photos or order ids. A visit id (random, one per browser tab, nothing else in it) comes
+ * only from visitors who tapped "מאשר/ת" in the cookie banner, so their path can be read in order; everyone else is counted only.
+ * GET /api/stats?days=N: the studio's statistics page (admins only). Rows older than STATS_DAYS are deleted by the nightly job. */
+const STATS_DAYS = 180;
+const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_50', 'scroll_90',
+  'step_1_package_details', 'code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos',
+  'step_2_story', 'step_3_photos', 'photos_added', 'saved_for_later', 'step_4_payment', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done']);
+const EV_SRC = new Set(['facebook', 'instagram', 'google', 'whatsapp', 'tiktok', 'email', 'sms', 'other', 'direct']);
+const FUNNEL = ['visit', 'step_1_package_details', 'code_sent', 'code_ok', 'step_2_story', 'step_3_photos', 'step_4_payment', 'pay_clicked', 'payment_done'];
+const ilDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); // YYYY-MM-DD, Israel time
+const devOf = (ua) => (/ipad|tablet|kindle|silk|(android(?!.*mobile))/i.test(ua) ? 'tablet' : /mobi|iphone|android/i.test(ua) ? 'mobile' : 'desktop');
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|python|curl|wget|node-fetch|axios/i;
+async function track(env, req) {
+  const ua = req.headers.get('user-agent') || '';
+  if (!ua || BOT_UA.test(ua)) return new Response(null, { status: 204 });
+  const raw = await req.text();
+  if (raw.length > 4096) return bad('too_big', 413);
+  let b; try { b = JSON.parse(raw); } catch (e) { return bad('json'); }
+  const list = (Array.isArray(b && b.e) ? b.e : []).slice(0, 20).filter((x) => x && EV_NAMES.has(x.n));
+  if (!list.length) return new Response(null, { status: 204 });
+  // at most 300 events an hour from one address (the address is kept only as a one-way hash, for this count, for an hour)
+  const t = now(); const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const k = 'ev:' + (await sha256('lm-ev:' + ip + ':' + Math.floor(t / 3600000))).slice(0, 22);
+  const q = await env.DB.prepare('INSERT INTO evq(k,n,exp) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=n+excluded.n RETURNING n').bind(k, list.length, t + 3600000).first();
+  if (q && q.n > 300) return new Response(null, { status: 204 });
+  const v = /^[A-Za-z0-9]{16}$/.test(b.v || '') ? b.v : '';
+  const src = EV_SRC.has(b.src) ? b.src : 'other';
+  const camp = String(b.camp || '').replace(/[^\w\u0590-\u05FF .-]/g, '').slice(0, 40);
+  const cc = String((req.cf && req.cf.country) || '').replace(/[^A-Z]/g, '').slice(0, 2);
+  const dev = devOf(ua); const day = ilDay(t);
+  await env.DB.batch(list.map((x) => env.DB.prepare('INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)')
+    .bind(t, day, x.n, v, src, camp, dev, cc, Math.max(0, Math.min(86400000, Math.round(+x.ms || 0))))));
+  return new Response(null, { status: 204 });
+}
+const median = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+async function stats(env, me, url) {
+  if (!me.admin) return bad('forbidden', 403);
+  const days = Math.max(1, Math.min(STATS_DAYS, Math.round(+url.searchParams.get('days') || 30)));
+  const from = now() - days * DAY;
+  const all = (q, ...a) => env.DB.prepare(q).bind(from, ...a).all().then((r) => r.results);
+  const [byName, bySrc, byDev, byCc, byCamp, daily, msRows, pathRows] = await Promise.all([
+    all('SELECT n, COUNT(*) c FROM ev WHERE at>=? GROUP BY n'),
+    all("SELECT src, n, COUNT(*) c FROM ev WHERE at>=? AND n IN ('visit','step_1_package_details','step_4_payment','payment_done') GROUP BY src, n"),
+    all("SELECT dev, n, COUNT(*) c FROM ev WHERE at>=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY dev, n"),
+    all("SELECT cc, COUNT(*) c FROM ev WHERE at>=? AND n='visit' GROUP BY cc ORDER BY c DESC LIMIT 8"),
+    all("SELECT camp, src, n, COUNT(*) c FROM ev WHERE at>=? AND camp<>'' AND n IN ('visit','step_1_package_details','payment_done') GROUP BY camp, src, n"),
+    all("SELECT day, n, COUNT(*) c FROM ev WHERE at>=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY day, n ORDER BY day"),
+    all("SELECT n, ms FROM ev WHERE at>=? AND ms>0 AND n IN ('step_1_package_details','code_ok','step_2_story','step_3_photos','step_4_payment','payment_done') ORDER BY at DESC LIMIT 20000"),
+    all("SELECT rowid r, v, at, n, src, camp, dev, cc FROM ev WHERE at>=? AND v<>'' ORDER BY at DESC, rowid DESC LIMIT 3000"),
+  ]);
+  const ms = {}; for (const r of msRows) (ms[r.n] = ms[r.n] || []).push(r.ms);
+  const visits = []; const seen = new Map();
+  for (const r of pathRows) { let x = seen.get(r.v); if (!x) { if (seen.size >= 60) continue; x = { src: r.src, camp: r.camp, dev: r.dev, cc: r.cc, start: r.at, end: r.at, ev: [] }; seen.set(r.v, x); visits.push(x); } x.start = Math.min(x.start, r.at); x.ev.push([r.at, r.n, r.r]); }
+  for (const x of visits) { x.ev.sort((a, b) => a[0] - b[0] || a[2] - b[2]); x.ev = x.ev.map(([at, n]) => [at, n]); }
+  return J({ ok: true, days, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
+    stepMs: Object.fromEntries(Object.entries(ms).map(([n, a]) => [n, median(a)])), visits });
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env) {
@@ -1131,6 +1200,7 @@ export default {
       const r = url.pathname.slice(5);
       if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES }); // only what the page needs to start
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
+      if (r === 't' && req.method === 'POST') return track(env, req);
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
       if (r === 'mfa/setup' && req.method === 'POST') return mfaSetup(env, req);
@@ -1148,6 +1218,7 @@ export default {
       if (r === 'doc') return docRoute(env, req, me, url);
       if (r === 'list') return listRoute(env, me, url);
       if (r === 'orders') return allOrders(env, me);
+      if (r === 'stats') return stats(env, me, url);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
       if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);

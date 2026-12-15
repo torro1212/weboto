@@ -54,7 +54,7 @@ window.LM = window.LM || {};
 
   function shell(active, inner) {
     const nNew = live().filter((o) => o.status === 'new' || openRev(o).length).length;
-    const nav = [['studio', 'dash', 'דשבורד'], ['studio-orders', 'list', 'הזמנות', nNew], ['studio-archive', 'archive', 'ארכיון'], ['studio-settings', 'gear', 'הגדרות']];
+    const nav = [['studio', 'dash', 'דשבורד'], ['studio-orders', 'list', 'הזמנות', nNew], ['studio-archive', 'archive', 'ארכיון'], ['studio-stats', 'chart', 'נתונים'], ['studio-settings', 'gear', 'הגדרות']];
     app().innerHTML = `<div class="st-shell">
       <aside class="side"><a href="#studio" style="padding:0"><img src="media/brand/logo-light.png" alt="LifeMovie סטודיו"></a>
         <nav aria-label="ניווט סטודיו (צד)" class="side-nav">${nav.map(([h, i, l, n]) => `<a href="#${h}" class="${active === h ? 'on' : ''}" ${active === h ? 'aria-current="page"' : ''}>${ic(i)}${l}${n ? `<span class="n">${n}</span>` : ''}</a>`).join('')}
@@ -506,6 +506,81 @@ window.LM = window.LM || {};
     } catch (e) { console.error(e); ui.toast('יצירת הקובץ נכשלה או בוטלה', 'err'); }
     btn.disabled = false; btn.innerHTML = orig;
   }
+
+  /* ---------------- site statistics (own tracking, admin only) ---------------- */
+  const EV_LABEL = {
+    visit: 'כניסה לאתר', pv_home: 'דף הבית', pv_legal: 'עמוד מסמכים', pv_my: 'האזור האישי', pv_track: 'מעקב הזמנה',
+    cta_order: 'לחץ "להזמנה"', cta_pkg: 'בחר חבילה בדף הבית', cta_my: 'לחץ "ההזמנות שלי"', video_play: 'ניגן סרטון', scroll_50: 'גלל לחצי הדף', scroll_90: 'גלל לסוף הדף',
+    step_1_package_details: 'שלב 1: חבילה ופרטים', code_sent: 'ביקש קוד אימות', code_ok: 'אימת קוד', code_wrong: 'קוד שגוי',
+    step_2_story: 'שלב 2: הסיפור', step_3_photos: 'שלב 3: תמונות', photos_added: 'העלה תמונות', step_4_payment: 'שלב 4: תשלום',
+    pay_clicked: 'לחץ לתשלום', pay_not_open: 'התשלום לא נפתח', pay_failed: 'התשלום נכשל', payment_done: 'שילם',
+    saved_for_later: 'שמר להמשך', form_error_start: 'שגיאה בשלב 1', form_error_story: 'שגיאה בשלב 2', form_error_photos: 'שגיאה בשלב 3',
+  };
+  const SRC_LABEL = { facebook: 'פייסבוק', instagram: 'אינסטגרם', google: 'גוגל', whatsapp: 'וואטסאפ', tiktok: 'טיקטוק', email: 'מייל', sms: 'SMS', other: 'אתר אחר', direct: 'ישיר' };
+  const DEV_LABEL = { mobile: 'נייד', tablet: 'טאבלט', desktop: 'מחשב' };
+  const lbl = (n) => EV_LABEL[n] || n;
+  const nf = (n) => (+n || 0).toLocaleString('he-IL');
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
+  const dur = (ms) => { if (!ms) return '—'; const s = Math.round(ms / 1000); if (s < 60) return s + ' שנ׳'; const m = Math.round(s / 60); return m < 60 ? m + ' דק׳' : Math.round(m / 6) / 10 + ' שע׳'; };
+  const bar = (v, max) => `<span style="display:block;height:6px;border-radius:3px;background:var(--gold);width:${max ? Math.max(2, Math.round((v / max) * 100)) : 0}%"></span>`;
+  const tbl = (head, rows) => rows.length ? `<div class="tbl-wrap"><table class="legal-tbl"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="small muted">אין עדיין נתונים בתקופה הזו.</p>';
+  const pivot = (rows, key) => { const m = {}; for (const r of rows || []) { const k = r[key] || ''; (m[k] = m[k] || {})[r.n] = r.c; } return m; };
+  let statsDays = 30;
+
+  LM.studio.stats = async () => {
+    const head = `<div class="row between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px"><h1>נתוני גלישה</h1>
+      <div class="seg" role="group" aria-label="תקופה" style="min-width:240px">${[7, 30, 90].map((d) => `<button type="button" data-days="${d}" aria-pressed="${statsDays === d}">${d} ימים</button>`).join('')}</div></div>`;
+    const wire = () => document.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => { statsDays = +b.dataset.days; LM.studio.stats(); }; });
+    if (!LM.data.stats) { shell('studio-stats', head + '<section class="card"><p>הנתונים נאספים רק באתר החי.</p></section>'); wire(); return; }
+    shell('studio-stats', head + '<section class="card"><p class="muted">טוען נתונים…</p></section>'); wire();
+    let d;
+    try { d = await LM.data.stats(statsDays); } catch (e) { console.error(e); }
+    if (location.hash !== '#studio-stats') return;
+    if (!d || !d.ok) { shell('studio-stats', head + '<section class="card"><p>לא הצלחתי לטעון את הנתונים. נסה שוב בעוד רגע.</p></section>'); wire(); return; }
+    const c = d.counts || {}; const visits = c.visit || 0;
+
+    const kpis = [['כניסות', visits], ['התחילו הזמנה', c.step_1_package_details], ['הגיעו לתשלום', c.step_4_payment], ['שילמו', c.payment_done]];
+    const kpiHtml = `<div class="kpis" style="margin-bottom:16px">${kpis.map(([l, v], i) => `<section class="card kpi"><div class="l">${l}</div><div class="v">${nf(v)}</div>${i ? `<div class="tiny muted">${pct(v || 0, visits)} מהכניסות</div>` : ''}</section>`).join('')}</div>`;
+
+    const fun = d.funnel || [];
+    const fmax = c[fun[0]] || 0;
+    const funRows = fun.map((n, i) => { const v = c[n] || 0; const prev = i ? c[fun[i - 1]] || 0 : 0; const lost = i && prev > v ? prev - v : 0;
+      return [`<b>${lbl(n)}</b>${bar(v, fmax)}`, nf(v), i ? pct(v, prev) : '', lost ? `<span style="color:var(--bad)">${nf(lost)}</span>` : '', dur((d.stepMs || {})[n])]; });
+    const funHtml = `<section class="card" style="margin-bottom:16px"><h2 class="as-h3">משפך ההזמנה</h2><p class="tiny muted">כמה הגיעו לכל שלב, כמה נשרו בדרך, וכמה זמן (חציון) לקח להגיע לשלב מהשלב שלפניו.</p>
+      ${tbl(['שלב', 'הגיעו', 'מהשלב הקודם', 'נשרו', 'זמן לשלב'], funRows)}</section>`;
+
+    const probs = ['form_error_start', 'form_error_story', 'form_error_photos', 'code_wrong', 'pay_not_open', 'pay_failed', 'saved_for_later'].filter((n) => c[n]);
+    const probHtml = `<section class="card"><h2 class="as-h3">איפה נתקעים</h2>${probs.length ? tbl(['מה קרה', 'כמה פעמים'], probs.map((n) => [lbl(n), nf(c[n])])) : '<p class="small muted">לא נרשמו שגיאות או תקיעות בתקופה הזו.</p>'}</section>`;
+    const homeEv = ['cta_order', 'cta_pkg', 'video_play', 'scroll_50', 'scroll_90', 'cta_my'];
+    const homeHtml = `<section class="card"><h2 class="as-h3">מה עושים בדף הבית</h2>${tbl(['פעולה', 'כמה', 'מהכניסות'], homeEv.filter((n) => c[n]).map((n) => [lbl(n), nf(c[n]), pct(c[n], visits)]))}</section>`;
+
+    const bs = pivot(d.bySrc, 'src');
+    const srcRows = Object.entries(bs).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [SRC_LABEL[k] || esc(k), nf(v.visit), nf(v.step_1_package_details), nf(v.step_4_payment), nf(v.payment_done), pct(v.payment_done || 0, v.visit || 0)]);
+    const bd = pivot(d.byDev, 'dev');
+    const devRows = Object.entries(bd).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [DEV_LABEL[k] || esc(k), nf(v.visit), nf(v.step_1_package_details), nf(v.payment_done)]);
+    const camps = {}; for (const r of d.byCamp || []) { const k = r.camp + '|' + r.src; (camps[k] = camps[k] || { camp: r.camp, src: r.src })[r.n] = r.c; }
+    const campRows = Object.values(camps).sort((a, b) => (b.visit || 0) - (a.visit || 0)).slice(0, 15).map((v) => [esc(v.camp), SRC_LABEL[v.src] || esc(v.src), nf(v.visit), nf(v.step_1_package_details), nf(v.payment_done)]);
+    const cname = (cc) => { try { return new Intl.DisplayNames(['he'], { type: 'region' }).of(cc); } catch (e) { return cc; } };
+    const ccRows = (d.byCc || []).map((r) => [r.cc ? esc(cname(r.cc)) : 'לא ידוע', nf(r.c)]);
+    const dd = pivot(d.daily, 'day');
+    const dayRows = Object.entries(dd).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 31).map(([k, v]) => [esc(k.split('-').reverse().join('.')), nf(v.visit), nf(v.step_1_package_details), nf(v.payment_done)]);
+
+    const time = (t) => new Date(t).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const visitsHtml = (d.visits || []).map((x) => { const t0 = x.ev.length ? x.ev[0][0] : x.start; const last = x.ev.length ? x.ev[x.ev.length - 1][1] : '';
+      const tone = last === 'payment_done' ? 'ok' : /error|fail|not_open|wrong/.test(last) ? 'bad' : 'mute';
+      return `<details class="station" style="padding:10px 14px"><summary style="cursor:pointer;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${time(t0)}</b><span class="badge">${SRC_LABEL[x.src] || esc(x.src)}</span><span class="badge mute">${DEV_LABEL[x.dev] || esc(x.dev)}</span>${x.camp ? `<span class="badge blue">${esc(x.camp)}</span>` : ''}<span class="small muted">${x.ev.length} צעדים · עצר ב:</span><span class="badge ${tone}">${lbl(last)}</span></summary>
+        <ol class="small" style="margin:10px 0 0;padding-inline-start:22px">${x.ev.map(([at, n]) => `<li>${lbl(n)} <span class="muted">· +${dur(at - t0) === '—' ? '0' : dur(at - t0)}</span></li>`).join('')}</ol></details>`; }).join('');
+
+    shell('studio-stats', head + kpiHtml + funHtml + `<div class="two" style="margin-bottom:16px">${probHtml}${homeHtml}</div>
+      <section class="card" style="margin-bottom:16px"><h2 class="as-h3">מאיפה הגיעו</h2>${tbl(['מקור', 'כניסות', 'התחילו', 'בתשלום', 'שילמו', 'המרה'], srcRows)}</section>
+      <div class="two" style="margin-bottom:16px"><section class="card"><h2 class="as-h3">לפי מכשיר</h2>${tbl(['מכשיר', 'כניסות', 'התחילו', 'שילמו'], devRows)}</section>
+        <section class="card"><h2 class="as-h3">לפי מדינה</h2>${tbl(['מדינה', 'כניסות'], ccRows)}</section></div>
+      ${campRows.length ? `<section class="card" style="margin-bottom:16px"><h2 class="as-h3">קמפיינים</h2><p class="tiny muted">לפי utm_campaign בקישור של המודעה.</p>${tbl(['קמפיין', 'מקור', 'כניסות', 'התחילו', 'שילמו'], campRows)}</section>` : ''}
+      <section class="card" style="margin-bottom:16px"><h2 class="as-h3">לפי יום</h2>${tbl(['יום', 'כניסות', 'התחילו', 'שילמו'], dayRows)}</section>
+      <section class="card" style="margin-bottom:16px"><h2 class="as-h3">מסלולי גלישה אחרונים</h2><p class="tiny muted">רק של מי שאישר עוגיות למדידה. בלי שמות, טקסטים או תמונות. ההקלטות עצמן ב-Clarity.</p>${visitsHtml || '<p class="small muted">עוד אין מסלולים בתקופה הזו.</p>'}</section>
+      <p class="tiny muted">כל הנתונים נשמרים אצלך ב-Cloudflare ונמחקים אחרי ${180} יום. לא נשמרות כתובות IP. הספירה כוללת את כל הגולשים; המסלולים רק את מי שאישר.</p>`);
+    wire();
+  };
 
   /* ---------------- settings ---------------- */
   LM.studio.settings = () => {
