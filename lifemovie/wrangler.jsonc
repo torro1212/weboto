@@ -6,7 +6,8 @@
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/media/*", "/f/*", "/qa/*"], "not_found_handling": "single-page-application" },
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "lifemovie-files" }],
+  // BACKUP: a private copy of the customer files in another region, filled by the daily job; deletions reach it too (SECURITY.md)
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "lifemovie-files" }, { "binding": "BACKUP", "bucket_name": "lifemovie-files-backup" }],
   "d1_databases": [{ "binding": "DB", "database_name": "lifemovie", "database_id": "22a6a135-3a17-46e7-9a5b-63d8bc597415" }],
   "observability": { "enabled": true },
   // the site answers only on lifemovie.co.il (custom domains for it and www, attached in the dashboard); the workers.dev address is off.
