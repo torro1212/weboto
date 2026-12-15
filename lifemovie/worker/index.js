@@ -658,8 +658,9 @@ async function mfaVerify(env, req) {
 }
 
 /* ---------- payment ---------- */
-// Until a provider is connected (PAY_MODE "mock") the order is marked paid without charging anyone.
+// Until a provider is connected the payment is closed (PAY_MODE "off": 501 provider). PAY_MODE "mock" (local tests only) marks the order paid without charging anyone.
 async function pay(env, req, me) {
+  if (env.PAY_MODE !== 'mock') return bad('provider', 501); // payment closed until a provider is connected, before anything else
   const b = await req.json().catch(() => null);
   if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '') || !isObj(b.patch)) return bad('body');
   if (!me.uid || !me.to) return bad('login', 401);
@@ -716,6 +717,7 @@ async function txDocSms(env, req, path, o) {
 // An extra revision round, bought when the package's rounds are used up. The price is the studio's setting in
 // config/main, never the page's; with no price set there is nothing to buy. Mock: marked paid without charging anyone.
 async function payRound(env, req, me) {
+  if (env.PAY_MODE !== 'mock') return bad('provider', 501); // payment closed until a provider is connected, before anything else
   const b = await req.json().catch(() => null);
   if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '')) return bad('body');
   if (!me.uid || !me.to) return bad('login', 401);

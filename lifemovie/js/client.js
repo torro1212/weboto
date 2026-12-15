@@ -776,7 +776,16 @@ window.LM = window.LM || {};
       ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
         <h2 style="font-size:26px">${paid ? 'התשלום התקבל' : 'ההזמנה התקבלה'}</h2><p class="muted" style="margin:10px 0 18px">מספר הזמנה: ${U.ltr(o.code)}. ${paid ? 'הסטודיו מתחיל לעבוד על הסרט. אפשר לעקוב ולהוסיף חומרים מהאזור האישי.' : 'נעדכן אתכם כשהתשלום יאושר.'}</p>
         <button class="btn gold block" data-close>לדף ההזמנה</button></div>`);
-    } catch (e) { console.error(e); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום לא הושלם, נסו שוב', 'err'); }
+    } catch (e) {
+      if (e && e.code === 'provider') { // payment is not open yet: the order stays saved as a draft
+        btn.disabled = false; btn.innerHTML = `לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}`;
+        ui.modal(`<div style="text-align:center;padding:10px 4px"><h2 style="font-size:24px">התשלום באתר ייפתח בקרוב</h2>
+          <p class="muted" style="margin:10px 0 18px">עדיין אי אפשר לשלם כאן, ולא חויבתם. ההזמנה שלכם שמורה, ואפשר לחזור אליה ולשלם דרך "ההזמנות שלי" ברגע שהתשלום ייפתח.</p>
+          <button class="btn gold block" data-close>הבנתי</button></div>`);
+        return;
+      }
+      console.error(e); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום לא הושלם, נסו שוב', 'err');
+    }
   }
 
   // the customer's own originals as one ZIP (offered before materials are deleted)
@@ -1199,7 +1208,7 @@ window.LM = window.LM || {};
         if (!(await ui.confirm(`לקנות סבב תיקונים נוסף ב-${U.money(price)}?`, 'אחרי התשלום ייפתח לכם סבב נוסף, ותוכלו לשלוח עוד רשימת תיקונים.', `לתשלום · ${U.money(price)}`))) return;
         b.disabled = true;
         try { const res = await LM.data.buyRound(o.id); if (res && res.redirect) { location.href = res.redirect; return; } ui.toast('נוסף סבב תיקונים. אפשר לשלוח עוד רשימה'); }
-        catch (err) { b.disabled = false; ui.toast(err && err.code === 'price' ? 'אי אפשר לקנות סבב כרגע' : 'התשלום לא הצליח. נסו שוב', 'err'); }
+        catch (err) { b.disabled = false; ui.toast(err && err.code === 'provider' ? 'התשלום באתר ייפתח בקרוב. עדיין אי אפשר לקנות סבב, ולא חויבתם' : err && err.code === 'price' ? 'אי אפשר לקנות סבב כרגע' : 'התשלום לא הצליח. נסו שוב', 'err'); }
       }
       if (d.dl != null) { const cur = o.delivery.versions[o.delivery.current]; b.disabled = true; try { await LM.files.save(`LifeMovie-${o.code}.mp4`, U.safeUrl(cur.url)); if (!o.delivery.downloadedAt) p({ delivery: { downloadedAt: U.now() } }); } catch (err) { ui.toast('ההורדה בוטלה או נחסמה', 'err'); } b.disabled = false; }
       if (d.zipme != null) zipMine(o, b);

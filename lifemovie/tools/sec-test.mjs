@@ -51,6 +51,9 @@ sql.prepare('UPDATE docs SET data=json_set(data,\'$.contact\',json(?)) WHERE pat
 // no payment without the three required consents
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: {} } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'consents');
 sql.prepare('UPDATE docs SET data=json_set(data,\'$.consents\',json(?)) WHERE path=?').run(JSON.stringify({ terms_age: { v: true, at: 'x', ver: '2.0' }, third_parties: { v: true, at: 'x', ver: '2.0' }, sensitive: { v: true, at: 'x', ver: '2.0' } }), P);
+// payment closed (PAY_MODE "off", until a provider is connected): 501 provider, and the order stays unpaid
+env.PAY_MODE = 'off'; x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { payment: { amount: 500 } } } }); assert.equal(x.status, 501); assert.equal(x.j.error, 'provider');
+assert.equal(doc(P).payment, undefined); assert.equal(doc(P).status, 'draft'); env.PAY_MODE = 'mock';
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { pricing: { total: 500 }, payment: { amount: 500 }, id: 'victim', delivery: { versions: { a: { n: '<b>' } } }, timeline: { p: { id: 'p', type: 'paid', text: 'paid', by: 'system' } } } } }); assert.equal(doc(P).id, 'o1'); assert.equal(doc(P).delivery, undefined); assert.equal(x.status, 200, JSON.stringify(x.j));
 const paidPkg = doc(P).pkg; const paidTotal = doc(P).pricing.total;
 await put(tA, P, { pkg: 'legacy', extras: ['express', 'music'], pricing: { total: 999999 } }, 'PATCH');
@@ -156,6 +159,7 @@ x = await go('POST', '/api/pay', { tok: B.token, body: { order: 'n2', patch: {} 
   // another customer, or no login: not their order
   x = await go('POST', '/api/pay/round', { tok: B.token, body: { order: 'rv2' } }); assert.equal(x.status, 404);
   x = await go('POST', '/api/pay/round', { body: { order: 'rv2' } }); assert.ok(x.status === 401 || x.status === 403, String(x.status));
+  env.PAY_MODE = 'off'; x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2' } }); assert.equal(x.status, 501); assert.equal(x.j.error, 'provider'); env.PAY_MODE = 'mock';
   x = await go('POST', '/api/pay/round', { tok: tA, body: { order: 'rv2', amount: 1 } }); assert.equal(x.status, 200, JSON.stringify(x.j)); assert.equal(x.j.amount, 85);
   let d = doc(PR); assert.equal(d.extraRounds, 1); const rp = Object.values(d.roundPayments); assert.equal(rp.length, 1); assert.equal(rp[0].amount, 85); assert.equal(d.payment.amount, 790);
   // a round is open again, so a second purchase is refused until it is used
