@@ -219,4 +219,14 @@ x = await go('GET', '/api/stats?days=7'); assert.equal(x.status, 403);
 x = await go('GET', '/api/stats?days=7', { tok: ADM.token }); assert.equal(x.status, 200, JSON.stringify(x.j));
 assert.equal(x.j.counts.visit, 2); assert.equal(x.j.stepMs.step_1_package_details, 5000); assert.equal(x.j.visits.length, 1);
 assert.deepEqual(x.j.visits[0].ev.map((e) => e[1]), ['visit', 'step_1_package_details', 'code_ok']); assert.equal(x.j.visits[0].src, 'facebook');
+// today and yesterday at the top of the screen, by the Israel day, whatever the period
+assert.equal(x.j.today.visit, 2); assert.equal(x.j.today.start, 1); assert.equal(x.j.today.paid, 0); assert.ok(x.j.today.last > 0);
+const ilD = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); const yAt = Date.now() - 86400000 - 60000;
+sql.prepare("INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)").run(yAt, ilD(yAt), 'visit', '', 'direct', '', 'mobile', 'IL', 0);
+sql.prepare("INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)").run(yAt + 120000, ilD(yAt + 120000), 'visit', '', 'direct', '', 'mobile', 'US', 0);
+sql.prepare("INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)").run(Date.now() - 1000, ilD(Date.now() - 1000), 'visit', '', 'direct', '', 'mobile', 'IL', 0);
+x = await go('GET', '/api/stats?days=1', { tok: ADM.token });
+assert.equal(x.j.today.visit, 3); assert.equal(x.j.today.il, 1); assert.equal(x.j.yesterday.day, ilD(Date.now() - 86400000));
+const yIsY = ilD(yAt) === x.j.yesterday.day; const y2IsY = ilD(yAt + 120000) === x.j.yesterday.day;
+assert.equal(x.j.yesterday.visit, (yIsY ? 1 : 0) + (y2IsY ? 1 : 0)); assert.equal(x.j.yesterday.sameTime, yIsY ? 1 : 0); assert.equal(x.j.yesterday.il, yIsY ? 1 : 0);
 console.log('sec passed; sms sends attempted:', sends);

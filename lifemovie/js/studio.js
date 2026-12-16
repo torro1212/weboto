@@ -528,57 +528,88 @@ window.LM = window.LM || {};
   let statsDays = 30;
 
   LM.studio.stats = async () => {
-    const head = `<div class="row between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px"><h1>נתוני גלישה</h1>
-      <div class="seg" role="group" aria-label="תקופה" style="min-width:240px">${[7, 30, 90].map((d) => `<button type="button" data-days="${d}" aria-pressed="${statsDays === d}">${d} ימים</button>`).join('')}</div></div>`;
-    const wire = () => document.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => { statsDays = +b.dataset.days; LM.studio.stats(); }; });
+    const period = `<div class="seg" role="group" aria-label="תקופה">${[7, 30, 90].map((d) => `<button type="button" data-days="${d}" aria-pressed="${statsDays === d}">${d} ימים</button>`).join('')}</div>`;
+    const head = `<div class="row between st-head"><h1>נתונים</h1><button type="button" class="btn sm light" data-st-refresh>${ic('refresh', 's')} רענון</button></div>`;
+    const wire = () => {
+      document.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => { statsDays = +b.dataset.days; LM.studio.stats(); }; });
+      const r = document.querySelector('[data-st-refresh]'); if (r) r.onclick = () => LM.studio.stats();
+    };
     if (!LM.data.stats) { shell('studio-stats', head + '<section class="card"><p>הנתונים נאספים רק באתר החי.</p></section>'); wire(); return; }
-    shell('studio-stats', head + '<section class="card"><p class="muted">טוען נתונים…</p></section>'); wire();
+    if (!document.querySelector('.st-today')) { shell('studio-stats', head + '<section class="card"><p class="muted">טוען נתונים…</p></section>'); wire(); }
     let d;
     try { d = await LM.data.stats(statsDays); } catch (e) { console.error(e); }
     if (location.hash !== '#studio-stats') return;
     if (!d || !d.ok) { shell('studio-stats', head + '<section class="card"><p>לא הצלחתי לטעון את הנתונים. נסה שוב בעוד רגע.</p></section>'); wire(); return; }
     const c = d.counts || {}; const visits = c.visit || 0;
+    const hm = (t) => new Date(t).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' });
 
+    // 1. today, at the top
+    const td = d.today || {}; const yd = d.yesterday || {};
+    const diff = (td.visit || 0) - (yd.sameTime || 0);
+    const cmp = yd.day ? `אתמול עד השעה הזו: <b>${nf(yd.sameTime)}</b>${diff ? ` <span class="st-diff ${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${nf(Math.abs(diff))}</span>` : ''} · כל אתמול: <b>${nf(yd.visit)}</b>` : '';
+    const todayHtml = `<section class="st-today" aria-label="היום">
+      <div class="l">נכנסו היום לאתר</div>
+      <div class="big">${nf(td.visit)}</div>
+      <div class="cmp">${cmp}</div>
+      <div class="st-chips"><span>מישראל <b>${nf(td.il)}</b></span><span>התחילו הזמנה <b>${nf(td.start)}</b></span><span>שילמו <b>${nf(td.paid)}</b></span></div>
+      <div class="foot">${td.last ? `כניסה אחרונה ב-${hm(td.last)} · ` : ''}עודכן ב-${hm(Date.now())}</div>
+    </section>`;
+
+    // 2. visits by day: the last 14 days of the period, today in gold
+    const dd = pivot(d.daily, 'day');
+    const nDays = Math.min(14, d.days || statsDays);
+    const dayKey = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const bars = []; for (let i = nDays - 1; i >= 0; i--) { const k = dayKey(Date.now() - i * 86400000); bars.push([k, (dd[k] && dd[k].visit) || 0]); }
+    const bmax = Math.max(1, ...bars.map((b) => b[1]));
+    const chartHtml = `<section class="card st-sec"><h2 class="as-h3">כניסות לפי יום</h2><p class="tiny muted">${nDays} הימים האחרונים</p>
+      <div class="st-bars" role="list">${bars.map(([k, v], i) => `<div class="b${i === bars.length - 1 ? ' on' : ''}" role="listitem" aria-label="${esc(k.split('-').reverse().join('.'))}: ${v} כניסות"><span class="n">${v || ''}</span><i style="height:${v ? Math.max(6, Math.round((v / bmax) * 100)) : 2}%"></i><span class="d">${i === bars.length - 1 ? 'היום' : +k.slice(8)}</span></div>`).join('')}</div></section>`;
+
+    // list rows: a name, a number, a bar and one quiet line under it
+    const rowsHtml = (items, max, empty) => items.length ? `<ul class="st-rows">${items.map(([name, v, sub, tone]) => `<li><div class="t"><span>${name}</span><b${tone ? ` class="${tone}"` : ''}>${nf(v)}</b></div>${max != null ? bar(v || 0, max) : ''}${sub ? `<div class="tiny muted">${sub}</div>` : ''}</li>`).join('')}</ul>` : `<p class="small muted">${empty || 'אין עדיין נתונים בתקופה הזו.'}</p>`;
+    const sec = (title, body, note) => `<section class="card st-sec"><h2 class="as-h3">${title}</h2>${note ? `<p class="tiny muted">${note}</p>` : ''}${body}</section>`;
+
+    // 3. the picked period
     const kpis = [['כניסות', visits], ['התחילו הזמנה', c.step_1_package_details], ['הגיעו לתשלום', c.step_4_payment], ['שילמו', c.payment_done]];
-    const kpiHtml = `<div class="kpis" style="margin-bottom:16px">${kpis.map(([l, v], i) => `<section class="card kpi"><div class="l">${l}</div><div class="v">${nf(v)}</div>${i ? `<div class="tiny muted">${pct(v || 0, visits)} מהכניסות</div>` : ''}</section>`).join('')}</div>`;
+    const kpiHtml = `<div class="kpis st-sec">${kpis.map(([l, v], i) => `<section class="card kpi"><div class="l">${l}</div><div class="v">${nf(v)}</div>${i ? `<div class="tiny muted">${pct(v || 0, visits)} מהכניסות</div>` : '<div class="tiny muted">&nbsp;</div>'}</section>`).join('')}</div>`;
 
     const fun = d.funnel || [];
     const fmax = c[fun[0]] || 0;
-    const funRows = fun.map((n, i) => { const v = c[n] || 0; const prev = i ? c[fun[i - 1]] || 0 : 0; const lost = i && prev > v ? prev - v : 0;
-      return [`<b>${lbl(n)}</b>${bar(v, fmax)}`, nf(v), i ? pct(v, prev) : '', lost ? `<span style="color:var(--bad)">${nf(lost)}</span>` : '', dur((d.stepMs || {})[n])]; });
-    const funHtml = `<section class="card" style="margin-bottom:16px"><h2 class="as-h3">משפך ההזמנה</h2><p class="tiny muted">כמה הגיעו לכל שלב, כמה נשרו בדרך, וכמה זמן (חציון) לקח להגיע לשלב מהשלב שלפניו.</p>
-      ${tbl(['שלב', 'הגיעו', 'מהשלב הקודם', 'נשרו', 'זמן לשלב'], funRows)}</section>`;
+    const funItems = fun.map((n, i) => { const v = c[n] || 0; const prev = i ? c[fun[i - 1]] || 0 : 0; const lost = i && prev > v ? prev - v : 0; const t = dur((d.stepMs || {})[n]);
+      return [lbl(n), v, i ? [`${pct(v, prev)} מהשלב הקודם`, lost ? `<span style="color:var(--bad)">נשרו ${nf(lost)}</span>` : '', t !== '—' ? `הגיעו תוך ${t}` : ''].filter(Boolean).join(' · ') : '']; });
+    const funHtml = sec('משפך ההזמנה', rowsHtml(funItems, fmax), 'כמה הגיעו לכל שלב וכמה נשרו בדרך.');
 
     const probs = ['form_error_start', 'form_error_story', 'form_error_photos', 'code_wrong', 'pay_not_open', 'pay_failed', 'saved_for_later'].filter((n) => c[n]);
-    const probHtml = `<section class="card"><h2 class="as-h3">איפה נתקעים</h2>${probs.length ? tbl(['מה קרה', 'כמה פעמים'], probs.map((n) => [lbl(n), nf(c[n])])) : '<p class="small muted">לא נרשמו שגיאות או תקיעות בתקופה הזו.</p>'}</section>`;
-    const homeEv = ['cta_order', 'cta_pkg', 'video_play', 'scroll_50', 'scroll_90', 'cta_my'];
-    const homeHtml = `<section class="card"><h2 class="as-h3">מה עושים בדף הבית</h2>${tbl(['פעולה', 'כמה', 'מהכניסות'], homeEv.filter((n) => c[n]).map((n) => [lbl(n), nf(c[n]), pct(c[n], visits)]))}</section>`;
+    const probHtml = sec('איפה נתקעים', rowsHtml(probs.map((n) => [lbl(n), c[n], '', n === 'saved_for_later' ? '' : 'bad']), null, 'לא נרשמו שגיאות או תקיעות בתקופה הזו.'));
+    const homeEv = ['cta_order', 'cta_pkg', 'video_play', 'scroll_50', 'scroll_90', 'cta_my'].filter((n) => c[n]);
+    const homeHtml = sec('מה עושים בדף הבית', rowsHtml(homeEv.map((n) => [lbl(n), c[n], `${pct(c[n], visits)} מהכניסות`]), visits));
 
     const bs = pivot(d.bySrc, 'src');
-    const srcRows = Object.entries(bs).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [SRC_LABEL[k] || esc(k), nf(v.visit), nf(v.step_1_package_details), nf(v.step_4_payment), nf(v.payment_done), pct(v.payment_done || 0, v.visit || 0)]);
+    const srcItems = Object.entries(bs).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [SRC_LABEL[k] || esc(k), v.visit || 0, `התחילו ${nf(v.step_1_package_details)} · בתשלום ${nf(v.step_4_payment)} · שילמו ${nf(v.payment_done)}`]);
+    const srcHtml = sec('מאיפה הגיעו', rowsHtml(srcItems, Math.max(0, ...srcItems.map((x) => x[1]))));
     const bd = pivot(d.byDev, 'dev');
-    const devRows = Object.entries(bd).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [DEV_LABEL[k] || esc(k), nf(v.visit), nf(v.step_1_package_details), nf(v.payment_done)]);
-    const camps = {}; for (const r of d.byCamp || []) { const k = r.camp + '|' + r.src; (camps[k] = camps[k] || { camp: r.camp, src: r.src })[r.n] = r.c; }
-    const campRows = Object.values(camps).sort((a, b) => (b.visit || 0) - (a.visit || 0)).slice(0, 15).map((v) => [esc(v.camp), SRC_LABEL[v.src] || esc(v.src), nf(v.visit), nf(v.step_1_package_details), nf(v.payment_done)]);
+    const devItems = Object.entries(bd).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [DEV_LABEL[k] || esc(k), v.visit || 0, `התחילו ${nf(v.step_1_package_details)} · שילמו ${nf(v.payment_done)}`]);
+    const devHtml = sec('לפי מכשיר', rowsHtml(devItems, Math.max(0, ...devItems.map((x) => x[1]))));
     const cname = (cc) => { try { return new Intl.DisplayNames(['he'], { type: 'region' }).of(cc); } catch (e) { return cc; } };
-    const ccRows = (d.byCc || []).map((r) => [r.cc ? esc(cname(r.cc)) : 'לא ידוע', nf(r.c)]);
-    const dd = pivot(d.daily, 'day');
-    const dayRows = Object.entries(dd).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 31).map(([k, v]) => [esc(k.split('-').reverse().join('.')), nf(v.visit), nf(v.step_1_package_details), nf(v.payment_done)]);
+    const ccItems = (d.byCc || []).map((r) => [r.cc ? esc(cname(r.cc)) : 'לא ידוע', r.c]);
+    const ccHtml = sec('לפי מדינה', rowsHtml(ccItems, Math.max(0, ...ccItems.map((x) => x[1]))));
+    const camps = {}; for (const r of d.byCamp || []) { const k = r.camp + '|' + r.src; (camps[k] = camps[k] || { camp: r.camp, src: r.src })[r.n] = r.c; }
+    const campItems = Object.values(camps).sort((a, b) => (b.visit || 0) - (a.visit || 0)).slice(0, 15).map((v) => [`${esc(v.camp)} <span class="badge mute">${SRC_LABEL[v.src] || esc(v.src)}</span>`, v.visit || 0, `התחילו ${nf(v.step_1_package_details)} · שילמו ${nf(v.payment_done)}`]);
+    const campHtml = campItems.length ? sec('קמפיינים', rowsHtml(campItems, Math.max(0, ...campItems.map((x) => x[1]))), 'לפי utm_campaign בקישור של המודעה.') : '';
 
     const time = (t) => new Date(t).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
     const visitsHtml = (d.visits || []).map((x) => { const t0 = x.ev.length ? x.ev[0][0] : x.start; const last = x.ev.length ? x.ev[x.ev.length - 1][1] : '';
       const tone = last === 'payment_done' ? 'ok' : /error|fail|not_open|wrong/.test(last) ? 'bad' : 'mute';
       return `<details class="station" style="padding:10px 14px"><summary style="cursor:pointer;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${time(t0)}</b><span class="badge">${SRC_LABEL[x.src] || esc(x.src)}</span><span class="badge mute">${DEV_LABEL[x.dev] || esc(x.dev)}</span>${x.camp ? `<span class="badge blue">${esc(x.camp)}</span>` : ''}<span class="small muted">${x.ev.length} צעדים · עצר ב:</span><span class="badge ${tone}">${lbl(last)}</span></summary>
         <ol class="small" style="margin:10px 0 0;padding-inline-start:22px">${x.ev.map(([at, n]) => `<li>${lbl(n)} <span class="muted">· +${dur(at - t0) === '—' ? '0' : dur(at - t0)}</span></li>`).join('')}</ol></details>`; }).join('');
+    const pathsHtml = sec('מסלולי גלישה אחרונים', visitsHtml || '<p class="small muted">עוד אין מסלולים בתקופה הזו.</p>', 'רק של מי שאישר עוגיות למדידה. בלי שמות, טקסטים או תמונות. ההקלטות עצמן ב-Clarity.');
 
-    shell('studio-stats', head + kpiHtml + funHtml + `<div class="two" style="margin-bottom:16px">${probHtml}${homeHtml}</div>
-      <section class="card" style="margin-bottom:16px"><h2 class="as-h3">מאיפה הגיעו</h2>${tbl(['מקור', 'כניסות', 'התחילו', 'בתשלום', 'שילמו', 'המרה'], srcRows)}</section>
-      <div class="two" style="margin-bottom:16px"><section class="card"><h2 class="as-h3">לפי מכשיר</h2>${tbl(['מכשיר', 'כניסות', 'התחילו', 'שילמו'], devRows)}</section>
-        <section class="card"><h2 class="as-h3">לפי מדינה</h2>${tbl(['מדינה', 'כניסות'], ccRows)}</section></div>
-      ${campRows.length ? `<section class="card" style="margin-bottom:16px"><h2 class="as-h3">קמפיינים</h2><p class="tiny muted">לפי utm_campaign בקישור של המודעה.</p>${tbl(['קמפיין', 'מקור', 'כניסות', 'התחילו', 'שילמו'], campRows)}</section>` : ''}
-      <section class="card" style="margin-bottom:16px"><h2 class="as-h3">לפי יום</h2>${tbl(['יום', 'כניסות', 'התחילו', 'שילמו'], dayRows)}</section>
-      <section class="card" style="margin-bottom:16px"><h2 class="as-h3">מסלולי גלישה אחרונים</h2><p class="tiny muted">רק של מי שאישר עוגיות למדידה. בלי שמות, טקסטים או תמונות. ההקלטות עצמן ב-Clarity.</p>${visitsHtml || '<p class="small muted">עוד אין מסלולים בתקופה הזו.</p>'}</section>
-      <p class="tiny muted">כל הנתונים נשמרים אצלך ב-Cloudflare ונמחקים אחרי ${180} יום. לא נשמרות כתובות IP. הספירה כוללת את כל הגולשים; המסלולים רק את מי שאישר.</p>`);
+    const y = window.scrollY;
+    shell('studio-stats', head + todayHtml + chartHtml
+      + `<div class="st-period"><h2 class="as-h3">לפי תקופה</h2>${period}</div>`
+      + kpiHtml + funHtml + `<div class="two st-sec">${probHtml}${homeHtml}</div>` + srcHtml
+      + `<div class="two st-sec">${devHtml}${ccHtml}</div>` + campHtml + pathsHtml
+      + `<p class="tiny muted">כניסה = פתיחה של האתר בחלון דפדפן (רענון לא נספר שוב, אבל מי שחוזר מאוחר יותר או ממכשיר אחר נספר שוב). נספרים גם מי שלא אישרו עוגיות. לא נספרים בוטים, הסטודיו ומנהל מחובר. היום והאתמול לפי שעון ישראל. הנתונים נשמרים אצלך ב-Cloudflare ונמחקים אחרי 180 יום, בלי כתובות IP.</p>`);
+    if (y) window.scrollTo(0, y);
     wire();
   };
 

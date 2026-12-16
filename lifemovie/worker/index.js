@@ -1178,7 +1178,20 @@ async function stats(env, me, url) {
   const visits = []; const seen = new Map();
   for (const r of pathRows) { let x = seen.get(r.v); if (!x) { if (seen.size >= 60) continue; x = { src: r.src, camp: r.camp, dev: r.dev, cc: r.cc, start: r.at, end: r.at, ev: [] }; seen.set(r.v, x); visits.push(x); } x.start = Math.min(x.start, r.at); x.ev.push([r.at, r.n, r.r]); }
   for (const x of visits) { x.ev.sort((a, b) => a[0] - b[0] || a[2] - b[2]); x.ev = x.ev.map(([at, n]) => [at, n]); }
-  return J({ ok: true, days, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
+  // today and yesterday by the Israel calendar day, whatever period is picked: visits (all, from Israel), orders started, payments,
+  // yesterday up to this time of day too, and when the last visit came
+  const t = now(); const dToday = ilDay(t); const dYest = ilDay(t - DAY);
+  const tdRows = (await env.DB.prepare("SELECT day, n, cc='IL' il, at<=? early, COUNT(*) c, MAX(at) last FROM ev WHERE at>=? AND day IN (?,?) AND n IN ('visit','step_1_package_details','payment_done') GROUP BY day, n, il, early")
+    .bind(t - DAY, t - 3 * DAY, dToday, dYest).all()).results;
+  const today = { day: dToday, visit: 0, il: 0, start: 0, paid: 0, last: 0 }; const yesterday = { day: dYest, visit: 0, il: 0, start: 0, paid: 0, sameTime: 0 };
+  const KEY = { visit: 'visit', step_1_package_details: 'start', payment_done: 'paid' };
+  for (const r of tdRows) {
+    const o = r.day === dToday ? today : yesterday; const k = KEY[r.n];
+    o[k] += r.c; if (k === 'visit' && r.il) o.il += r.c;
+    if (o === yesterday && k === 'visit' && r.early) o.sameTime += r.c;
+    if (o === today && k === 'visit') today.last = Math.max(today.last, r.last || 0);
+  }
+  return J({ ok: true, days, today, yesterday, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
     stepMs: Object.fromEntries(Object.entries(ms).map(([n, a]) => [n, median(a)])), visits });
 }
 
