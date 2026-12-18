@@ -830,8 +830,9 @@ window.LM = window.LM || {};
   LM.client.ownedBy = ownedBy;
 
   /* ---------- login: a one-time code by SMS or email ---------- */
-  const L = { to: '', otp: null, err: '' };
-  LM.client.login = (target) => {
+  const L = { to: '', otp: null, err: '', gerr: '' };
+  LM.client.login = (target, gerr) => {
+    if (gerr !== undefined) L.gerr = gerr;
     const paint = () => {
       app().innerHTML = header() + `<main class="wrap login-wrap"><section class="card login-card">
         <h1>כניסה לאזור האישי</h1>
@@ -840,10 +841,14 @@ window.LM = window.LM || {};
           <label class="f" for="lgTo">טלפון נייד או מייל</label>
           <input class="in ltr ${L.err ? 'err' : ''}" id="lgTo" aria-required="true" value="${esc(L.to)}" placeholder="050-0000000" autocomplete="username" inputmode="email">
           ${L.err ? `<p class="err-msg" role="alert">${esc(L.err)}</p>` : ''}
-          <button class="btn block" data-lsend style="margin-top:14px">שליחת קוד</button>`}
+          <button class="btn block" data-lsend style="margin-top:14px">שליחת קוד</button>
+          ${LM.auth.google.on() ? `<p class="small muted" style="text-align:center;margin:14px 0 0">או</p>
+          <button type="button" class="btn ghost block" data-lgoogle style="margin-top:10px">כניסה עם Google</button>
+          ${L.gerr ? `<p class="err-msg" role="alert">${esc(L.gerr)}</p>` : ''}` : ''}`}
       </section></main>` + footer();
       const box = app();
       box.querySelector('[data-lsend]')?.addEventListener('click', send);
+      box.querySelector('[data-lgoogle]')?.addEventListener('click', () => { L.gerr = ''; LM.auth.google.start(target || 'my'); });
       box.querySelector('#lgTo')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
       box.querySelector('#lgTo')?.addEventListener('input', (e) => { L.to = e.target.value; });
       box.querySelector('[data-lgo]')?.addEventListener('click', check);
@@ -869,6 +874,17 @@ window.LM = window.LM || {};
       location.hash = '#' + (target || 'my'); if (location.hash === '#' + (target || 'my')) LM.client.route();
     };
     paint();
+  };
+
+  /* ---------- back from Google (#google-<page>): the server keeps the login for 2 minutes, the page claims it ---------- */
+  LM.client.googleDone = async (target) => {
+    app().innerHTML = header() + `<main class="loading"><h1 class="sr-only">מתחברים</h1><div class="spin dark"></div><p>מתחברים עם Google…</p></main>`;
+    const draft = /^draft-(.+)$/.exec(target);
+    // the login can be claimed once: while it is claimed, a data refresh must not paint (or claim) again
+    history.replaceState(null, '', '#' + target); LM.client.gBusy = true;
+    let r; try { r = await LM.auth.google.claim(draft ? draft[1] : null); } finally { LM.client.gBusy = false; }
+    if (!r.ok) return LM.client.login(target, 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב או להיכנס עם קוד');
+    L.gerr = ''; LM.client.route();
   };
 
   /* ---------- the studio's second step: a 6-digit code from an authenticator app ---------- */

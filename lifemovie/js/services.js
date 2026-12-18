@@ -443,6 +443,22 @@ window.LM = window.LM || {};
       if (LM.data.backend === 'cf') { LM.data.signOut(); setTimeout(() => location.reload(), 60); } // a fresh anonymous id
     },
   };
+  // login with Google, next to the code: the server does the whole round trip (worker/index.js, /api/auth/google/*) and then
+  // sends the browser to #google-<page>, where claim() turns it into the same login a code gives. Shown only when the server has it set up.
+  LM.auth.google = {
+    on() { return !!(LM.data.backend === 'cf' && LM.data.server && LM.data.server.google); },
+    start(target) { location.href = '/api/auth/google/start?to=' + encodeURIComponent(target || 'my'); },
+    async claim(order) {
+      try {
+        const r = await fetch('/api/auth/google/claim', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: JSON.stringify({ order: order || null }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok || !j.token) return { ok: false };
+        LM.data.setAccount(j);
+        LM.auth.setSession({ to: j.to, via: 'google', at: U.now(), token: j.token });
+        return { ok: true, to: j.to };
+      } catch (e) { return { ok: false }; }
+    },
+  };
   // Android Chrome reads the code from the SMS (its last line is "@<this site> #<code>") and fills the box; iPhones offer it above the keyboard (autocomplete="one-time-code")
   let smsWait = null;
   LM.auth.listenSms = () => {

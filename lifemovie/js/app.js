@@ -6,6 +6,10 @@
 
   function route() {
     const h = (location.hash || '#home').slice(1);
+    if (LM.client.gBusy) return; // a Google login is being claimed (client.js googleDone)
+    // back from the Google sign-in (worker/index.js googleRoute)
+    if (h.startsWith('google-fail-')) { history.replaceState(null, '', '#' + h.slice(12)); return LM.client.login(h.slice(12), 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב או להיכנס עם קוד'); }
+    if (h.startsWith('google-')) return LM.client.googleDone(h.slice(7));
     const studio = h.startsWith('studio');
     if (!studio && LM.st && LM.st.unsub) { LM.st.unsub(); LM.st.unsub = null; LM.st.docFor = null; }
     if (studio) {

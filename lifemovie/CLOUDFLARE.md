@@ -10,6 +10,16 @@
 - Local test: `npx wrangler dev`, then `node tools/qa-cf.js http://localhost:8787/ <fixtures> <adminPhone>`.
 - Files over 25 MiB cannot be static assets (films are kept under that).
 
+## Login with Google
+
+Next to the one-time code (SMS / email), not instead of it. The account comes from the email Google confirms, so it is the same account as an email code to that address; drafts saved before the login move in as with a code.
+
+- Google Cloud Console → APIs & Services → OAuth consent screen: app name LifeMovie, the site's domain `lifemovie.co.il`, scopes `openid` and `email` only. Publish it ("In production"), or only test users can sign in.
+- Credentials → Create credentials → OAuth client ID → Web application. Authorized redirect URI: `https://lifemovie.co.il/api/auth/google/callback` (www is sent to the bare domain first, so it needs none).
+- Worker secrets: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without both, `/api/hello` has no `google`, the button is hidden and `/api/auth/google/*` answers 404.
+- Flow (worker `googleRoute`): `/start` sets a signed state + nonce cookie (path `/api/auth/google/`, 10 minutes) and goes to Google; `/callback` checks the state, trades the code for the ID token with Google, checks issuer, audience, expiry, nonce and `email_verified`, keeps the email 2 minutes under a one-use key (only its hash in D1 `meta`, `glogin:*`) and sends the browser to `#google-<page>`; the page posts `/claim` and gets the same answer as `/api/otp/verify`.
+- Tests: `tools/google-test.mjs` (worker), `tools/google-login-ui-test.mjs` (login page and the return).
+
 ## Stored files (R2)
 
 Photos and the customer's documents are kept in the R2 bucket `lifemovie-files`, bound as `FILES` in wrangler.jsonc (D1 alone holds 500 MB on the Free plan, about a dozen open orders of photos). The finished film is delivered outside the site.

@@ -566,8 +566,14 @@ async function verifyOtp(env, req) {
     return J({ ok: false, reason: row.tries + 1 >= 5 || fails.n + 1 >= 50 || pairFails.n + 1 >= 10 ? 'tries' : 'wrong' });
   }
   await env.DB.prepare('DELETE FROM otp WHERE dest=?').bind(to).run();
+  return finishLogin(env, req, to, to.includes('@') ? 'email' : 'sms', b.order);
+}
+
+// After a proven login (a one-time code, or Google): the account's id comes from the phone / email, so a Google login with the same
+// email opens the same account as a code sent to that email. Drafts this browser saved before the login move into the account.
+async function finishLogin(env, req, to, via, order, cookies = []) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
   const uid = await accountUid(to);
-  const via = to.includes('@') ? 'email' : 'sms';
   // move what this browser saved before the login (draft orders) into the account
   const prev = await readToken(env, req);
   if (prev && prev.uid && prev.uid !== uid && prev.uid.startsWith('a-')) {
@@ -589,16 +595,100 @@ async function verifyOtp(env, req) {
   }
   // proof of the code on the order it was asked for (only the server writes this)
   const verified = { to, via, at: iso() };
-  if (b.order && /^[A-Za-z0-9_-]{1,80}$/.test(b.order)) {
-    const p = `clients/${uid}/orders/${b.order}`; const d = await getDoc(env, p);
+  if (order && /^[A-Za-z0-9_-]{1,80}$/.test(order)) {
+    const p = `clients/${uid}/orders/${order}`; const d = await getDoc(env, p);
     if (d) { const c = d.data.contact || {}; if (normPhone(c.phone) === to || String(c.email || '').trim().toLowerCase() === to) await putDoc(env, p, merge(d.data, { contact: { verified } })); }
   }
   // lt = when this code was used: the studio's second step must follow within 15 minutes
   const token = await makeToken(env, { uid, to, lt: now() });
   const listed = (await admins(env)).includes(to);
-  await secLog('login', { to, ip, studio: listed });
+  await secLog('login', { to, ip, studio: listed, via });
   const mfa = listed ? ((await meta(env, 'totp:' + to)) ? 'need' : 'enroll') : undefined;
-  return withCookies(J({ ok: true, token, uid, to, verified, admin: false, ...(mfa ? { mfa } : {}) }), [setCookie(token, to), qaCookie('')]);
+  return withCookies(J({ ok: true, token, uid, to, via, verified, admin: false, ...(mfa ? { mfa } : {}) }), [setCookie(token, to), qaCookie(''), ...cookies]);
+}
+
+/* ---------- login with Google (OpenID Connect, the server-side code flow) ----------
+   Next to the one-time code, not instead of it. Settings (Cloudflare secrets): GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET of an OAuth
+   client of type "Web application" in Google Cloud, with the redirect URI https://lifemovie.co.il/api/auth/google/callback.
+   Without both, the button is not shown and these routes answer 404.
+   1. GET  /api/auth/google/start?to=<page>  a signed state + nonce in a short cookie, then off to Google's sign-in.
+   2. GET  /api/auth/google/callback         checks the state, trades the code for an ID token straight with Google (over TLS,
+      so its signature need not be checked again: Google's OpenID guide), checks issuer, audience, expiry, nonce and a verified email,
+      keeps the email under a one-use key for 2 minutes (only its hash is stored) in a cookie that only /api/auth/google/ sees,
+      and sends the browser to /#google-<page>.
+   3. POST /api/auth/google/claim            the page trades that cookie for the usual login answer (same as a code). The browser's
+      token rides along as the header, so its drafts move into the account. Nothing secret ever shows in an address. */
+const G_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+const G_TOKEN = 'https://oauth2.googleapis.com/token';
+const G_PATH = '/api/auth/google/';
+const G_STATE = '__Secure-lm_gs';
+const G_PASS = '__Secure-lm_gk';
+const gOn = (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+const gCookie = (name, v, sec) => `${name}=${v}; Path=${G_PATH}; Max-Age=${v ? sec : 0}; HttpOnly; Secure; SameSite=Lax`;
+const gTarget = (t) => /^(my|track-[A-Za-z0-9_-]{1,80}|draft-[A-Za-z0-9_-]{1,80}|studio(-[a-z]+)?(-[A-Za-z0-9_-]{1,80})?)$/.test(t || '') ? t : 'my';
+const redirect = (loc, cookies = []) => { const r = new Response(null, { status: 302, headers: { location: loc, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } }); for (const c of cookies) r.headers.append('set-cookie', c); return r; };
+async function googleRoute(env, req, url, step) {
+  if (!gOn(env)) return bad('not_found', 404);
+  const host = siteHost(req);
+  if (step === 'start' && req.method === 'GET') {
+    const target = gTarget(url.searchParams.get('to'));
+    // one address for the whole round trip: the cookie set here must come back to the callback Google returns to
+    if (url.hostname !== host) return redirect(`https://${host}${G_PATH}start?to=${encodeURIComponent(target)}`);
+    const st = { s: rand(24), n: rand(24), t: target, at: now() };
+    const body = b64uStr(JSON.stringify(st));
+    const sig = b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode('gstate:' + body)));
+    const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `https://${host}${G_PATH}callback`, response_type: 'code', scope: 'openid email', state: st.s, nonce: st.n, prompt: 'select_account' });
+    return redirect(G_AUTH + '?' + q, [gCookie(G_STATE, body + '.' + sig, 600)]);
+  }
+  if (step === 'callback' && req.method === 'GET') {
+    const clear = gCookie(G_STATE, '', 0);
+    let st = null;
+    try {
+      const [body, sig] = cookieOf(req, G_STATE).split('.');
+      const ok = body && sig && eqStr(b64u(await crypto.subtle.sign('HMAC', await signKey(env), enc.encode('gstate:' + body))), sig);
+      if (ok) st = JSON.parse(unb64uStr(body));
+    } catch (e) { st = null; }
+    const target = gTarget(st && st.t);
+    const fail = (why) => { console.error('google login', why); return redirect(`https://${host}/#google-fail-${target}`, [clear]); };
+    if (!st || now() - st.at > 600000) return fail('state cookie');
+    if (!eqStr(String(url.searchParams.get('state') || ''), st.s)) return fail('state');
+    const code = url.searchParams.get('code');
+    if (!code) return fail(url.searchParams.get('error') || 'no code'); // e.g. access_denied when the person cancels
+    let idt;
+    try {
+      const r = await fetch(G_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+        body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: `https://${host}${G_PATH}callback`, grant_type: 'authorization_code' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.id_token) return fail('token ' + r.status + ' ' + String(j.error || '').slice(0, 60));
+      idt = JSON.parse(unb64uStr(String(j.id_token).split('.')[1] || ''));
+    } catch (e) { return fail('token exchange'); }
+    const email = String(idt.email || '').trim().toLowerCase();
+    if (!['https://accounts.google.com', 'accounts.google.com'].includes(idt.iss)) return fail('iss');
+    if (idt.aud !== env.GOOGLE_CLIENT_ID) return fail('aud');
+    if (!(idt.exp * 1000 > now())) return fail('exp');
+    if (!st.n || idt.nonce !== st.n) return fail('nonce');
+    if (idt.email_verified !== true && idt.email_verified !== 'true') return fail('email not verified');
+    if (!isMail(email)) return fail('email');
+    const key = rand(24);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM meta WHERE k LIKE ? AND CAST(json_extract(v, \'$.exp\') AS INTEGER) < ?').bind('glogin:%', now()),
+      env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?)').bind('glogin:' + (await sha256('glogin:' + key)), JSON.stringify({ to: email, exp: now() + 120000 })),
+    ]);
+    return redirect(`https://${host}/#google-${target}`, [clear, gCookie(G_PASS, key, 120)]);
+  }
+  if (step === 'claim' && req.method === 'POST') {
+    const key = cookieOf(req, G_PASS);
+    const clear = gCookie(G_PASS, '', 0);
+    if (!key) return withCookies(J({ ok: false, reason: 'expired' }), [clear]);
+    const k = 'glogin:' + (await sha256('glogin:' + key));
+    const row = await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first();
+    await env.DB.prepare('DELETE FROM meta WHERE k=?').bind(k).run(); // one use
+    let g = null; try { g = row && JSON.parse(row.v); } catch (e) { g = null; }
+    if (!g || !(g.exp > now()) || !isMail(g.to || '')) return withCookies(J({ ok: false, reason: 'expired' }), [clear]);
+    const b = await req.json().catch(() => ({}));
+    return finishLogin(env, req, g.to, 'google', b.order, [clear]);
+  }
+  return bad('not_found', 404);
 }
 
 /* ---------- the studio's second step: a code from an authenticator app (TOTP, RFC 6238: SHA-1, 6 digits, 30 seconds) ---------- */
@@ -1211,11 +1301,12 @@ export default {
         if (o && o !== url.origin) return bad('origin', 403);
       }
       const r = url.pathname.slice(5);
-      if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES }); // only what the page needs to start
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES, ...(gOn(env) ? { google: true } : {}) }); // only what the page needs to start
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 't' && req.method === 'POST') return track(env, req);
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
+      if (r.startsWith('auth/google/')) return googleRoute(env, req, url, r.slice(12));
       if (r === 'mfa/setup' && req.method === 'POST') return mfaSetup(env, req);
       if (r === 'mfa' && req.method === 'POST') return mfaVerify(env, req);
       const me = await who(env, req);
