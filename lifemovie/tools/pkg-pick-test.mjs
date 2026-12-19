@@ -33,4 +33,14 @@ draft('classic', []); asked = null; await go('classic'); assert(!asked && W.o.pk
 draft('classic', []); asked = null; await go(null); assert(!asked, 'no question without a card');
 // 5. a junk value -> ignored
 draft('classic', []); asked = null; await go('free'); assert(!asked && W.o.pkg === 'classic', 'unknown package ignored');
-console.log('pick test passed', asked === null);
+// 6. pay step right after the code: the story is not needed, the hero-aware question is asked there
+draft('classic', []); W.o.event = { type: '' }; W.o.contact = { name: 'דנה', phone: '050-1234567', email: 'dana@example.com', verified: { to: '0501234567', via: 'sms', at: 'x' } };
+try { LM.client.wizard('ord-1', 3); } catch (e) { console.log('ERR', e.message); }
+assert(appEl.innerHTML.includes('name="heroAware" value="knows"') && appEl.innerHTML.includes('value="tribute"'), 'aware question on the pay step');
+assert(appEl.innerHTML.includes('data-paybar'), 'pay button on the pay step');
+W.o.hero.aware = 'surprise'; try { LM.client.wizard('ord-1', 3); } catch (e) {}
+assert(!appEl.innerHTML.includes('name="heroAware"'), 'no question once answered');
+// 7. email is required on step 1
+W.step = 0; try { LM.client.wizard('ord-1', 0); } catch (e) {}
+assert(/id="cMail"[^>]*required aria-required="true"/.test(appEl.innerHTML) && !appEl.innerHTML.includes('לא חובה · לקבלה'), 'email required');
+console.log('pick + pay-step test passed');

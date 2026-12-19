@@ -51,13 +51,16 @@ sql.prepare('UPDATE docs SET data=json_set(data,\'$.contact\',json(?)) WHERE pat
 // no payment without the three required consents
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: {} } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'consents');
 sql.prepare('UPDATE docs SET data=json_set(data,\'$.consents\',json(?)) WHERE path=?').run(JSON.stringify({ terms_age: { v: true, at: 'x', ver: '2.0' }, third_parties: { v: true, at: 'x', ver: '2.0' }, sensitive: { v: true, at: 'x', ver: '2.0' } }), P);
+// no payment without an email address: the receipt goes there
+x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: {} } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'email');
+sql.prepare('UPDATE docs SET data=json_set(data,\'$.contact.email\',?) WHERE path=?').run('dana@example.com', P);
 // payment closed (PAY_MODE "off", until a provider is connected): 501 provider, and the order stays unpaid
 env.PAY_MODE = 'off'; x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { payment: { amount: 500 } } } }); assert.equal(x.status, 501); assert.equal(x.j.error, 'provider');
 assert.equal(doc(P).payment, undefined); assert.equal(doc(P).status, 'draft'); env.PAY_MODE = 'mock';
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { pricing: { total: 500 }, payment: { amount: 500 }, id: 'victim', delivery: { versions: { a: { n: '<b>' } } }, timeline: { p: { id: 'p', type: 'paid', text: 'paid', by: 'system' } } } } }); assert.equal(doc(P).id, 'o1'); assert.equal(doc(P).delivery, undefined); assert.equal(x.status, 200, JSON.stringify(x.j));
 const paidPkg = doc(P).pkg; const paidTotal = doc(P).pricing.total;
 await put(tA, P, { pkg: 'legacy', extras: ['express', 'music'], pricing: { total: 999999 } }, 'PATCH');
-d = doc(P); assert.equal(d.txDoc.orderNo !== undefined && d.txDoc.ver, '2.4'); assert.equal(d.txDoc.smsAt, undefined); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
+d = doc(P); assert.equal(d.txDoc.orderNo !== undefined && d.txDoc.ver, '2.5'); assert.equal(d.txDoc.smsAt, undefined); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
 // 4. the customer's own steps: materials → new allowed
 await put(tA, P, { status: 'new' }, 'PATCH'); assert.equal(doc(P).status, 'new');
 // studio adds a timeline entry and a request, uploads a version, moves to review (admin: unguarded)

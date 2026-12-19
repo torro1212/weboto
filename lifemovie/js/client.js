@@ -359,7 +359,7 @@ window.LM = window.LM || {};
   const awareOk = (o) => C.isTribute(o) || ['knows', 'surprise'].includes(o.hero.aware);
   function stepDone(i) {
     const o = W.o; const id = STEPS[i].id;
-    if (id === 'start') return !!(o.pkg && o.contact.name && o.contact.phone && consentsOk(o) && verified(o));
+    if (id === 'start') return !!(o.pkg && o.contact.name && o.contact.phone && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(o.contact.email || '').trim()) && consentsOk(o) && verified(o));
     if (id === 'story') return eventOk(o) && heroOk(o) && awareOk(o) && storyOk(o) && !!o.style.mood;
     if (id === 'photos') return U.vals(o.photos).length > 0;
     if (id === 'pay') return !!(o.payment && o.payment.status === 'paid');
@@ -390,7 +390,7 @@ window.LM = window.LM || {};
     const o = W.o;
     if (W.otp) return `<h2>הזינו את הקוד</h2><p class="sub">הקוד שומר את ההזמנה בחשבון שלכם, כדי שתוכלו להמשיך מכל מכשיר.</p>${LM.auth.box({ ...W.otp, alt: W.otp.channel === 'email' ? U.isMobile(o.contact.phone) : U.isMail(o.contact.email) })}`;
     const ex = C.extrasFor(o);
-    return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. התשלום רק בסוף, אחרי הסיפור והתמונות.</p>
+    return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. אחרי אימות הנייד אפשר לשלם, ואת הסיפור והתמונות ממלאים לפני התשלום או אחריו.</p>
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
       <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
@@ -403,7 +403,7 @@ window.LM = window.LM || {};
       <div class="grid2 contact-grid">
         <div><label class="f" for="cName">שם מלא</label><input class="in ${W.err.cname ? 'err' : ''}" id="cName" aria-required="true" data-bind="contact.name" value="${esc(o.contact.name)}" autocomplete="name">${W.err.cname ? '<p class="err-msg" role="alert">נשמח לשם שלך</p>' : ''}</div>
         <div><label class="f" for="cPhone">טלפון נייד</label><input class="in ltr ${W.err.phone ? 'err' : ''}" id="cPhone" aria-required="true" type="tel" inputmode="tel" data-bind="contact.phone" value="${esc(o.contact.phone)}" placeholder="050-0000000" autocomplete="tel">${W.err.phone ? '<p class="err-msg" role="alert">מספר נייד ישראלי, לדוגמה 050-1234567</p>' : ''}</div>
-        <div><label class="f" for="cMail">אימייל <span class="muted">(לא חובה · לקבלה)</span></label><input class="in ltr ${W.err.email ? 'err' : ''}" id="cMail" type="email" data-bind="contact.email" value="${esc(o.contact.email)}" placeholder="name@example.com" autocomplete="email" aria-describedby="cMailHelp">${W.err.email ? '<p class="err-msg" role="alert">כתובת אימייל לא תקינה</p>' : ''}<p class="f-help" id="cMailHelp">הקבלה על התשלום תישלח למייל הזה. כדאי לבדוק שהכתובת נכונה.</p></div>
+        <div><label class="f" for="cMail">אימייל</label><input class="in ltr ${W.err.email ? 'err' : ''}" id="cMail" type="email" data-bind="contact.email" value="${esc(o.contact.email)}" placeholder="name@example.com" autocomplete="email" required aria-required="true" aria-describedby="cMailHelp">${W.err.email ? `<p class="err-msg" role="alert">${String(o.contact.email || '').trim() ? 'כתובת אימייל לא תקינה' : 'צריך אימייל כדי לשלוח לכם את הקבלה'}</p>` : ''}<p class="f-help" id="cMailHelp">הקבלה על התשלום תישלח למייל הזה. כדאי לבדוק שהכתובת נכונה.</p></div>
         <p class="small muted">${ic('bell', 's')} העדכונים על ההזמנה יופיעו באזור האישי. כשהסרט מוכן נשלח גם SMS לנייד הזה.</p>
       </div>
       ${consentBoxes(o)}
@@ -425,7 +425,7 @@ window.LM = window.LM || {};
       <div class="wz-sec blocks">${bs.map((b) => { const open = W.blk.has(b.id); return `<section class="blk ${open ? 'open' : ''}">
         <h3 class="blk-h"><button type="button" data-blk="${b.id}" aria-expanded="${open}" ${open ? `aria-controls="bb-${b.id}"` : ''}><span class="ic">${ic(b.icon)}</span><b>${b.label}</b><span class="st-state ${b.done ? 'badge ok' : 'muted'}">${b.done ? '✓ הושלם' : 'עוד לא הושלם'}</span>${ic(open ? 'up' : 'down', 's')}</button></h3>
         ${open ? `<div class="blk-body" id="bb-${b.id}">${b.html()}</div>` : ''}</section>`; }).join('')}</div>
-      <p class="wz-sec notice">${ic('clock', 's')}<span>לא חייבים להשלים הכול עכשיו. אפשר לשמור ולהמשיך אחר כך, וגם להשלים אחרי התשלום מהאזור האישי.</span></p>`;
+      <p class="wz-sec notice">${ic('clock', 's')}<span>לא חייבים להשלים הכול עכשיו. אפשר לשמור ולהמשיך אחר כך, וגם להשלים אחרי התשלום מהאזור האישי. <button type="button" class="link" data-go="${S_PAY}">לתשלום עכשיו</button></span></p>`;
   }
   function eventBlock() {
     const o = W.o, E = o.event, tr = E.type === 'tribute';
@@ -580,7 +580,17 @@ window.LM = window.LM || {};
     </div>
     <p class="small muted pay-note">${ic('card', 's')} תשלום מאובטח. לא מזינים כאן פרטי כרטיס. המחיר לא משתנה אחרי התשלום.</p>
     ${miss.length ? `<p class="notice warn" style="margin-top:12px">${ic('clock', 's')}<span>עוד חסרים: ${miss.map((i) => esc(i.label)).join(', ')}. אפשר לשלם עכשיו ולהשלים אחר כך מהאזור האישי. זמן ההפקה נספר מהרגע שכל החומרים אצלנו.</span></p>` : ''}
+    ${awareOk(o) ? '' : awarePay(o)}
     ${W.err.pay ? `<p class="err-msg" role="alert">${esc(W.err.pay)}</p>` : ''}</div>`;
+  }
+  // the orderer's declaration about the person in the film (declaration, section 5), asked here when payment comes before the story
+  function awarePay(o) {
+    const who = String(o.hero.name || '').trim(); const A = o.hero.aware;
+    return `<fieldset class="aware wz-sec ${W.err.aware ? 'err' : ''}"><legend class="f">${who ? esc(who) + ' יודע/ת' : 'מי שהסרט עליו יודע/ת'} על הסרט?</legend>
+      <label class="check"><input type="radio" name="heroAware" value="knows" ${A === 'knows' ? 'checked' : ''}><span>יודע/ת על הסרט והסכים/ה לו</span></label>
+      <label class="check"><input type="radio" name="heroAware" value="surprise" ${A === 'surprise' ? 'checked' : ''}><span>הסרט הוא הפתעה. אספר על הסרט עם המסירה, ואגיד שאפשר לבקש מ-LifeMovie להסיר את הסרט ולמחוק את החומרים בלי עלות.</span></label>
+      ${o.event.type ? '' : '<label class="check"><input type="radio" name="heroAware" value="tribute"><span>הסרט הוא לזכר מישהו שנפטר</span></label>'}
+      ${W.err.aware ? '<p class="err-msg" role="alert">בחרו אחת מהאפשרויות לפני התשלום</p>' : ''}</fieldset>`;
   }
   function body(id) {
     if (id === 'start') return startStep();
@@ -615,7 +625,7 @@ window.LM = window.LM || {};
     body.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.consent) { setConsent(o, t.dataset.consent, t.checked); if (W.err.consent && consentsOk(o)) { delete W.err.consent; } if (W.created) save(); if (W.err.consent || !t.checked) redraw(); return; }
-      if (t.name === 'heroAware') { o.hero.aware = t.value; delete W.err.aware; save(); refreshBlocks(); return; }
+      if (t.name === 'heroAware') { if (t.value === 'tribute') { o.event.type = 'tribute'; delete o.hero.aware; } else o.hero.aware = t.value; delete W.err.aware; save(); if (STEPS[W.step].id === 'pay') return redraw(); refreshBlocks(); return; }
       if (t.dataset.extra) { o.extras = t.checked ? [...new Set([...o.extras, t.dataset.extra])] : o.extras.filter((x) => x !== t.dataset.extra); dropProNarr(o); save(); paintPrice(); }
       if (t.id === 'evDate' || t.id === 'evAge' || t.id === 'hYear' || t.id === 'hName' || /^p\dName$/.test(t.id)) { save(); refreshBlocks(); }
       if (t.id === 'phIn') { upload(Array.from(t.files || [])); t.value = ''; }
@@ -672,7 +682,7 @@ window.LM = window.LM || {};
     const o = W.o; W.err = {};
     if (id === 'start') {
       if (!o.pkg) W.err.pkg = 1;
-      if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (o.contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.contact.email)) W.err.email = 1; if (!consentsOk(o)) W.err.consent = 1;
+      if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(o.contact.email || '').trim())) W.err.email = 1; if (!consentsOk(o)) W.err.consent = 1;
     }
     if (id === 'story') {
       if (!o.event.type) W.err.event = 1; if (o.event.type === 'other' && !o.event.custom.trim()) W.err.custom = 1;
@@ -798,7 +808,7 @@ window.LM = window.LM || {};
   async function pay(btn) {
     const o = W.o;
     if (!validate('start') || !verified(o)) { W.step = S_START; renderWizard(); focusErr(); return; }
-    if (!validate('story')) { W.step = S_STORY; renderWizard(); focusErr(); return; }
+    if (!awareOk(o)) { W.err = { aware: 1 }; renderWizard(); focusErr(); return; } // asked on the pay step when the story step was skipped
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span> מעבירים לתשלום…';
     if (LM.track) LM.track.event('pay_clicked');
     try {

@@ -769,6 +769,7 @@ async function pay(env, req, me) {
   const v = o.contact && o.contact.verified;
   if (!v || v.to !== me.to) return bad('verify', 403);
   if (!consentsOk(o)) return bad('consents', 409);
+  if (!isMail(String((o.contact && o.contact.email) || '').trim().toLowerCase())) return bad('email', 409); // the receipt goes to this address
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
   const payment = { status: 'paid', amount, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
