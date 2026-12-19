@@ -227,6 +227,7 @@ window.LM = window.LM || {};
     // the studio's second step (an authenticator app); on success the page reloads as the studio
     data.mfaSetup = () => db.call('POST', 'mfa/setup');
     data.stats = (days) => db.call('GET', 'stats?days=' + (+days || 30)); // the studio's statistics page (admins only)
+    data.mailTest = () => db.call('POST', 'mail/test'); // a sample transaction email to support@lifemovie.co.il (admins only)
     data.mfaVerify = async (code) => {
       const r = await fetch('/api/mfa', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: JSON.stringify({ code }) });
       const j = await r.json().catch(() => ({}));

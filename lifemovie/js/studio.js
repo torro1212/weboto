@@ -638,6 +638,7 @@ window.LM = window.LM || {};
             <label class="f" for="ret">מחיקת חומרים מקוריים אחרי מסירה (ימים)</label><input class="in" id="ret" inputmode="numeric" value="${esc(cfg.retentionDays || 30)}" style="max-width:140px">
             <ul class="chk" style="margin-top:14px">${['כל לקוח רואה רק את ההזמנות שלו (הפרדה ברמת הנתונים)', 'הערות ותסריטים של הסטודיו נשמרים בנפרד ואינם נגישים ללקוחות', 'ממשק הניהול זמין רק לבעלים ולעורכים', 'מחיקת חומרים ידנית ולפי מדיניות, כולל קבצים באחסון'].map((t) => `<li class="y"><span class="dot">${ic('check', 's')}</span><span>${t}</span></li>`).join('')}</ul>
           </section>
+          <section class="card"><h2 class="as-h3" style="margin-bottom:8px">מייל פרטי העסקה ללקוח</h2><p class="small muted">אחרי תשלום, הלקוח מקבל במייל את מסמך פרטי העסקה, מהכתובת support@lifemovie.co.il דרך ActiveTrail. כאן אפשר לשלוח דוגמה ל-support@ בלבד, כדי לראות איך הוא נראה.</p>${LM.data.mailTest ? '<button type="button" class="btn ghost sm" data-mailtest style="margin-top:10px">שליחת מייל בדיקה ל-support@</button>' : ''}</section>
         </div>
       </div>
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">תבניות הודעות</h2><p class="tiny muted" style="margin-bottom:12px">משתנים: {name} שם המזמין · {hero} גיבור הסרט · {code} מספר הזמנה · {link} קישור למעקב</p>
@@ -649,6 +650,12 @@ window.LM = window.LM || {};
         </tbody></table></section>
       <div class="row st-savebar" style="margin-top:16px;justify-content:flex-end"><button class="btn gold" data-savecfg>${ic('check', 's')} שמירת ההגדרות</button></div>`);
     const main = document.getElementById('stMain');
+    main.querySelector('[data-mailtest]')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { const r = await LM.data.mailTest(); ui.toast(r.ok ? 'מייל הבדיקה נשלח ל-support@lifemovie.co.il' : 'השליחה לא הצליחה. בדקו את פרופיל השליחה ב-ActiveTrail', r.ok ? 'ok' : 'err'); }
+      catch (er) { ui.toast('השליחה לא הצליחה. בדקו את פרופיל השליחה ב-ActiveTrail', 'err'); }
+      b.disabled = false;
+    });
     main.querySelector('[data-savecfg]').addEventListener('click', async (e) => {
       const n = U.clone(S.cfg || {}); n.packages = n.packages || {}; n.extraPrices = n.extraPrices || {}; n.templates = n.templates || {}; n.automation = n.automation || {};
       main.querySelectorAll('[data-pp]').forEach((i) => { const [id, k] = i.dataset.pp.split(':'); const v = parseInt(i.value, 10); if (v > 0 || (k === 'roundPrice' && v === 0)) { n.packages[id] = n.packages[id] || {}; n.packages[id][k] = Math.min(v, 100000); } });
