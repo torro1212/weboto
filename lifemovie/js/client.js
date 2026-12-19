@@ -575,7 +575,7 @@ window.LM = window.LM || {};
       ${row('על מי הסרט', esc(o.hero.name || '—'), S_STORY)}
       ${row('תמונות', ph ? `${ph} תמונות` : 'עוד לא הועלו', S_PHOTOS)}
       ${row('פרטי קשר', esc(o.contact.name || '—') + ' · <span class="ltr">' + esc(o.contact.phone || '') + '</span>', S_START)}
-      <div class="sum-sec"><span>מסירה משוערת</span><span>${U.fmtDay(LM.flow.deadline(o, S.cfg))}</span></div>
+      <div class="sum-sec"><span>גרסה ראשונה, בערך<br><span class="small muted">אם כל החומרים אצלנו היום</span></span><span>${U.fmtDay(LM.flow.deadline(o, S.cfg))}</span></div>
       <div class="sum-sec"><b>סך הכול לתשלום</b><b class="pay-total">${U.money(pr.total)}</b></div>
     </div>
     <p class="small muted pay-note">${ic('card', 's')} תשלום מאובטח. לא מזינים כאן פרטי כרטיס. המחיר לא משתנה אחרי התשלום.</p>

@@ -17,6 +17,13 @@ window.LM = window.LM || {};
   U.todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   U.parseDay = (s) => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   U.addDays = (s, n) => { const d = U.parseDay(s) || new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // business days (terms 4.1): Sunday to Thursday, without the holidays and their eves. The holidays come from the Hebrew calendar:
+  // Rosh Hashana, Yom Kippur, Sukkot, Shemini Atzeret, the first and last day of Pesach, Shavuot.
+  const HOLY = { Tishri: [1, 2, 10, 15, 22], Nisan: [15, 21], Sivan: [6] };
+  let hebFmt = null; try { hebFmt = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', month: 'long', timeZone: 'UTC' }); } catch (e) { hebFmt = null; }
+  const holy = (d) => { if (!hebFmt) return false; const p = hebFmt.formatToParts(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12))); const m = (p.find((x) => x.type === 'month') || {}).value; const day = +(p.find((x) => x.type === 'day') || {}).value; return !!(HOLY[m] && HOLY[m].includes(day)); };
+  U.isBizDay = (d) => { const w = d.getDay(); if (w === 5 || w === 6) return false; if (holy(d)) return false; const n = new Date(d); n.setDate(n.getDate() + 1); return !holy(n); };
+  U.addBizDays = (s, n) => { const d = U.parseDay(s) || new Date(); let left = Math.max(0, n | 0); while (left > 0) { d.setDate(d.getDate() + 1); if (U.isBizDay(d)) left--; } return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   U.daysUntil = (s) => { const d = U.parseDay(s); if (!d) return null; const t = U.parseDay(U.todayStr()); return Math.round((d - t) / 86400000); };
   U.fmtDay = (s) => { const d = U.parseDay(s); return d ? d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'; };
   U.fmtShort = (s) => { const d = U.parseDay(s); return d ? d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' }) : '—'; };
