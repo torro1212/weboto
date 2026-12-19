@@ -1290,12 +1290,22 @@ async function stats(env, me, url) {
     stepMs: Object.fromEntries(Object.entries(ms).map(([n, a]) => [n, median(a)])), visits });
 }
 
+/* ---------- short links for posts and bios ----------
+   lifemovie.co.il/ig, /fb, /tt open the home page with the network's utm tag, so js/stats.js counts the visit under it.
+   Other query parameters ride along (/ig?utm_campaign=xmas). */
+const SHORT = { '/ig': 'instagram', '/fb': 'facebook', '/tt': 'tiktok' };
+function shortLink(url, source) {
+  const q = new URLSearchParams(url.search); q.set('utm_source', source); if (!q.get('utm_medium')) q.set('utm_medium', 'social');
+  return new Response(null, { status: 302, headers: { location: '/?' + q.toString(), 'cache-control': 'no-store' } });
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/f/')) { try { return await fileGet(req, env, url); } catch (e) { console.error(e); return bad('server', 500); } }
     if (url.pathname.startsWith('/qa/')) { try { return await qaPage(req, env); } catch (e) { console.error(e); return bad('server', 500); } }
+    { const sl = SHORT[url.pathname.toLowerCase().replace(/\/$/, '')]; if (sl) return shortLink(url, sl); }
     if (!url.pathname.startsWith('/api/')) {
       return url.pathname.endsWith('.mp4') ? video(req, env) : env.ASSETS.fetch(req);
     }

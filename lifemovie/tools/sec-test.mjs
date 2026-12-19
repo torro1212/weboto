@@ -229,4 +229,12 @@ x = await go('GET', '/api/stats?days=1', { tok: ADM.token });
 assert.equal(x.j.today.visit, 3); assert.equal(x.j.today.il, 1); assert.equal(x.j.today.src.direct.visit, 1); assert.equal(Object.values(x.j.today.src).reduce((a, o) => a + o.visit, 0), 3); assert.equal(x.j.yesterday.day, ilD(Date.now() - 86400000));
 const yIsY = ilD(yAt) === x.j.yesterday.day; const y2IsY = ilD(yAt + 120000) === x.j.yesterday.day;
 assert.equal(x.j.yesterday.visit, (yIsY ? 1 : 0) + (y2IsY ? 1 : 0)); assert.equal(x.j.yesterday.sameTime, yIsY ? 1 : 0); assert.equal(x.j.yesterday.il, yIsY ? 1 : 0);
+// short links for posts and bios: /ig, /fb, /tt open the home page with the network's tag
+for (const [path, src] of [['/ig', 'instagram'], ['/fb', 'facebook'], ['/tt', 'tiktok'], ['/IG', 'instagram'], ['/tt/', 'tiktok']]) {
+  const r = await W.fetch(new Request('https://lm.test' + path), env);
+  assert.equal(r.status, 302, path); assert.equal(r.headers.get('location'), `/?utm_source=${src}&utm_medium=social`, path);
+}
+{ const r = await W.fetch(new Request('https://lm.test/ig?utm_campaign=xmas&utm_source=evil'), env); const l = new URLSearchParams(r.headers.get('location').slice(2));
+  assert.equal(l.get('utm_source'), 'instagram'); assert.equal(l.get('utm_campaign'), 'xmas'); assert.ok(r.headers.get('location').startsWith('/?'), 'stays on the site'); }
+{ let hit = false; const env2 = { ...env, ASSETS: { fetch: () => { hit = true; return new Response('page'); } } }; await W.fetch(new Request('https://lm.test/igx'), env2); assert.ok(hit, 'other paths still go to the site'); }
 console.log('sec passed; sms sends attempted:', sends);
