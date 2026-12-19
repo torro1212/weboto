@@ -1,5 +1,6 @@
 // A package card picked on the home page while an order is open: the site asks, then switches or keeps the package.
 // Run: node tools/pkg-pick-test.mjs <lifemovie dir>
+import fs from 'node:fs'; import vm from 'node:vm';
 const dir = process.argv[2];
 const el = () => ({ innerHTML: '', textContent: '', style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, getAttribute: () => null, removeAttribute() {}, hasAttribute: () => false, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, appendChild() {}, append() {}, focus() {}, scrollIntoView() {}, closest: () => null, insertAdjacentHTML() {}, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }), scrollBy() {}, scrollTo() {}, offsetLeft: 0, offsetWidth: 0, clientWidth: 0, scrollLeft: 0, parentElement: null });
 const appEl = el();
