@@ -100,10 +100,10 @@ window.LM = window.LM || {};
     const f = H.form || (H.form = prefill()); const e = H.err;
     return `<p class="hl-hi" style="margin-top:0">ספרו לנו מה קרה, ונחזור אליכם עד יום עסקים אחד.</p>
       <form id="hlForm" novalidate>
-        <label class="f" for="hlName">איך קוראים לך?</label><input class="in" id="hlName" maxlength="80" autocomplete="name" value="${esc(f.name)}">
-        <label class="f" for="hlReply" style="margin-top:12px">לאן לחזור אליך? <span class="muted">(נייד או אימייל)</span></label>
+        <label class="f" for="hlName">שם</label><input class="in" id="hlName" maxlength="80" autocomplete="name" value="${esc(f.name)}">
+        <label class="f" for="hlReply" style="margin-top:12px">לאן לחזור אליכם? <span class="muted">(נייד או אימייל)</span></label>
         <input class="in ltr ${e.reply ? 'err' : ''}" id="hlReply" maxlength="120" inputmode="email" autocomplete="tel" value="${esc(f.reply)}" placeholder="050-0000000 או name@example.com" aria-required="true">
-        ${e.reply ? '<p class="err-msg" role="alert">צריך מספר נייד ישראלי או כתובת אימייל, כדי שנוכל לחזור אליך</p>' : ''}
+        ${e.reply ? '<p class="err-msg" role="alert">צריך מספר נייד ישראלי או כתובת אימייל, כדי שנוכל לחזור אליכם</p>' : ''}
         <label class="f" for="hlMsg" style="margin-top:12px">מה קרה?</label>
         <textarea class="in ${e.msg ? 'err' : ''}" id="hlMsg" rows="4" maxlength="2000" aria-required="true" placeholder="לדוגמה: הקוד לא מגיע לטלפון">${esc(f.msg)}</textarea>
         ${e.msg ? '<p class="err-msg" role="alert">כתבו לנו כמה מילים על מה שקרה</p>' : ''}
@@ -117,7 +117,7 @@ window.LM = window.LM || {};
     const n = firstName(H.form && H.form.name);
     return `<div class="hl-sent"><img src="media/brand/helper.webp" alt="" width="132" height="140">
       <h3>תודה${n ? ', ' + esc(n) : ''}! ההודעה אצלנו.</h3>
-      <p>נחזור אליך עד יום עסקים אחד${H.sentTo === 'phone' ? ', בטלפון או ב-SMS' : H.sentTo === 'email' ? ', במייל' : ''}. ההזמנה שלך שמורה, אז אפשר להמשיך בינתיים או לחזור אליה אחר כך.</p>
+      <p>נחזור אליכם עד יום עסקים אחד${H.sentTo === 'phone' ? ', בטלפון או ב-SMS' : H.sentTo === 'email' ? ', במייל' : ''}. ההזמנה שמורה, אז אפשר להמשיך בינתיים או לחזור אליה אחר כך.</p>
       <button type="button" class="btn block" data-close>חזרה להזמנה</button></div>`;
   }
   const views = { faq: faqView, form: formView, sent: sentView };
