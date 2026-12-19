@@ -57,7 +57,7 @@ assert.equal(doc(P).payment, undefined); assert.equal(doc(P).status, 'draft'); e
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { pricing: { total: 500 }, payment: { amount: 500 }, id: 'victim', delivery: { versions: { a: { n: '<b>' } } }, timeline: { p: { id: 'p', type: 'paid', text: 'paid', by: 'system' } } } } }); assert.equal(doc(P).id, 'o1'); assert.equal(doc(P).delivery, undefined); assert.equal(x.status, 200, JSON.stringify(x.j));
 const paidPkg = doc(P).pkg; const paidTotal = doc(P).pricing.total;
 await put(tA, P, { pkg: 'legacy', extras: ['express', 'music'], pricing: { total: 999999 } }, 'PATCH');
-d = doc(P); assert.equal(d.txDoc.orderNo !== undefined && d.txDoc.ver, '2.3'); assert.equal(d.txDoc.smsAt, undefined); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
+d = doc(P); assert.equal(d.txDoc.orderNo !== undefined && d.txDoc.ver, '2.4'); assert.equal(d.txDoc.smsAt, undefined); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
 // 4. the customer's own steps: materials → new allowed
 await put(tA, P, { status: 'new' }, 'PATCH'); assert.equal(doc(P).status, 'new');
 // studio adds a timeline entry and a request, uploads a version, moves to review (admin: unguarded)
