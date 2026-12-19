@@ -135,7 +135,7 @@ window.LM = window.LM || {};
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
             <div class="price">${U.money(p.price)} <small>מחיר סופי</small></div>
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>מוכן תוך ${C.timeLabel(p.days)}</span></li></ul>
-            <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה</a>
+            <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה<span class="sr-only"> ${esc(p.name)}, ${U.money(p.price)}</span></a>
           </div>`).join('')}</div>
       </div></section>
 
@@ -179,9 +179,13 @@ window.LM = window.LM || {};
     }));
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
     bindScrollLinks();
+    // came from another page through a header link (סרטים, איך זה עובד, חבילות): go to that section and put focus on its heading
+    let to = null; try { to = sessionStorage.getItem('lm-scroll'); sessionStorage.removeItem('lm-scroll'); } catch (e) {}
+    const sec = to && document.getElementById(to);
+    if (sec) setTimeout(() => { sec.scrollIntoView({ block: 'start' }); const h = sec.querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }, 80);
   };
   function bindScrollLinks() {
-    ui.$$('[data-scroll]').forEach((a) => a.addEventListener('click', (e) => { const t = document.getElementById(a.dataset.scroll); if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth' }); } }));
+    ui.$$('[data-scroll]').forEach((a) => a.addEventListener('click', (e) => { const t = document.getElementById(a.dataset.scroll); if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth' }); } else { try { sessionStorage.setItem('lm-scroll', a.dataset.scroll); } catch (er) {} } }));
   }
 
   /* ---------- wizard ---------- */
@@ -219,9 +223,23 @@ window.LM = window.LM || {};
   // the code is asked once: a customer logged in with this phone / email continues without a new code (the server checks the same)
   const byLogin = (o) => { const s = LM.auth.session(); return !!(s && s.to && o.contact && (s.to === U.normPhone(o.contact.phone) || s.to === String(o.contact.email || '').trim().toLowerCase())); };
 
+  // the package a card on the home page asked for (read once)
+  const takePick = () => { let pk = null; try { pk = sessionStorage.getItem('lm-pkg'); sessionStorage.removeItem('lm-pkg'); } catch (e) {} return C.packages.some((p) => p.id === pk) ? pk : null; };
+  // a card picked while an order with another package is already open: ask, and keep everything that was filled either way
+  async function askPkg(pk) {
+    const o = W.o; if (!o || o.status !== 'draft' || W.edit || o.pkg === pk) return;
+    const nw = LM.pkg(pk, S.cfg), cur = LM.pkg(o.pkg, S.cfg); if (!nw) return;
+    if (!cur) { o.pkg = pk; o.extras = o.extras.filter((x) => C.extrasFor(o).some((e2) => e2.id === x)); dropProNarr(o); save(); return renderWizard(); }
+    const ok = await ui.confirm(`לעבור לחבילת ${nw.name}?`, `בהזמנה שכבר התחלתם בחרתם בחבילת ${cur.name} (${U.money(LM.pricing(o, S.cfg).total)} עם התוספות). כל מה שמילאתם נשמר גם אם תעברו לחבילת ${nw.name} (${U.money(nw.price)}), והמחיר המעודכן יופיע למטה.`, `מעבר לחבילת ${nw.name}`, false, `להמשיך עם ${cur.name}`);
+    if (!ok || W.o !== o) return;
+    o.pkg = pk; o.extras = o.extras.filter((x) => C.extrasFor(o).some((e2) => e2.id === x)); dropProNarr(o); W.err = {}; save(); renderWizard();
+    ui.toast(`עברתם לחבילת ${nw.name}`);
+  }
   LM.client.wizard = (oid, step, edit) => {
     const ex = oid && S.mine.find((o) => o.id === oid);
-    if (!oid && !edit && W.o && W.created && !W.edit && W.o.status === 'draft') { location.replace('#draft-' + W.o.id); return; } // started an order earlier in this visit: carry on with it, not a second blank one
+    if (!oid && !edit && W.o && W.created && !W.edit && W.o.status === 'draft') { // started an order earlier in this visit: carry on with it, not a second blank one
+      const pk = takePick(); if (pk && pk !== W.o.pkg) W.askPk = pk; location.replace('#draft-' + W.o.id); return;
+    }
     if (oid && W.o && W.o.id === oid && !edit && !W.edit) { if (step != null) W.step = step; }
     else if (oid) {
       if (!ex) { if (!S.mineLoaded) { app().innerHTML = `<div class="loading"><div class="spin dark"></div><p>טוענים את ההזמנה…</p></div>`; return; } location.hash = '#my'; return; }
@@ -231,11 +249,12 @@ window.LM = window.LM || {};
       W.o = U.merge(blank(), U.clone(ex)); W.created = true; W.blk = new Set();
       W.step = edit ? (PAID.includes(step) ? step : S_STORY) : verified(W.o) ? Math.max(0, Math.min(3, +ex.step || 0)) : S_START;
     } else if (!W.o || W.created || W.o.status !== 'draft' || W.edit) {
-      W.o = blank(); W.created = false; W.step = 0; W.blk = new Set(); let pk = null; try { pk = sessionStorage.getItem('lm-pkg'); sessionStorage.removeItem('lm-pkg'); } catch (e) {} if (pk) W.o.pkg = pk;
-    } else if (!oid) { let pk = null; try { pk = sessionStorage.getItem('lm-pkg'); sessionStorage.removeItem('lm-pkg'); } catch (e) {} if (pk) W.o.pkg = pk; } // back from the home page: keep what was typed, take a newly picked package
+      W.o = blank(); W.created = false; W.step = 0; W.blk = new Set(); const pk = takePick(); if (pk) W.o.pkg = pk;
+    } else if (!oid) { const pk = takePick(); if (pk) W.o.pkg = pk; } // back from the home page: keep what was typed, take a newly picked package
     if (!oid && !W.created) fromAccount(W.o); // again once the account's orders have loaded
     W.edit = !!edit; W.sel.clear(); W.err = {};
     renderWizard();
+    if (W.askPk) { const k = W.askPk; W.askPk = null; if (oid && W.o && W.o.id === oid) setTimeout(() => askPkg(k), 0); }
   };
   LM.client.syncWizard = () => {
     if (!W.o || !W.created) return;
@@ -377,7 +396,7 @@ window.LM = window.LM || {};
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>מוכן תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
-      <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי תוספות.</p>
+      <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי עלויות נסתרות. תוספות רק אם תבחרו בהן.</p>
       ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras" data-clarity-unmask="true">${ex.map((e) => { const pr = LM.extraUnit(e, o, S.cfg); if (e.max) return qtyRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
 </div>` : ''}
       <h3 class="st-title wz-sec">לאן לשלוח עדכונים?</h3><p class="small muted">רק כשיש משהו חשוב, וגם הסרט עצמו.</p>
@@ -388,7 +407,7 @@ window.LM = window.LM || {};
         <p class="small muted">${ic('bell', 's')} העדכונים על ההזמנה יופיעו באזור האישי. כשהסרט מוכן נשלח גם SMS לנייד הזה.</p>
       </div>
       ${consentBoxes(o)}
-      ${verified(o) || byLogin(o) ? '' : `<p class="notice wz-sec">${ic('lock', 's')}<span>בלחיצה על "המשך" נשלח קוד לטלפון. הקוד פותח לכם חשבון, וההזמנה נשמרת בו.</span></p>`}`;
+      ${verified(o) || byLogin(o) ? '' : `<p class="notice wz-sec">${ic('lock', 's')}<span>בלחיצה על "שליחת קוד ושמירה" נשלח קוד לטלפון. בשלב הזה אין חיוב. הקוד פותח לכם חשבון, וההזמנה נשמרת בו.</span></p>`}`;
   }
 
   /* --- step 2: one form, four collapsible parts --- */

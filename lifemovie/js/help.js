@@ -40,7 +40,7 @@ window.LM = window.LM || {};
     ['price', 'pay', ['start', 'pay'], 'המחיר למטה הוא המחיר הסופי?',
       () => 'כן. הוא כולל את החבילה ואת התוספות שבחרתם, בלי תוספות נסתרות. משנים חבילה או תוספת? הוא מתעדכן מיד.'],
     ['later', 'order', ['story', 'photos', 'start'], 'אפשר לעצור ולהמשיך אחר כך?',
-      () => 'בטח. הכול נשמר אוטומטית תוך כדי. לוחצים "אמשיך אחר כך", וחוזרים מתי שנוח דרך "ההזמנות שלי", מכל מכשיר. הזמנה שלא שולמה נשמרת 30 יום מהשינוי האחרון.'],
+      () => 'בטח. הכול נשמר אוטומטית תוך כדי. לוחצים "אמשיך אחר כך", וחוזרים מתי שנוח דרך "ההזמנות שלי". אחרי אימות הנייד אפשר להמשיך גם ממכשיר אחר. הזמנה שלא שולמה נשמרת 30 יום מהשינוי האחרון.'],
     ['surprise', 'order', ['start', 'story'], 'זו הפתעה. הוא או היא ידעו על הסרט?',
       () => 'רק אם תספרו. כל ההודעות על ההזמנה מגיעות אליכם: לאזור האישי שלכם, וב-SMS לנייד שלכם כשהסרט מוכן.'],
     ['story-little', 'story', ['story', 'edit'], 'לא זוכרים מספיק לסיפור',
@@ -62,12 +62,16 @@ window.LM = window.LM || {};
       () => 'בשלב האחרון לוחצים "לתשלום", ומשלמים בעמוד תשלום מאובטח. את פרטי הכרטיס לא מקלידים אצלנו באתר. מופיעה הודעה שהתשלום עוד לא נפתח? ההזמנה שמורה, ואפשר לחזור ולשלם דרך "ההזמנות שלי".'],
     ['time', 'after', ['pay', 'start'], 'תוך כמה זמן הסרט מוכן?',
       () => `לפי החבילה:${list(pkgs().map((p) => `<b>${esc(p.name)}:</b> ${esc(C.timeLabel(p.days))}`))}הזמן נספר מהתשלום ומהרגע שכל החומרים אצלנו.`],
+    ['cancel', 'after', ['pay'], 'אפשר לבטל את ההזמנה?',
+      () => 'עד התשלום אין מה לבטל: פשוט לא משלמים, וטיוטה שלא שולמה נמחקת 30 יום אחרי השינוי האחרון. אחרי התשלום, ולפני שהתחלנו לעבוד, אפשר לבטל תוך 14 יום ולקבל את הכסף בחזרה, בניכוי 5% או 100 ₪ (הנמוך מביניהם). אחרי שהעבודה התחילה ועד מסירת הסרט עדיין אפשר לבטל, והניכוי תלוי בשלב שהושלם. מבטלים בכפתור "ביטול הזמנה" באזור האישי. כל הפרטים בסעיף 6 ב<a href="#terms" target="_blank" rel="noopener">תקנון<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>.'],
     ['delivery', 'after', ['pay', 'edit'], 'איך מקבלים את הסרט?',
       () => 'כשהגרסה הראשונה מוכנה, נשלח לכם SMS. צופים בה באזור האישי, ומאשרים או מבקשים תיקונים. כשהסרט נמסר, מורידים אותו מאותו מקום.'],
     ['revisions', 'after', ['pay'], 'אפשר לבקש תיקונים?',
       () => `כן. מסמנים את הרגע בסרט וכותבים מה לשנות. סבבי התיקונים הכלולים:${list(pkgs().map((p) => `<b>${esc(p.name)}:</b> ${+p.revisions === 1 ? 'סבב אחד' : esc(p.revisions) + ' סבבים'}${+p.roundPrice > 0 ? `, וכל סבב נוסף ${U.money(p.roundPrice)}` : ''}`))}`],
   ];
   const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  // a search word matches at the start of a word, also after the usual Hebrew prefix letters (ו, ש, מ, ה, ב, ל, כ): "שיר" finds "השיר", not "מכשיר"
+  const hit = (text, q) => { const t = text.toLowerCase(); return q.split(/\s+/).filter(Boolean).every((w) => { const x = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp('(^|[^\u05d0-\u05eaa-z0-9])(?:[וש][ובהלמכ]?|מ[הב]?|[הבלכ])?' + x).test(t); }); };
 
   const H = { view: 'faq', q: '', form: null, sending: false, err: {}, sentTo: null, opened: 0 };
   let dlg = null;
@@ -75,7 +79,7 @@ window.LM = window.LM || {};
   const item = ([id, , , q, a]) => `<details class="hl-q" data-q="${id}"><summary>${esc(q)}</summary><div class="hl-a">${a()}</div></details>`;
   function faqBody() {
     const at = where(); const s = H.q.trim().toLowerCase();
-    const found = s ? FAQ.filter((f) => (f[3] + ' ' + plain(f[4]())).toLowerCase().includes(s)) : null;
+    const found = s ? FAQ.filter((f) => hit(f[3] + ' ' + plain(f[4]()), s)) : null;
     const here = FAQ.filter((f) => f[2].includes(at)).slice(0, 4);
     const rest = FAQ.filter((f) => !here.includes(f));
     const body = found

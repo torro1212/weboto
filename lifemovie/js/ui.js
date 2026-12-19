@@ -74,9 +74,9 @@ window.LM = window.LM || {};
     const f = dlg.querySelector('input,textarea,select,button:not([data-close]),a[href]') || dlg.querySelector('[data-close]'); setTimeout(() => f && f.focus(), 30);
     return { el: dlg, close };
   };
-  ui.confirm = (title, text, okLabel = 'אישור', danger = false) => new Promise((res) => {
-    const m = ui.modal(`<div class="mh"><h2></h2><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div><p class="muted"></p><div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn ghost" data-close>ביטול</button><button class="btn ${danger ? 'danger' : ''}" data-ok></button></div>`, { onClose: () => res(false) });
-    m.el.querySelector('h2').textContent = title; m.el.querySelector('p').textContent = text; m.el.querySelector('[data-ok]').textContent = okLabel;
+  ui.confirm = (title, text, okLabel = 'אישור', danger = false, cancelLabel = 'ביטול') => new Promise((res) => {
+    const m = ui.modal(`<div class="mh"><h2></h2><button class="icon-btn" data-close aria-label="סגירה">${ic('x')}</button></div><p class="muted"></p><div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn ghost" data-close data-cancel></button><button class="btn ${danger ? 'danger' : ''}" data-ok></button></div>`, { onClose: () => res(false) });
+    m.el.querySelector('[data-cancel]').textContent = cancelLabel; m.el.querySelector('h2').textContent = title; m.el.querySelector('p').textContent = text; m.el.querySelector('[data-ok]').textContent = okLabel;
     m.el.querySelector('[data-ok]').onclick = () => { res(true); m.close(); };
   });
   ui.video = (url, title, start, poster, onClose) => {
