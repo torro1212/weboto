@@ -552,6 +552,7 @@ window.LM = window.LM || {};
       <div class="big">${nf(td.visit)}</div>
       <div class="cmp">${cmp}</div>
       <div class="st-chips"><span>מישראל <b>${nf(td.il)}</b></span><span>התחילו הזמנה <b>${nf(td.start)}</b></span><span>שילמו <b>${nf(td.paid)}</b></span></div>
+      ${(() => { const e = Object.entries(td.src || {}).filter(([, v]) => v.visit).sort((a, b) => b[1].visit - a[1].visit); return e.length ? `<div class="st-src">${e.map(([k, v]) => `<span>${SRC_LABEL[k] || esc(k)} <b>${nf(v.visit)}</b></span>`).join('')}</div>` : ''; })()}
       <div class="foot">${td.last ? `כניסה אחרונה ב-${hm(td.last)} · ` : ''}עודכן ב-${hm(Date.now())}</div>
     </section>`;
 
@@ -584,8 +585,8 @@ window.LM = window.LM || {};
     const homeHtml = sec('מה עושים בדף הבית', rowsHtml(homeEv.map((n) => [lbl(n), c[n], `${pct(c[n], visits)} מהכניסות`]), visits));
 
     const bs = pivot(d.bySrc, 'src');
-    const srcItems = Object.entries(bs).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [SRC_LABEL[k] || esc(k), v.visit || 0, `התחילו ${nf(v.step_1_package_details)} · בתשלום ${nf(v.step_4_payment)} · שילמו ${nf(v.payment_done)}`]);
-    const srcHtml = sec('מאיפה הגיעו', rowsHtml(srcItems, Math.max(0, ...srcItems.map((x) => x[1]))));
+    const srcItems = Object.entries(bs).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [SRC_LABEL[k] || esc(k), v.visit || 0, `${pct(v.visit || 0, visits)} מהכניסות · התחילו הזמנה ${nf(v.step_1_package_details)} · הגיעו לתשלום ${nf(v.step_4_payment)} · שילמו ${nf(v.payment_done)}`]);
+    const srcHtml = sec('מאיפה הגיעו', rowsHtml(srcItems, Math.max(0, ...srcItems.map((x) => x[1]))), 'לפי תג המקור בקישור (utm_source), ואם אין, לפי האתר או האפליקציה שממנה נכנסו. ישיר = בלי סימן מאיפה.');
     const bd = pivot(d.byDev, 'dev');
     const devItems = Object.entries(bd).sort((a, b) => (b[1].visit || 0) - (a[1].visit || 0)).map(([k, v]) => [DEV_LABEL[k] || esc(k), v.visit || 0, `התחילו ${nf(v.step_1_package_details)} · שילמו ${nf(v.payment_done)}`]);
     const devHtml = sec('לפי מכשיר', rowsHtml(devItems, Math.max(0, ...devItems.map((x) => x[1]))));
@@ -606,7 +607,7 @@ window.LM = window.LM || {};
     const y = window.scrollY;
     shell('studio-stats', head + todayHtml + chartHtml
       + `<div class="st-period"><h2 class="as-h3">לפי תקופה</h2>${period}</div>`
-      + kpiHtml + funHtml + `<div class="two st-sec">${probHtml}${homeHtml}</div>` + srcHtml
+      + kpiHtml + srcHtml + funHtml + `<div class="two st-sec">${probHtml}${homeHtml}</div>`
       + `<div class="two st-sec">${devHtml}${ccHtml}</div>` + campHtml + pathsHtml
       + `<p class="tiny muted">כניסה = פתיחה של האתר בחלון דפדפן (רענון לא נספר שוב, אבל מי שחוזר מאוחר יותר או ממכשיר אחר נספר שוב). נספרים גם מי שלא אישרו עוגיות. לא נספרים בוטים, הסטודיו ומנהל מחובר. היום והאתמול לפי שעון ישראל. הנתונים נשמרים אצלך ב-Cloudflare ונמחקים אחרי 180 יום, בלי כתובות IP.</p>`);
     if (y) window.scrollTo(0, y);

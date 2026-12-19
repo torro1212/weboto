@@ -9,13 +9,14 @@ const STATS = fs.readFileSync(`${dir}/js/stats.js`, 'utf8');
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else console.log('ok  ', m); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function page({ url = 'https://lifemovie.co.il/#home', referrer = '', consent = null, session = {}, studio = false } = {}) {
+async function page({ url = 'https://lifemovie.co.il/#home', referrer = '', consent = null, session = {}, studio = false, ua = '' } = {}) {
   const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><div id="app"><a id="go" href="#start">להזמנה</a><a id="pk" href="#start" data-pkg="story">חבילה</a></div></body></html>', { url, ...(referrer ? { referrer } : {}), runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   if (consent !== null) w.localStorage.setItem('lm_consent', JSON.stringify({ ads: consent, at: 1, ver: '1' }));
   for (const [k, v] of Object.entries(session)) w.sessionStorage.setItem(k, v);
   w.Blob = class { constructor(p) { this.t = p.join(''); } };
   w.__sent = []; w.navigator.sendBeacon = (u, blob) => { w.__sent.push({ u, b: JSON.parse(blob.t) }); return true; };
+  if (ua) Object.defineProperty(w.navigator, 'userAgent', { value: ua, configurable: true });
   w.LM = { ui: { toast: () => {} }, data: { isStudio: studio } };
   w.eval(CONSENT.replace(/const META_PIXEL = '\d*';/, "const META_PIXEL = '123456789012345';"));
   w.eval(STATS);
@@ -49,6 +50,17 @@ const v = w.__sent[0] && w.__sent[0].b.v;
 ok(/^[A-Za-z0-9]{16}$/.test(v || ''), 'consented visit has a random visit id');
 ok(w.__sent[0].b.src === 'facebook', 'source from the referring site');
 w.LM.stats.forget(); ok(!w.sessionStorage.getItem('lm_v'), 'withdrawing deletes the visit id');
+
+// 3b. Instagram's and Facebook's in-app browsers send no referrer: the app is the source; a utm tag still wins
+const IG_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0.0';
+const FB_UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/450.0.0.0;]';
+w = await page({ ua: IG_UA }); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'instagram', 'Instagram in-app browser without referrer counts as instagram');
+w = await page({ ua: FB_UA }); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'facebook', 'Facebook in-app browser without referrer counts as facebook');
+w = await page({ ua: IG_UA, url: 'https://lifemovie.co.il/?utm_source=whatsapp#home' }); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'whatsapp', 'a utm tag wins over the in-app browser');
+w = await page({ url: 'https://lifemovie.co.il/?utm_source=facebook&utm_medium=social#home' }); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'facebook', 'the facebook link he posts');
+w = await page({ ua: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 musical_ly_34.1.0 BytedanceWebview/d8a21c6' }); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'tiktok', 'TikTok in-app browser counts as tiktok');
+w = await page({ url: 'https://lifemovie.co.il/?utm_source=tiktok&utm_medium=social#home' }); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'tiktok', 'the tiktok link he posts');
+w = await page(); await wait(5); await flushNow(w); ok(w.__sent[0].b.src === 'direct', 'a plain browser with no referrer is direct');
 
 // 4. order events go through the whitelist only, with nothing personal
 w = await page(); await wait(5); w.LM.track.event('code_wrong'); w.LM.track.event('my phone 0501234567'); await flushNow(w);

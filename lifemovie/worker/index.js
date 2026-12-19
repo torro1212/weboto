@@ -1281,6 +1281,11 @@ async function stats(env, me, url) {
     if (o === yesterday && k === 'visit' && r.early) o.sameTime += r.c;
     if (o === today && k === 'visit') today.last = Math.max(today.last, r.last || 0);
   }
+  // today by source (visits, orders started, payments)
+  today.src = {};
+  for (const r of (await env.DB.prepare("SELECT src, n, COUNT(*) c FROM ev WHERE at>=? AND day=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY src, n").bind(t - 2 * DAY, dToday).all()).results) {
+    const o = today.src[r.src] = today.src[r.src] || { visit: 0, start: 0, paid: 0 }; o[KEY[r.n]] += r.c;
+  }
   return J({ ok: true, days, today, yesterday, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
     stepMs: Object.fromEntries(Object.entries(ms).map(([n, a]) => [n, median(a)])), visits });
 }

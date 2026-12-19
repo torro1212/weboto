@@ -226,7 +226,7 @@ sql.prepare("INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,
 sql.prepare("INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)").run(yAt + 120000, ilD(yAt + 120000), 'visit', '', 'direct', '', 'mobile', 'US', 0);
 sql.prepare("INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)").run(Date.now() - 1000, ilD(Date.now() - 1000), 'visit', '', 'direct', '', 'mobile', 'IL', 0);
 x = await go('GET', '/api/stats?days=1', { tok: ADM.token });
-assert.equal(x.j.today.visit, 3); assert.equal(x.j.today.il, 1); assert.equal(x.j.yesterday.day, ilD(Date.now() - 86400000));
+assert.equal(x.j.today.visit, 3); assert.equal(x.j.today.il, 1); assert.equal(x.j.today.src.direct.visit, 1); assert.equal(Object.values(x.j.today.src).reduce((a, o) => a + o.visit, 0), 3); assert.equal(x.j.yesterday.day, ilD(Date.now() - 86400000));
 const yIsY = ilD(yAt) === x.j.yesterday.day; const y2IsY = ilD(yAt + 120000) === x.j.yesterday.day;
 assert.equal(x.j.yesterday.visit, (yIsY ? 1 : 0) + (y2IsY ? 1 : 0)); assert.equal(x.j.yesterday.sameTime, yIsY ? 1 : 0); assert.equal(x.j.yesterday.il, yIsY ? 1 : 0);
 console.log('sec passed; sms sends attempted:', sends);

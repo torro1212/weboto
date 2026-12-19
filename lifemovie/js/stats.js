@@ -20,7 +20,9 @@ window.LM = window.LM || {};
     const src = /^(ig|instagram)|instagram\./.test(s) ? 'instagram' : /^(fb|facebook|meta)|facebook\.|fb\.me/.test(s) ? 'facebook' : /google/.test(s) ? 'google'
       : /whatsapp|wa\.me/.test(s) ? 'whatsapp' : /tiktok/.test(s) ? 'tiktok' : /^(email|mail|newsletter)/.test(s) ? 'email' : /^sms/.test(s) ? 'sms'
       : !s || (ref && ref.endsWith(location.hostname.replace(/^www\./, ''))) ? 'direct' : 'other';
-    return { src, camp: (p.get('utm_campaign') || '').slice(0, 40) };
+    // Instagram's, Facebook's and TikTok's own in-app browsers often send no referrer, so a tap on a link there would read as direct
+    const ua = navigator.userAgent || ''; const app = /Instagram/.test(ua) ? 'instagram' : /FBAN|FBAV|FB_IAB|FBIOS/.test(ua) ? 'facebook' : /musical_ly|BytedanceWebview|TikTok/i.test(ua) ? 'tiktok' : '';
+    return { src: app && (src === 'direct' || src === 'other') && !u ? app : src, camp: (p.get('utm_campaign') || '').slice(0, 40) };
   }
   let visit = null; try { visit = JSON.parse(ss.get('lm_st') || 'null'); } catch (e) { visit = null; }
   const first = !visit;

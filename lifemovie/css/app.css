@@ -267,7 +267,7 @@ footer.foot img{height:44px;width:auto}
 .st-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
 .st-chips span{background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;font-size:13px;color:#cfd5e6;display:grid;gap:2px}
 .st-chips b{font:500 22px/1.1 var(--display);color:#fff}
-.st-today .foot{font-size:12.5px;color:#9aa3bd;margin-top:12px}
+.st-src{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13.5px;color:#cfd5e6}.st-src b{color:#fff;font-weight:700} .st-today .foot{font-size:12.5px;color:#9aa3bd;margin-top:12px}
 .st-bars{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;height:150px;align-items:end;margin-top:12px;direction:ltr}
 .st-bars .b{display:grid;grid-template-rows:18px 1fr 18px;height:100%;text-align:center;min-width:0}
 .st-bars .b i{align-self:end;display:block;background:var(--ivory2);border-radius:5px 5px 2px 2px;min-height:2px}
