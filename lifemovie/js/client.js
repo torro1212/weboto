@@ -172,7 +172,9 @@ window.LM = window.LM || {};
       const box = d.querySelector('.tr-body');
       try {
         const all = await (await fetch('media/demo/transcripts.json')).json(); const list = all[d.dataset.tr] || [];
-        box.innerHTML = list.map((x) => (x.h ? `<h4>${esc(x.h)}</h4>` : '') + `<p>${esc(x.t)}</p>`).join('');
+        // the file keeps one line per subtitle; a line that ends mid-sentence (comma) joins the next one, so the text reads as paragraphs
+        const list2 = []; list.forEach((x) => { const prev = list2[list2.length - 1]; if (prev && !x.h && /,\s*$/.test(prev.t)) prev.t = prev.t.trim() + ' ' + String(x.t).trim(); else list2.push({ h: x.h, t: String(x.t || '') }); });
+        box.innerHTML = list2.map((x) => (x.h ? `<h4>${esc(x.h)}</h4>` : '') + `<p>${esc(x.t)}</p>`).join('');
       } catch (e) { box.innerHTML = '<p class="small muted">התמליל לא נטען. נסו שוב.</p>'; d.dataset.loaded = ''; }
     }));
     ui.$$('[data-pkg]').forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('lm-pkg', a.dataset.pkg); } catch (e) {} }));
