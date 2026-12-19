@@ -72,9 +72,9 @@ window.LM = window.LM || {};
   function resumeStrip() {
     let d = W.o && W.created && !W.edit && W.o.status === 'draft' ? W.o : null;
     if (!d) d = U.sortBy((S.mine || []).filter((o) => o.status === 'draft' && ownedBy(o)), 'updatedAt', -1)[0] || null;
-    if (!d) return W.o && !W.created && !W.edit && W.o.status === 'draft' && (W.o.pkg || (W.o.event && W.o.event.type)) ? `<p class="resume"><a href="#start">${ic('left', 's')} להמשיך את ההזמנה שהתחלתם</a></p>` : '';
+    if (!d) return W.o && !W.created && !W.edit && W.o.status === 'draft' && (W.o.pkg || (W.o.event && W.o.event.type)) ? `<p class="resume"><a href="#start">להמשיך את ההזמנה שהתחלתם ${ic('left', 's')}</a></p>` : '';
     const st = Math.max(0, Math.min(3, +d.step || 0));
-    return `<p class="resume"><a href="#draft-${esc(d.id)}">${ic('left', 's')} להמשיך את ההזמנה שהתחלתם</a> <span class="small">(שלב ${st + 1} מתוך 4)</span></p>`;
+    return `<p class="resume"><a href="#draft-${esc(d.id)}">להמשיך את ההזמנה שהתחלתם ${ic('left', 's')}</a> <span class="small">(שלב ${st + 1} מתוך 4)</span></p>`;
   }
   LM.client.home = () => {
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
