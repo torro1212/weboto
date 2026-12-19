@@ -519,31 +519,64 @@ async function readySms(env, req, path, prev, next) {
   const cur = await getDoc(env, path); if (cur) await putDoc(env, path, merge(cur.data, patch));
 }
 
-async function deliver(env, channel, to, code, host) {
-  if (!env.ACTIVETRAIL_API_KEY) return false;
-  const text = channel === 'sms' && /^[a-z0-9.-]+$/.test(host || '') ? smsText(code, host) : `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`;
+/* Email through ActiveTrail (an operational message). The account is shared with another site, so the mail goes only from
+   the sending profile whose address is support@lifemovie.co.il: its id comes from the settings, or is looked up once
+   (GET account/sendingprofiles) and kept in meta. Never the account's default or any other profile. The classification is
+   the settings' value, else "LifeMovie"; if ActiveTrail refuses that, the account's first classification is used and kept. */
+const AT_FROM = 'support@lifemovie.co.il';
+async function atEmailProfile(env, headers) {
+  const set = +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || +(await meta(env, 'at_profile_support')) || 0; if (set) return set;
+  const r = await fetch(AT + 'account/sendingprofiles', { headers });
+  if (!r.ok) { console.error('activetrail profiles', r.status, (await r.text()).slice(0, 200)); return 0; }
+  const list = await r.json().catch(() => []);
+  const p = (Array.isArray(list) ? list : []).find((x) => isObj(x) && String(x.from_email || x.FromEmail || '').trim().toLowerCase() === AT_FROM);
+  const id = p ? +(p.id || p.Id) || 0 : 0;
+  if (id) await setMeta(env, 'at_profile_support', String(id)); else console.error('activetrail email: no sending profile from ' + AT_FROM);
+  return id;
+}
+async function atEmail(env, to, subject, html, name) {
+  if (!env.ACTIVETRAIL_API_KEY || !isMail(to)) return false;
   const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
   try {
-    let r;
-    if (channel === 'sms') return await atSms(env, to, text, 'LifeMovie login code');
-    {
-      const profile = +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || 0;
-      const classification = await atSetting(env, 'ACTIVETRAIL_CLASSIFICATION');
-      if (!profile || !classification) { console.error('activetrail email: sending profile / classification not set'); return false; }
-      r = await fetch(AT + 'OperationalMessage/Message', {
-        method: 'POST', headers,
-        body: JSON.stringify({
-          email_package: [{ email: to }],
-          details: { name: 'LifeMovie login code', subject: `קוד הכניסה שלך: ${code}`, user_profile_id: profile, classification },
-          design: {
-            content: `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;color:#0E1B3D"><p>קוד הכניסה שלך ל-LifeMovie:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">הקוד בתוקף ל-10 דקות. אם לא ביקשת קוד, אפשר להתעלם מהמייל.</p></div>`,
-            language_type: 'UTF_8', body_part_format: 1, add_print_button: false,
-          },
-        }),
-      });
+    const profile = await atEmailProfile(env, headers); if (!profile) return false;
+    const set = await atSetting(env, 'ACTIVETRAIL_CLASSIFICATION');
+    const send = (classification) => fetch(AT + 'OperationalMessage/Message', { method: 'POST', headers, body: JSON.stringify({
+      email_package: [{ email: to }],
+      details: { name, subject, user_profile_id: profile, classification },
+      design: { content: html, language_type: 'UTF_8', body_part_format: 1, add_print_button: false },
+    }) });
+    let r = await send(set || 'LifeMovie');
+    if (!r.ok && !set && r.status >= 400 && r.status < 500) {
+      console.error('activetrail email', r.status, (await r.text()).slice(0, 300));
+      const c = await fetch(AT + 'OperationalMessage/Classification', { headers });
+      const cl = c.ok ? await c.json().catch(() => []) : [];
+      const k = (Array.isArray(cl) ? cl : []).map((x) => isObj(x) ? asStr(x.classification_key || x.Classification) : asStr(x)).find(Boolean);
+      if (!k) return false;
+      r = await send(k); if (r.ok) await setMeta(env, 'activetrail_classification', k);
     }
-    if (!r.ok) console.error('activetrail', channel, r.status, (await r.text()).slice(0, 300));
+    if (!r.ok) console.error('activetrail email', r.status, (await r.text()).slice(0, 300));
     return r.ok;
+  } catch (e) { console.error('atEmail', e); return false; }
+}
+const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// the transaction document by email: the same text as in the personal area (C.txText), and a link there
+function dealMail(t, host, link) {
+  const C = globalThis.LM && globalThis.LM.C; const text = C && C.txText ? C.txText(t, host) : '';
+  const first = asStr(t.name).trim().split(/\s+/)[0] || '';
+  return `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#0E1B3D;max-width:600px">
+<p>${first ? 'שלום ' + escHtml(first) + ',' : 'שלום,'}</p>
+<p>תודה! התשלום ל-LifeMovie התקבל. כאן פרטי העסקה שלכם, והם שמורים גם באזור האישי. הקבלה נשלחת אליכם בנפרד מ-Cardcom.</p>
+${link ? `<p><a href="${escHtml(link)}" style="color:#86600F;font-weight:bold">לאזור האישי ולהשלמת הסיפור והתמונות</a></p>` : ''}
+<div style="white-space:pre-wrap;background:#F7F3EA;border-radius:10px;padding:16px;font-size:14px">${escHtml(text)}</div>
+<p style="color:#666;font-size:13px">שאלות? אפשר לענות למייל הזה או לכתוב ל-${AT_FROM}.</p></div>`;
+}
+
+async function deliver(env, channel, to, code, host) {
+  if (!env.ACTIVETRAIL_API_KEY) return false;
+  try {
+    if (channel === 'sms') return await atSms(env, to, /^[a-z0-9.-]+$/.test(host || '') ? smsText(code, host) : `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`, 'LifeMovie login code');
+    if (!(+(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')))) return false; // login codes by email stay off: the site signs in by SMS or Google (privacy policy)
+    return await atEmail(env, to, `קוד הכניסה שלך: ${code}`, `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;color:#0E1B3D"><p>קוד הכניסה שלך ל-LifeMovie:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">הקוד בתוקף ל-10 דקות. אם לא ביקשת קוד, אפשר להתעלם מהמייל.</p></div>`, 'LifeMovie login code');
   } catch (e) { console.error('deliver', e); return false; }
 }
 
@@ -780,13 +813,13 @@ async function pay(env, req, me) {
   const cfgDoc = await getDoc(env, 'config/main');
   next.txDoc = txDocOf(next, payment, cfgDoc ? cfgDoc.data : {});
   if (!(await putDoc(env, path, next, d))) return busy(); // a second press while the first was being saved
-  // the transaction document goes out by SMS with a link to the personal area, once a real provider charges (never for a mock payment)
-  if (env.PAY_MODE !== 'mock') await txDocSms(env, req, path, next);
+  // the transaction document goes out by email with a link to the personal area, once a real provider charges (never for a mock payment)
+  if (env.PAY_MODE !== 'mock') await txDocMail(env, req, path, next);
   return J({ ok: true, payment, txDoc: next.txDoc });
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '2.5';
+const LEGAL_VER = '2.6';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -801,15 +834,22 @@ function txDocOf(o, payment, cfg) {
     marketing: !!(isObj(cs.marketing) && cs.marketing.v === true),
   };
 }
-async function txDocSms(env, req, path, o) {
-  const c = o.contact || {}; const v = c.verified || {};
-  const to = isMobile(v.to || '') ? v.to : normPhone(c.phone);
-  if (!isMobile(to)) return;
+// after a real payment: the transaction document by email, to the order's address (terms 3.3; the receipt comes from Cardcom)
+async function txDocMail(env, req, path, o) {
+  const to = String((o.contact && o.contact.email) || '').trim().toLowerCase(); if (!isMail(to)) return;
   const host = siteHost(req); const oid = path.split('/')[3];
-  if (!/^[a-z0-9.-]+$/.test(host) || !/^[A-Za-z0-9_-]{1,80}$/.test(oid)) return;
-  if (await atSms(env, to, `התשלום ל-LifeMovie התקבל. מסמך פרטי העסקה שמור באזור האישי:\nhttps://${host}/#track-${oid}`, 'LifeMovie transaction document')) {
-    o.txDoc = { ...o.txDoc, smsAt: iso() }; await putDoc(env, path, o);
+  const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid) ? `https://${host}/#track-${oid}` : '';
+  if (await atEmail(env, to, `פרטי העסקה שלך ב-LifeMovie · הזמנה ${asStr(o.txDoc && o.txDoc.orderNo)}`, dealMail(o.txDoc || {}, host, link), 'LifeMovie transaction document')) {
+    o.txDoc = { ...o.txDoc, mailAt: iso() }; await putDoc(env, path, o);
   }
+}
+// studio check (admins): a sample transaction document to support@lifemovie.co.il only, never to a customer
+async function mailTest(env, req, me) {
+  if (!me.admin) return bad('forbidden', 403);
+  const cfgDoc = await getDoc(env, 'config/main');
+  const t = txDocOf({ code: 'TEST-0000', pkg: 'classic', extras: [], contact: { name: 'בדיקה', phone: '050-0000000', email: AT_FROM }, consents: {} }, { at: iso(), amount: 1390, method: 'בדיקה (ללא חיוב)' }, cfgDoc ? cfgDoc.data : {});
+  const ok = await atEmail(env, AT_FROM, 'בדיקה: פרטי העסקה שלך ב-LifeMovie', dealMail(t, siteHost(req), ''), 'LifeMovie test');
+  return J({ ok, to: AT_FROM, profile: +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || +(await meta(env, 'at_profile_support')) || null });
 }
 
 // An extra revision round, bought when the package's rounds are used up. The price is the studio's setting in
@@ -1342,6 +1382,7 @@ export default {
       if (r === 'orders') return allOrders(env, me);
       if (r === 'stats') return stats(env, me, url);
       if (r === 'support' && req.method === 'POST') return supportRoute(env, req, me, { J, bad, sha256, normPhone, isMobile, isMail, getDoc, iso, setting: (k) => atSetting(env, k) }); // the helper's message form (worker/support.js)
+      if (r === 'mail/test' && req.method === 'POST') return mailTest(env, req, me);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
       if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);

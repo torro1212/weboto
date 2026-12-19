@@ -1289,7 +1289,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.5', LEGAL_DATE = '19.12.2026';
+  const LEGAL_VER = '2.6', LEGAL_DATE = '19.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');
@@ -1352,23 +1352,7 @@ window.LM = window.LM || {};
   LM.client.privacy = () => LM.client.legal('privacy');
   LM.client.accessibility = () => LM.client.legal('accessibility');
   // the business details for the transaction document, the footer and contact lines: studio settings, else the published ones
-  LM.client.txText = (t) => {
-    const b = t.biz || {}; const d = (x) => { const z = new Date(x); return isNaN(z) ? '' : z.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }); };
-    return [
-      'מסמך פרטי עסקה, LifeMovie', '',
-      '1. העוסק', `${b.name || ''}, עוסק פטור${b.osek ? ` מס' ${b.osek}` : ''}, ${b.city || ''}`, `טלפון ${b.phone || ''} | ${b.email || ''} | ${siteHost()}`, '',
-      '2. העסקה', `מספר הזמנה: ${t.orderNo || ''}`, `תאריך העסקה: ${d(t.paidAt)}`, `המזמין: ${[t.name, t.phone, t.email].filter(Boolean).join(', ')}`,
-      `סכום ששולם: ${t.total} ₪, בתשלום אחד. העוסק פטור ממע"מ, ולכן אין מע"מ.`, `אמצעי תשלום: ${t.method || ''}`, '',
-      '3. השירות', `חבילה: ${t.pkgName || ''}`, `אורך הסרט: ${t.minutes || ''} | מספר תמונות מרבי: ${t.photos || ''}`,
-      `סבבי תיקונים: ${t.revisions} | קריינות: בינה מלאכותית | מוזיקה: שיר מקורי`, `תוספות: ${(t.extras || []).join(', ') || 'אין'}`, '',
-      '4. זמן הפקה', `${t.days || ''}, שנספרים מיום שסימנת "סיום העלאה" ועד הגרסה הראשונה.`, 'איחור של יותר מ-5 ימי עסקים מעבר לזה מאפשר ביטול עם החזר מלא.', '',
-      '5. ביטול', 'לפני תחילת העבודה: תוך 14 יום מיום העסקה או מקבלת מסמך זה, המאוחר מביניהם.', 'דמי ביטול: 5% מהמחיר או 100 ₪, הנמוך מביניהם.',
-      'אחרי תחילת העבודה: ביטול אפשרי עד המסירה, בניכוי לפי השלב שהושלם (סעיף 6.3 בתקנון).', 'אזרח ותיק, אדם עם מוגבלות ועולה חדש: לפי הזכות המורחבת שבתקנון.',
-      `איך מבטלים: כפתור "ביטול הזמנה" באזור האישי, ${b.email || ''}, או ${b.phone || ''}.`, 'ההחזר לאמצעי התשלום המקורי תוך 14 יום מקבלת הודעת הביטול.', '',
-      '6. מחיקה', 'החומרים והסרט נמחקים אוטומטית 30 יום אחרי המסירה (בסרט הנצחה, 14 יום נוספים).', 'מומלץ להוריד את הסרט מיד כשהוא נמסר.', '',
-      '7. מסמכים בתוקף ביום ההזמנה', `תקנון: ${siteHost()}/#terms (גרסה ${t.ver || ''}) | מדיניות פרטיות: ${siteHost()}/#privacy`, `הסכמה לדיוור: ${t.marketing ? 'כן' : 'לא'}`,
-    ].join('\n');
-  };
+  LM.client.txText = (t) => C.txText(t, siteHost()); // the same text goes out by email (worker, catalog.js)
   LM.client.biz = () => {
     const l = (S.cfg && S.cfg.legal) || {};
     return { name: l.bizName || 'נועם ברששת', city: l.address || 'נהריה', phone: l.phone || '052-5867077', email: l.email || 'support@lifemovie.co.il', osek: String(l.bizId || '').replace(/[^\d]/g, ''), hours: "א' עד ה', 9:00 עד 17:00" };
