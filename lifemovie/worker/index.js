@@ -17,6 +17,8 @@
  * Fields only the server may set on a customer's order: payment, contact.verified, and the status moves past "new".
  */
 
+import { supportRoute } from './support.js';
+
 const J = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000; includeSubDomains', ...extra } });
 const bad = (msg, status = 400) => J({ ok: false, error: msg }, status);
 const enc = new TextEncoder();
@@ -783,7 +785,7 @@ async function pay(env, req, me) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '2.2';
+const LEGAL_VER = '2.3';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -1220,7 +1222,7 @@ async function qaPage(req, env) {
 const STATS_DAYS = 180;
 const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_50', 'scroll_90',
   'step_1_package_details', 'code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos',
-  'step_2_story', 'step_3_photos', 'photos_added', 'saved_for_later', 'step_4_payment', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done']);
+  'step_2_story', 'step_3_photos', 'photos_added', 'saved_for_later', 'step_4_payment', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
 const EV_SRC = new Set(['facebook', 'instagram', 'google', 'whatsapp', 'tiktok', 'email', 'sms', 'other', 'direct']);
 const FUNNEL = ['visit', 'step_1_package_details', 'code_sent', 'code_ok', 'step_2_story', 'step_3_photos', 'step_4_payment', 'pay_clicked', 'payment_done'];
 const ilDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); // YYYY-MM-DD, Israel time
@@ -1338,6 +1340,7 @@ export default {
       if (r === 'list') return listRoute(env, me, url);
       if (r === 'orders') return allOrders(env, me);
       if (r === 'stats') return stats(env, me, url);
+      if (r === 'support' && req.method === 'POST') return supportRoute(env, req, me, { J, bad, sha256, normPhone, isMobile, isMail, getDoc, iso, setting: (k) => atSetting(env, k) }); // the helper's message form (worker/support.js)
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
       if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);

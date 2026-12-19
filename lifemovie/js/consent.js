@@ -119,7 +119,7 @@ window.LM = window.LM || {};
     if (lastStep === 'start') cl('upgrade', 'order form'); // keep the recording of every visit that opens the order form
     cl('event', STEP_EVENT[lastStep]);
   }
-  const EVENTS = new Set(['code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos', 'saved_for_later', 'photos_added', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done']);
+  const EVENTS = new Set(['code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos', 'saved_for_later', 'photos_added', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
   const event = (name) => { if (!EVENTS.has(name)) return; if (LM.stats) LM.stats.add(name); cl('event', name); };
 
   // ---- the banner ----

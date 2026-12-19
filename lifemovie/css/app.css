@@ -731,3 +731,34 @@ fieldset.aware{border:0;padding:0;margin:0;display:grid;gap:10px}fieldset.aware 
 .txdoc{white-space:pre-wrap;font-size:14px;line-height:1.7;background:var(--ivory);border-radius:10px;padding:14px;margin-top:10px;max-height:420px;overflow:auto}
 /* iPhone and iPad zoom the page into a field under 16px when it gets focus, and stay zoomed: there these fields keep 16px */
 @supports (-webkit-touch-callout:none){.in.sm,.st-sec .in.sm,.per-hero textarea.in,.scene textarea.in{font-size:16px}}
+
+/* the helper on the order screens (js/help.js): a button above the order bar, and a sheet with answers and a message form */
+.hl-fab{position:fixed;inset-inline-end:24px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:35;display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:4px;padding-inline:4px 16px;border-radius:999px;border:1.5px solid var(--gold);background:var(--paper);color:var(--navy);font:700 15px var(--body);box-shadow:0 8px 24px rgba(14,27,61,.18);cursor:pointer}
+.hl-fab img{width:40px;height:40px;border-radius:50%;background:var(--ivory);object-fit:cover;flex:none}
+.hl-fab:hover{box-shadow:0 10px 28px rgba(14,27,61,.26)}.hl-fab:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hl-fab .hl-short{display:none}
+@media(max-width:639px){.hl-fab{inset-inline-end:12px;bottom:calc(80px + env(safe-area-inset-bottom));padding-inline:4px 12px;font-size:14px}.hl-fab .hl-long{display:none}.hl-fab .hl-short{display:inline}}
+@media(min-width:1100px){.hl-fab{bottom:calc(92px + env(safe-area-inset-bottom))}}
+body:has(.hl-fab) .wz-body{padding-bottom:150px}
+.help-dlg{width:min(600px,100%);padding:0;display:flex;flex-direction:column;overflow:hidden}
+.help-dlg .mh{padding:16px 20px 12px;margin:0;border-bottom:1px solid var(--line2)}
+.help-dlg .mh h2{font-size:22px;outline:none}
+.hl-body{overflow:auto;padding:14px 20px calc(20px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+@media(max-width:639px){.help-bg{place-items:end stretch;padding:0}.help-dlg{width:100%;max-height:90vh;max-height:90dvh;border-radius:22px 22px 0 0}}
+.hl-hello{display:flex;gap:12px;align-items:center;margin-bottom:12px}.hl-hello img{flex:none;width:72px;height:auto}
+.hl-hi{margin:0;font:600 18px/1.35 var(--body);color:var(--ink)}.hl-hello .small{margin:4px 0 0}
+.hl-search{position:relative;margin-bottom:6px}.hl-search .i{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);color:var(--mute);pointer-events:none}.hl-search .in{padding-inline-start:42px}
+.hl-h{margin:18px 0 2px;font:700 13.5px var(--body);color:var(--goldT);letter-spacing:.01em}
+details.hl-q{border-bottom:1px solid var(--line2)}
+details.hl-q summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:50px;padding:8px 0;font-weight:600;font-size:16px;color:var(--ink)}
+details.hl-q summary::-webkit-details-marker{display:none}
+details.hl-q summary::after{content:"+";flex:none;font-size:22px;line-height:1;color:var(--goldT);transition:transform .2s}details.hl-q[open] summary::after{transform:rotate(45deg)}
+details.hl-q summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:6px}
+.hl-a{padding:0 0 14px;color:var(--ink2);font-size:15.5px;line-height:1.6}
+.hl-list{margin:6px 0 8px;padding-inline-start:18px;display:grid;gap:3px}
+.hl-none{color:var(--ink2);margin:14px 0}
+.hl-write{margin-top:18px;padding:14px 16px;border-radius:16px;background:var(--ivory);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.hl-write p{margin:0}
+.hl-write .btn{flex:none}
+.hl-hp{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.hl-btns{margin-top:14px;gap:10px}.hl-btns .grow{flex:1}
+.hl-sent{text-align:center;padding:6px 0 4px}.hl-sent img{width:120px;height:auto;margin:0 auto 6px;display:block}.hl-sent h3{font-size:22px;margin:4px 0 8px;outline:none}.hl-sent p{color:var(--ink2);margin:0 0 18px}

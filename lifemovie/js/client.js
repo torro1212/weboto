@@ -292,6 +292,7 @@ window.LM = window.LM || {};
         ${st.id === 'story' || st.id === 'photos' ? '<button class="btn ghost later" data-later>אמשיך אחר כך</button>' : ''}
         ${st.id === 'pay' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) ? 'disabled' : ''}>לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}</button>` : `<button class="btn next" data-next>${W.edit && last ? (o.materialsSubmittedAt ? 'שמירה וחזרה להזמנה' : 'שליחה לסטודיו') : nextLabel(st.id)} ${ic('left', 's')}</button>`}
       </div></div>
+      ${LM.help ? LM.help.launcher() : ''}
     </div>`;
     paintSave(); bindWizard(st.id);
     if (!W.edit && LM.track && LM.track.step) LM.track.step(st.id); // which step, for the drop-off funnel (only with consent)
@@ -1242,7 +1243,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.2', LEGAL_DATE = '15.12.2026';
+  const LEGAL_VER = '2.3', LEGAL_DATE = '19.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

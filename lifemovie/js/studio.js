@@ -515,6 +515,7 @@ window.LM = window.LM || {};
     step_2_story: 'שלב 2: הסיפור', step_3_photos: 'שלב 3: תמונות', photos_added: 'העלה תמונות', step_4_payment: 'שלב 4: תשלום',
     pay_clicked: 'לחץ לתשלום', pay_not_open: 'התשלום לא נפתח', pay_failed: 'התשלום נכשל', payment_done: 'שילם',
     saved_for_later: 'שמר להמשך', form_error_start: 'שגיאה בשלב 1', form_error_story: 'שגיאה בשלב 2', form_error_photos: 'שגיאה בשלב 3',
+    help_open: 'פתח את העוזר', help_sent: 'שלח הודעה מהעוזר',
   };
   const SRC_LABEL = { facebook: 'פייסבוק', instagram: 'אינסטגרם', google: 'גוגל', whatsapp: 'וואטסאפ', tiktok: 'טיקטוק', email: 'מייל', sms: 'SMS', other: 'אתר אחר', direct: 'ישיר' };
   const DEV_LABEL = { mobile: 'נייד', tablet: 'טאבלט', desktop: 'מחשב' };
@@ -579,8 +580,8 @@ window.LM = window.LM || {};
       return [lbl(n), v, i ? [`${pct(v, prev)} מהשלב הקודם`, lost ? `<span style="color:var(--bad)">נשרו ${nf(lost)}</span>` : '', t !== '—' ? `הגיעו תוך ${t}` : ''].filter(Boolean).join(' · ') : '']; });
     const funHtml = sec('משפך ההזמנה', rowsHtml(funItems, fmax), 'כמה הגיעו לכל שלב וכמה נשרו בדרך.');
 
-    const probs = ['form_error_start', 'form_error_story', 'form_error_photos', 'code_wrong', 'pay_not_open', 'pay_failed', 'saved_for_later'].filter((n) => c[n]);
-    const probHtml = sec('איפה נתקעים', rowsHtml(probs.map((n) => [lbl(n), c[n], '', n === 'saved_for_later' ? '' : 'bad']), null, 'לא נרשמו שגיאות או תקיעות בתקופה הזו.'));
+    const probs = ['form_error_start', 'form_error_story', 'form_error_photos', 'code_wrong', 'pay_not_open', 'pay_failed', 'saved_for_later', 'help_open', 'help_sent'].filter((n) => c[n]);
+    const probHtml = sec('איפה נתקעים', rowsHtml(probs.map((n) => [lbl(n), c[n], '', ['saved_for_later', 'help_open'].includes(n) ? '' : 'bad']), null, 'לא נרשמו שגיאות או תקיעות בתקופה הזו.'));
     const homeEv = ['cta_order', 'cta_pkg', 'video_play', 'scroll_50', 'scroll_90', 'cta_my'].filter((n) => c[n]);
     const homeHtml = sec('מה עושים בדף הבית', rowsHtml(homeEv.map((n) => [lbl(n), c[n], `${pct(c[n], visits)} מהכניסות`]), visits));
 
