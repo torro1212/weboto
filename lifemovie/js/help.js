@@ -85,10 +85,10 @@ window.LM = window.LM || {};
     return body;
   }
   function faqView() {
-    return `<div class="hl-hello"><img src="media/brand/helper.webp" alt="" width="84" height="89"><div><p class="hl-hi">היי! אני כאן כדי שלא תיתקעו.</p><p class="small muted">בחרו שאלה, או חפשו. לא מצאתם? כותבים לנו, וחוזרים אליכם עד יום עסקים אחד.</p></div></div>
+    return `<div class="hl-hello"><img src="media/brand/helper.webp" alt="" width="84" height="89"><div><p class="hl-hi">היי! אני כאן כדי שלא תיתקעו.</p><p class="small muted">בחרו שאלה או חפשו. לא מצאתם? כתבו לנו בתחתית.</p></div></div>
       <div class="hl-search">${ic('search', 's')}<input class="in" id="hlSearch" type="search" placeholder="חיפוש: קוד, תמונות, תשלום…" aria-label="חיפוש בשאלות" value="${esc(H.q)}" autocomplete="off"></div>
       <div id="hlList">${faqBody()}</div><p class="sr-only" id="hlCount" aria-live="polite"></p>
-      <div class="hl-write"><p><b>לא מצאתם תשובה?</b><span class="small muted"> כתבו לנו במשפט או שניים.</span></p><button type="button" class="btn gold" data-hl="form">${ic('chat', 's')} כתבו לנו</button></div>`;
+      <div class="hl-write"><p><b>לא מצאתם תשובה?</b><br><span class="small muted">נחזור אליכם עד יום עסקים אחד.</span></p><button type="button" class="btn gold" data-hl="form">${ic('chat', 's')} כתבו לנו</button></div>`;
   }
 
   function prefill() {
@@ -173,7 +173,7 @@ window.LM = window.LM || {};
   }
 
   // the button on the order screens (js/client.js renderWizard)
-  const launcher = () => `<button type="button" class="hl-fab" data-help aria-haspopup="dialog"><img src="media/brand/helper-face.webp" alt="" width="40" height="40"><span class="hl-long">צריכים עזרה?</span><span class="hl-short">עזרה</span></button>`;
+  const launcher = () => `<button type="button" class="hl-fab" data-help aria-haspopup="dialog" aria-label="צריכים עזרה? שאלות נפוצות והודעה אלינו"><img src="media/brand/helper-face.webp" alt="" width="40" height="40"><span class="hl-long">צריכים עזרה?</span><span class="hl-short">עזרה</span></button>`;
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-help]')) { e.preventDefault(); open(); } });
 
   LM.help = { open, launcher, FAQ, where };
