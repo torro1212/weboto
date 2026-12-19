@@ -739,7 +739,17 @@ fieldset.aware{border:0;padding:0;margin:0;display:grid;gap:10px}fieldset.aware 
 .hl-fab .hl-short{display:none}
 @media(max-width:639px){.hl-fab{inset-inline-end:12px;bottom:calc(80px + env(safe-area-inset-bottom));padding-inline:4px 12px;font-size:14px}.hl-fab .hl-long{display:none}.hl-fab .hl-short{display:inline}}
 @media(min-width:1100px){.hl-fab{bottom:calc(92px + env(safe-area-inset-bottom))}}
-body:has(.hl-fab) .wz-body{padding-bottom:150px}
+/* the floating button only where the form column leaves room beside it; elsewhere the help sits in the row at the top of each step */
+.hl-fab{display:none}
+@media(min-width:1100px){.hl-fab{display:inline-flex}body:has(.hl-fab) .wz-body{padding-bottom:150px}.wz-helpchip{display:none!important}}
+.wz-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.wz-home{display:inline-flex;align-items:center;gap:4px;min-height:40px;font-size:14.5px;font-weight:600;color:var(--navy);text-decoration:none}
+.wz-home:hover{text-decoration:underline}
+.wz-helpchip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:3px;padding-inline:3px 12px;margin-inline-start:auto;border-radius:999px;border:1.5px solid var(--gold);background:var(--paper);color:var(--navy);font:700 14px var(--body);cursor:pointer}
+.wz-helpchip img{width:32px;height:32px;border-radius:50%;background:var(--ivory);object-fit:cover;flex:none}
+.wz-helpchip:focus-visible,.wz-home:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:639px){.wz-tools{margin-bottom:10px}}
+.resume{margin-top:14px;font-size:15.5px}.resume a{font-weight:700;color:var(--navy)}.resume .small{color:var(--mute)}
 .help-dlg{width:min(600px,100%);padding:0;display:flex;flex-direction:column;overflow:hidden}
 .help-dlg .mh{padding:16px 20px 12px;margin:0;border-bottom:1px solid var(--line2)}
 .help-dlg .mh h2{font-size:22px;outline:none}

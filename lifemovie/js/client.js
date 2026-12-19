@@ -68,6 +68,14 @@ window.LM = window.LM || {};
 
 
   /* ---------- landing ---------- */
+  // back on the home page with an order already started: one tap returns to it
+  function resumeStrip() {
+    let d = W.o && W.created && !W.edit && W.o.status === 'draft' ? W.o : null;
+    if (!d) d = U.sortBy((S.mine || []).filter((o) => o.status === 'draft' && ownedBy(o)), 'updatedAt', -1)[0] || null;
+    if (!d) return W.o && !W.created && !W.edit && W.o.status === 'draft' && (W.o.pkg || (W.o.event && W.o.event.type)) ? `<p class="resume"><a href="#start">${ic('left', 's')} להמשיך את ההזמנה שהתחלתם</a></p>` : '';
+    const st = Math.max(0, Math.min(3, +d.step || 0));
+    return `<p class="resume"><a href="#draft-${esc(d.id)}">${ic('left', 's')} להמשיך את ההזמנה שהתחלתם</a> <span class="small">(שלב ${st + 1} מתוך 4)</span></p>`;
+  }
   LM.client.home = () => {
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
     app().innerHTML = header() + `
@@ -76,7 +84,7 @@ window.LM = window.LM || {};
         <div>
           <h1 class="title-img"><img src="media/brand/title.jpg" alt="כשהחיים הופכים לסרט" width="1200" height="277"></h1>
           <p class="lead">התמונות מכל התקופות, הסיפור שאתם מספרים, וסרט אחד עם קריינות ומוזיקה. לרגע שכולם רואים יחד באירוע.</p>
-          <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>
+          <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>${resumeStrip()}
         </div>
         <div class="hero-media">
           <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון הסרט: </span>
@@ -211,6 +219,7 @@ window.LM = window.LM || {};
 
   LM.client.wizard = (oid, step, edit) => {
     const ex = oid && S.mine.find((o) => o.id === oid);
+    if (!oid && !edit && W.o && W.created && !W.edit && W.o.status === 'draft') { location.replace('#draft-' + W.o.id); return; } // started an order earlier in this visit: carry on with it, not a second blank one
     if (oid && W.o && W.o.id === oid && !edit && !W.edit) { if (step != null) W.step = step; }
     else if (oid) {
       if (!ex) { if (!S.mineLoaded) { app().innerHTML = `<div class="loading"><div class="spin dark"></div><p>טוענים את ההזמנה…</p></div>`; return; } location.hash = '#my'; return; }
@@ -221,7 +230,7 @@ window.LM = window.LM || {};
       W.step = edit ? (PAID.includes(step) ? step : S_STORY) : verified(W.o) ? Math.max(0, Math.min(3, +ex.step || 0)) : S_START;
     } else if (!W.o || W.created || W.o.status !== 'draft' || W.edit) {
       W.o = blank(); W.created = false; W.step = 0; W.blk = new Set(); let pk = null; try { pk = sessionStorage.getItem('lm-pkg'); sessionStorage.removeItem('lm-pkg'); } catch (e) {} if (pk) W.o.pkg = pk;
-    }
+    } else if (!oid) { let pk = null; try { pk = sessionStorage.getItem('lm-pkg'); sessionStorage.removeItem('lm-pkg'); } catch (e) {} if (pk) W.o.pkg = pk; } // back from the home page: keep what was typed, take a newly picked package
     if (!oid && !W.created) fromAccount(W.o); // again once the account's orders have loaded
     W.edit = !!edit; W.sel.clear(); W.err = {};
     renderWizard();
@@ -269,6 +278,12 @@ window.LM = window.LM || {};
   }
   const paintPrice = () => { const el = document.getElementById('wzPrice'); if (el) el.innerHTML = priceInner(); const pb = document.querySelector('[data-paybar]'); if (pb && !pb.disabled) pb.innerHTML = `לתשלום · ${U.money(LM.pricing(W.o, S.cfg).total)}`; };
 
+  // a way out on every step: home (what's filled in is kept) and the helper, in the page flow so they never cover a field
+  function toolsRow() {
+    const home = W.edit ? '' : `<a class="wz-home" href="#home">${ic('right', 's')} לדף הבית</a>`;
+    const help = LM.help ? `<button type="button" class="wz-helpchip" data-help aria-haspopup="dialog" aria-label="צריכים עזרה? שאלות נפוצות והודעה אלינו"><img src="media/brand/helper-face.webp" alt="" width="28" height="28"> צריכים עזרה?</button>` : '';
+    return home || help ? `<div class="wz-tools">${home}${help}</div>` : '';
+  }
   function renderWizard() {
     const o = W.o, st = STEPS[W.step];
     const steps = stepList();
@@ -285,7 +300,7 @@ window.LM = window.LM || {};
       </div>
       <div class="prog"><i style="width:${pct}%"></i></div>
       <div class="wrap"><nav class="wz-steps" aria-label="שלבי ההזמנה">${steps.map((i, k) => `<button type="button" data-go="${i}" ${i === W.step ? 'aria-current="step"' : ''} class="${i === W.step ? 'on' : stepDone(i) ? 'done' : ''}" ${locked(i) ? 'disabled' : ''}>${stepDone(i) && i !== W.step ? '✓ ' : ''}${k + 1}. ${STEPS[i].label}</button>`).join('')}</nav></div></header>
-      <main class="wz-body" id="wzBody" data-clarity-mask="true"><h1 class="sr-only">הזמנת סרט · שלב ${pos + 1} מתוך ${steps.length}: ${st.label}</h1>${body(st.id)}</main>
+      <main class="wz-body" id="wzBody" data-clarity-mask="true"><h1 class="sr-only">הזמנת סרט · שלב ${pos + 1} מתוך ${steps.length}: ${st.label}</h1>${toolsRow()}${body(st.id)}</main>
       <div class="wz-bar" role="region" aria-label="מחיר וניווט בין השלבים"><div class="in-bar">
         <div class="wz-price" id="wzPrice">${priceInner()}</div>
         ${pos > 0 ? `<button class="btn ghost prev" data-prev aria-label="הקודם">${ic('right', 's')}<span class="hide-xs"> הקודם</span></button>` : ''}
