@@ -30,5 +30,5 @@
 
 - איש הקשר לנגישות: שחר ברששת
 - טלפון: 052-5867077
-- מייל: barsbuildme@gmail.com
+- מייל: support@lifemovie.co.il
 - כתובת: נהריה

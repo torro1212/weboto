@@ -16,23 +16,23 @@ window.LM = window.LM || {};
     {
       id: 'story', name: 'סיפור', price: 790, minutes: '3–4 דקות', photos: 40, days: 2, revisions: 1, roundPrice: 85,
       tagline: 'הסיפור בקצרה, עם הרבה לב',
-      features: ['עד 40 תמונות', '6 תמונות משוחזרות ומונפשות', 'מוזיקה מספרייה מורשית', 'כתוביות בעברית', 'סבב תיקונים אחד'],
+      features: ['עד 40 תמונות', '6 תמונות משוחזרות ומונפשות', 'פסקול מקורי שנוצר ב-AI', 'כתוביות בעברית', 'סבב תיקונים אחד'],
     },
     {
       id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 4, revisions: 2, roundPrice: 150, featured: true,
       tagline: 'הבחירה של רוב המשפחות',
-      features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות מקצועית', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
+      features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות בקול AI', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
     },
     {
       id: 'premiere', name: 'פרימיירה', price: 2290, minutes: '10–12 דקות', photos: 150, days: 7, revisions: 3, roundPrice: 150,
       tagline: 'סרט קולנועי מלא לאירוע הגדול',
-      features: ['עד 150 תמונות', 'שחזור סצנות קולנועי מלא', 'קריינות + ברכות מהמשפחה', 'טריילר 30 שניות לשיתוף', 'שלושה סבבי תיקונים'],
+      features: ['עד 150 תמונות', 'שחזור סצנות קולנועי מלא', 'קריינות בקול AI + ברכות מהמשפחה', 'טריילר 30 שניות לשיתוף', 'שלושה סבבי תיקונים'],
     },
   ];
 
   C.extras = [
     { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10, unit: 'לדקה', qtyLabel: (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות') },
-    { id: 'song', label: 'שיר מקורי', desc: 'שיר שנכתב ומולחן במיוחד עליו, ומלווה את הסרט', price: 100 },
+    { id: 'song', label: 'שיר אישי', desc: 'שיר עם מילים עליו, שנכתב ומולחן במיוחד בעזרת AI, ומלווה את הסרט', price: 100 },
     { id: 'dream', label: 'החלום שמתגשם', desc: 'סצנה שבה חלום מתגשם על המסך: להבקיע בגמר בטדי, להטיס מטוס, לשיר מול אלפים. כמה חלומות שרוצים', price: 50, max: 30, unit: 'לחלום', qtyLabel: (n) => (n === 1 ? 'החלום שמתגשם' : n + ' חלומות שמתגשמים') },
   ];
   // how many extra minutes an order has (0–10); older orders that only ticked the extra count as one minute
@@ -44,8 +44,8 @@ window.LM = window.LM || {};
   };
   C.extraMinutes = (o) => C.qtyOf(o, 'minute');
   C.minutesLabel = (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות');
-  // production time as customers read it: 1 → 24 שעות, 2 → 48 שעות, 7 → שבוע, otherwise N ימים (calendar days)
-  C.timeLabel = (d) => { d = +d || 0; return d === 1 ? '24 שעות' : d === 2 ? '48 שעות' : d === 7 ? 'שבוע' : d === 14 ? 'שבועיים' : d + ' ימים'; };
+  // production time as customers read it, in business days (terms 4.1: Sunday to Thursday, no holidays or their eves, from "upload done" to the first version)
+  C.timeLabel = (d) => { d = +d || 0; return d === 1 ? 'יום עסקים אחד' : d + ' ימי עסקים'; };
   C.isTribute = (o) => !!(o && o.event && o.event.type === 'tribute');
   // extras offered for this order (an extra may be limited to some packages with `only`)
   C.extrasFor = (o) => C.extras.filter((e) => !e.only || e.only.includes(o && o.pkg));
@@ -159,8 +159,8 @@ window.LM = window.LM || {};
   ];
   C.moodsFor = (o) => (C.isTribute(o) ? ['moving', 'calm', 'nostalgic'] : ['nostalgic', 'joyful', 'moving', 'epic']).map((id) => C.moods.find((m) => m.id === id));
   C.narration = [
-    { id: 'pro-m', label: 'קריין מקצועי' }, { id: 'pro-f', label: 'קריינית מקצועית' },
-    { id: 'family', label: 'קול של בן משפחה', hint: 'נשלח לכם הנחיות הקלטה פשוטות' },
+    // the narration is an AI voice (terms 2.4); recordings only help it say names right
+    { id: 'pro-m', label: 'קריינות בקול גברי' }, { id: 'pro-f', label: 'קריינות בקול נשי' },
     { id: 'none', label: 'בלי קריינות, רק כתוביות' },
   ];
   C.music = [
@@ -237,7 +237,7 @@ window.LM = window.LM || {};
   };
 
   C.faq = [
-    ['כמה זמן לוקחת ההפקה?', 'בין 48 שעות לשבוע מהתשלום ומקבלת כל החומרים, לפי החבילה.'],
+    ['כמה זמן לוקחת ההפקה?', 'הגרסה הראשונה מוכנה תוך 2 עד 7 ימי עסקים, לפי החבילה. הזמן נספר מהרגע שסימנתם שסיימתם להעלות את החומרים, בימים א\'–ה\' בלי חגים וערבי חג. יש תאריך אירוע? ציינו אותו בהזמנה, ונאשר שנספיק.'],
     ['אני לא טכנולוגי. זה יהיה לי מסובך?', 'ממש לא. הכול עובד מהטלפון, צעד אחרי צעד, ואפשר לעצור ולהמשיך מתי שנוח. בכל שלב מופיעות שאלות מנחות.'],
     ['כמה תמונות צריך?', 'בין 20 ל־80 בדרך כלל. גם תמונות ישנות, מקופלות או דהויות מתאימות: אנחנו משחזרים אותן.'],
     ['מה קורה עם התמונות שלנו אחרי הסרט?', 'החומרים נשמרים באחסון פרטי, ורק צוות ההפקה רואה אותם. הם נמחקים אוטומטית 30 יום אחרי המסירה, ולפני כן אפשר להוריד את התמונות המקוריות. טיוטה שלא שולמה נמחקת 30 יום אחרי השינוי האחרון.'],

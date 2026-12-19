@@ -785,14 +785,14 @@ async function pay(env, req, me) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '2.4';
+const LEGAL_VER = '2.5';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
   const cs = isObj(o.consents) ? o.consents : {};
   return {
     ver: LEGAL_VER, at: iso(),
-    biz: { name: asStr(l.bizName) || 'נועם ברששת', city: asStr(l.address) || 'נהריה', phone: asStr(l.phone) || '052-5867077', email: asStr(l.email) || 'barsbuildme@gmail.com', osek: asStr(l.bizId).replace(/[^\d]/g, '') },
+    biz: { name: asStr(l.bizName) || 'נועם ברששת', city: asStr(l.address) || 'נהריה', phone: asStr(l.phone) || '052-5867077', email: asStr(l.email) || 'support@lifemovie.co.il', osek: asStr(l.bizId).replace(/[^\d]/g, '') },
     orderNo: asStr(o.code), paidAt: payment.at, name: asStr(c.name).slice(0, 80), phone: asStr(c.phone).slice(0, 20), email: asStr(c.email).slice(0, 120),
     total: payment.amount, method: payment.method,
     pkgName: asStr(pk.name), minutes: asStr(pk.minutes), photos: +pk.photos || 0, revisions: +pk.revisions || 1,

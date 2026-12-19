@@ -123,7 +123,7 @@ window.LM = window.LM || {};
       <section class="band" style="background:var(--paper)"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">מה נכנס לסרט</p><h2>כל מה שהופך סיפור לסרט</h2></div>
         <div class="feat-grid">
-          ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קריין מקצועי שמספר את הסיפור, או הקול של מישהו מהמשפחה.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול שמתאים לאווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'תמונות שמתעוררות', 'גם תמונה דהויה או מקופלת נכנסת לסרט: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
+          ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קול טבעי שנוצר ב-AI ומספר את הסיפור. הקליטו לנו איך מבטאים שם או כינוי, והקריינות תגיד אותם נכון.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול מקורי שנוצר ב-AI לפי האווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'תמונות שמתעוררות', 'גם תמונה דהויה או מקופלת נכנסת לסרט: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
         </div>
       </div></section>
 
@@ -134,7 +134,7 @@ window.LM = window.LM || {};
             <div class="row between"><h3 style="font-size:22px">${esc(p.name)}</h3>${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}</div>
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
             <div class="price">${U.money(p.price)} <small>מחיר סופי</small></div>
-            <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>מוכן תוך ${C.timeLabel(p.days)}</span></li></ul>
+            <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>גרסה ראשונה תוך ${C.timeLabel(p.days)}</span></li></ul>
             <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה<span class="sr-only"> ${esc(p.name)}, ${U.money(p.price)}</span></a>
           </div>`).join('')}</div>
       </div></section>
@@ -394,7 +394,7 @@ window.LM = window.LM || {};
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
       <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
-        <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>מוכן תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
+        <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>גרסה ראשונה תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי עלויות נסתרות. תוספות רק אם תבחרו בהן.</p>
       ${o.pkg ? `<div class="wz-sec"><h3 class="st-title">תוספות <span class="muted">(לא חובה)</span></h3><div class="xtras" data-clarity-unmask="true">${ex.map((e) => { const pr = LM.extraUnit(e, o, S.cfg); if (e.max) return qtyRow(e, pr); return `<label class="check xtra"><input type="checkbox" data-extra="${e.id}" ${o.extras.includes(e.id) ? 'checked' : ''}><span class="grow"><b>${esc(e.label)}</b><span class="small muted">${esc(e.desc)}</span></span><span class="xp">+${U.money(pr)}</span></label>`; }).join('')}</div>
@@ -403,7 +403,7 @@ window.LM = window.LM || {};
       <div class="grid2 contact-grid">
         <div><label class="f" for="cName">שם מלא</label><input class="in ${W.err.cname ? 'err' : ''}" id="cName" aria-required="true" data-bind="contact.name" value="${esc(o.contact.name)}" autocomplete="name">${W.err.cname ? '<p class="err-msg" role="alert">נשמח לשם שלך</p>' : ''}</div>
         <div><label class="f" for="cPhone">טלפון נייד</label><input class="in ltr ${W.err.phone ? 'err' : ''}" id="cPhone" aria-required="true" type="tel" inputmode="tel" data-bind="contact.phone" value="${esc(o.contact.phone)}" placeholder="050-0000000" autocomplete="tel">${W.err.phone ? '<p class="err-msg" role="alert">מספר נייד ישראלי, לדוגמה 050-1234567</p>' : ''}</div>
-        <div><label class="f" for="cMail">אימייל <span class="muted">(לא חובה · לקבלה)</span></label><input class="in ltr ${W.err.email ? 'err' : ''}" id="cMail" type="email" data-bind="contact.email" value="${esc(o.contact.email)}" placeholder="name@example.com" autocomplete="email">${W.err.email ? '<p class="err-msg" role="alert">כתובת אימייל לא תקינה</p>' : ''}</div>
+        <div><label class="f" for="cMail">אימייל <span class="muted">(לא חובה · לקבלה)</span></label><input class="in ltr ${W.err.email ? 'err' : ''}" id="cMail" type="email" data-bind="contact.email" value="${esc(o.contact.email)}" placeholder="name@example.com" autocomplete="email" aria-describedby="cMailHelp">${W.err.email ? '<p class="err-msg" role="alert">כתובת אימייל לא תקינה</p>' : ''}<p class="f-help" id="cMailHelp">הקבלה על התשלום תישלח למייל הזה. כדאי לבדוק שהכתובת נכונה.</p></div>
         <p class="small muted">${ic('bell', 's')} העדכונים על ההזמנה יופיעו באזור האישי. כשהסרט מוכן נשלח גם SMS לנייד הזה.</p>
       </div>
       ${consentBoxes(o)}
@@ -1279,7 +1279,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.4', LEGAL_DATE = '19.12.2026';
+  const LEGAL_VER = '2.5', LEGAL_DATE = '19.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');
@@ -1361,6 +1361,6 @@ window.LM = window.LM || {};
   };
   LM.client.biz = () => {
     const l = (S.cfg && S.cfg.legal) || {};
-    return { name: l.bizName || 'נועם ברששת', city: l.address || 'נהריה', phone: l.phone || '052-5867077', email: l.email || 'barsbuildme@gmail.com', osek: String(l.bizId || '').replace(/[^\d]/g, ''), hours: "א' עד ה', 9:00 עד 17:00" };
+    return { name: l.bizName || 'נועם ברששת', city: l.address || 'נהריה', phone: l.phone || '052-5867077', email: l.email || 'support@lifemovie.co.il', osek: String(l.bizId || '').replace(/[^\d]/g, ''), hours: "א' עד ה', 9:00 עד 17:00" };
   };
 })();
