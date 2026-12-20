@@ -388,7 +388,7 @@ window.LM = window.LM || {};
   // the order's consent boxes (legal/consents, version LM.client.LEGAL_VER): none ticked in advance, each saved with its time and text version
   const CONSENTS = [
     ['terms_age', true, () => `קראתי ואני מסכים/ה ל<a href="#terms" target="_blank" rel="noopener">תקנון<span class="sr-only"> (נפתח בלשונית חדשה)</span></a> ול<a href="#privacy" target="_blank" rel="noopener">מדיניות הפרטיות<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>. אני בן/בת 18 ומעלה, וההזמנה מיועדת לשימוש אישי ומשפחתי.`],
-    ['third_parties', true, () => `יש לי רשות להעלות את התמונות והמידע על האנשים שבסרט, כולל קטינים, כמפורט ב<a href="#declaration" target="_blank" rel="noopener">הצהרת המזמין<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>.`],
+    ['third_parties', true, () => `יש לי רשות להעלות את התמונות והמידע על האנשים שבסרט, כולל קטינים, כמפורט ב<a href="#declaration" target="_blank" rel="noopener">הצהרת המזמין<span class="sr-only"> (נפתח בלשונית חדשה)</span></a>. ידוע לי שהתמונות ופרטים מהסיפור עוברים עיבוד בכלי בינה מלאכותית של ספקים, גם מחוץ לישראל.`],
     ['sensitive', true, () => 'הסיפור שאמסור עשוי לכלול מידע רגיש, כמו בריאות, מחלה, מוצא או דת, ואני מסכים/ה שישמש רק להפקת הסרט.'],
     ['marketing', false, () => 'אני מסכים/ה לקבל מ-LifeMovie הצעות ועדכונים שיווקיים במייל וב-SMS. אפשר להסיר את ההסכמה בכל עת. <span class="muted">(לא חובה)</span>'],
   ];
@@ -1379,7 +1379,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.9', LEGAL_DATE = '20.12.2026';
+  const LEGAL_VER = '3.0', LEGAL_DATE = '20.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');
