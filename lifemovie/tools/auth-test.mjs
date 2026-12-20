@@ -32,7 +32,7 @@ const step = () => Math.floor(Date.now() / 30000);
 const me = async (tok) => (await go('GET', '/api/me', { tok })).j;
 
 // lean start answer
-const hello = (await go('GET', '/api/hello')).j; assert.deepEqual(Object.keys(hello).sort(), ['app', 'files', 'ok']);
+const hello = (await go('GET', '/api/hello')).j; assert.deepEqual(Object.keys(hello).sort(), ['app', 'files', 'now', 'ok']);
 sql.prepare("INSERT INTO meta(k,v) VALUES('admins','[\"0500000000\"]')").run();
 
 // 1. studio: the SMS code alone does not open it

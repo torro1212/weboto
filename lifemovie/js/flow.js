@@ -33,7 +33,8 @@ window.LM = window.LM || {};
   };
 
   flow.pay = (o, cfg, res) => {
-    const price = LM.pricing(o, cfg);
+    const price = LM.pricing(o, cfg); const off = LM.launchOff ? LM.launchOff(price.total) : 0;
+    if (off) { price.listTotal = price.total; price.total -= off; price.launch = { pct: C.launch.pct, off }; } // the launch discount (the server sets it on a real payment)
     const patch = {
       status: 'materials', paidAt: U.now(), deadline: flow.deadline(o, cfg),
       pricing: price,

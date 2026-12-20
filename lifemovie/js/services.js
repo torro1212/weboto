@@ -211,6 +211,7 @@ window.LM = window.LM || {};
   async function initCloudflare(hello) {
     const db = CloudDB();
     data.mode = 'cloud'; data.backend = 'cf'; data.db = db; data.server = hello; data.canWrite = true;
+    if (+hello.now > 0) data.clockOff = +hello.now - Date.now(); // the launch banner and price follow the server's clock, not the device's
     let me = null;
     if (tokGet()) { try { me = await db.call('GET', 'me'); } catch (e) { me = null; } }
     if (!me || !me.uid) { const a = await db.call('POST', 'anon'); tokSet(a.token); me = { uid: a.uid, to: null, admin: false }; }
@@ -540,6 +541,10 @@ window.LM = window.LM || {};
   };
 
   /* ---------------- pricing ---------------- */
+  // the launch discount as the page shows it (C.launch in js/catalog.js), by the server's clock; the server decides what is charged
+  LM.now = () => Date.now() + (+(LM.data && LM.data.clockOff) || 0);
+  LM.launchOff = (total) => C.launchOff(total, LM.now());
+  LM.launchLeft = () => (C.launchOn(LM.now()) ? C.launch.end - LM.now() : 0);
   LM.pricing = (order, cfg) => {
     const pk = LM.pkg(order.pkg, cfg);
     const base = pk ? pk.price : 0;

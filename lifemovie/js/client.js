@@ -28,6 +28,35 @@ window.LM = window.LM || {};
   </div></footer>`;
 
   LM.client = {};
+  /* ---------- the launch discount: a strip on the home page with a real countdown (C.launch; the server's clock) ---------- */
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const leftText = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); const d = Math.floor(t / 86400), h = Math.floor((t % 86400) / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return { d, clock: `${pad2(h)}:${pad2(m)}:${pad2(x)}` }; };
+  const launchDays = (d) => (d === 0 ? '' : d === 1 ? 'יום אחד ו־' : d === 2 ? 'יומיים ו־' : d + ' ימים ו־');
+  const launchBar = () => {
+    const left = LM.launchLeft ? LM.launchLeft() : 0; if (!left) return '';
+    const t = leftText(left);
+    return `<div class="launch-bar" role="region" aria-label="הנחת השקה"><div class="wrap">
+      <p class="lb-t"><b>${C.launch.label}: ${C.launch.pct}% הנחה</b> <span>על כל סרט שמזמינים עד יום ראשון, 27 בדצמבר, ב־20:00. ההנחה יורדת לבד בתשלום.</span></p>
+      <p class="lb-c"><span class="lb-l">נגמר בעוד</span> <span class="lb-d" data-lbd>${launchDays(t.d)}</span><span class="lb-n" dir="ltr" data-lbc>${t.clock}</span><span class="sr-only">, הספירה מתעדכנת כל שנייה</span></p>
+      <p class="lb-f">על החבילה והתוספות, בהזמנה ששולמה עד המועד. לא כולל סבב תיקונים נוסף, ולא מצטרף לקופון. LifeMovie רשאית להפסיק את המבצע או לשנות את תנאיו, והזמנה ששולמה נשארת במחיר ששולם. ט.ל.ח. <a href="#terms">התנאים בתקנון, סעיף 2.6</a></p>
+    </div></div>`;
+  };
+  // a price at the launch price, with the list price struck out; the plain price outside the window
+  const launchPrice = (p) => { const off = LM.launchOff ? LM.launchOff(p) : 0; return off ? `<s class="was"><span class="sr-only">במקום </span>${U.money(p)}</s> ${U.money(p - off)}` : U.money(p); };
+  // every second: the strip's countdown; when the window opens or closes, the page draws again with the price of the moment
+  let launchWas = null;
+  if (typeof setInterval === 'function') setInterval(() => {
+    const on = !!(LM.launchLeft && LM.launchLeft());
+    if (launchWas !== null && on !== launchWas) {
+      launchWas = on;
+      if (document.getElementById('packages') && LM.client.home) { const y = window.scrollY; LM.client.home(); window.scrollTo({ top: y }); }
+      else if (W.o && document.getElementById('wzPrice')) redraw();
+      return;
+    }
+    launchWas = on;
+    const c = document.querySelector('[data-lbc]'); if (!c || !on) return;
+    const t = leftText(LM.launchLeft()); c.textContent = t.clock; const d = document.querySelector('[data-lbd]'); if (d) d.textContent = launchDays(t.d);
+  }, 1000);
   /* ---------- demo film: Yossi (fictional) ---------- */
   const yossiSrc = () => { const c = navigator.connection; const small = Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1) < 1000 || window.innerWidth < 900 || (c && (c.saveData || /2g|3g/.test(c.effectiveType || ''))); return 'media/demo/yossi/yossi-' + (small ? '720' : '1080') + '.mp4'; };
   // one player at a time: the popup pauses the hero (trailer or film) and resumes the trailer on close
@@ -78,7 +107,7 @@ window.LM = window.LM || {};
   }
   LM.client.home = () => {
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
-    app().innerHTML = header() + `
+    app().innerHTML = launchBar() + header() + `
     <main>
       <section class="hero home-hero"><div class="wrap">
         <div>
@@ -133,7 +162,7 @@ window.LM = window.LM || {};
           <div class="card pk ${p.featured ? 'feat' : ''}">
             <div class="row between"><h3 style="font-size:22px">${esc(p.name)}</h3>${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}</div>
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
-            <div class="price">${U.money(p.price)} <small>מחיר סופי</small></div>
+            <div class="price">${launchPrice(p.price)} <small>${LM.launchOff && LM.launchOff(p.price) ? 'מחיר השקה' : 'מחיר סופי'}</small></div>
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>גרסה ראשונה תוך ${C.timeLabel(p.days)}</span></li></ul>
             <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start-${p.id}" data-pkg="${p.id}">בחירה בחבילה<span class="sr-only"> ${esc(p.name)}, ${U.money(p.price)}</span></a>
           </div>`).join('')}</div>
@@ -308,7 +337,7 @@ window.LM = window.LM || {};
     if (W.edit && o.payment) return `<span class="wp-l">שולם</span><b>${U.money(o.payment.amount)}</b>`;
     if (!pk) return '<span class="wp-l">בחרו חבילה כדי לראות מחיר</span>';
     const pr = LM.pricing(o, S.cfg);
-    return `<span class="wp-l">${esc(pk.name)}${pr.extras.length ? ` + ${pr.extras.length === 1 ? 'תוספת אחת' : pr.extras.length + ' תוספות'}` : ''}</span><b><span class="sr-only">סך הכול: </span>${U.money(pr.total)}</b>`;
+    return `<span class="wp-l">${esc(pk.name)}${pr.extras.length ? ` + ${pr.extras.length === 1 ? 'תוספת אחת' : pr.extras.length + ' תוספות'}` : ''}</span><b><span class="sr-only">סך הכול: </span>${launchPrice(pr.total)}</b>`;
   }
   const paintPrice = () => { const el = document.getElementById('wzPrice'); if (el) el.innerHTML = priceInner(); const pb = document.querySelector('[data-paybar]'); if (pb && !pb.disabled) pb.innerHTML = `לתשלום · ${U.money(payTotal(W.o))}`; };
 
@@ -407,7 +436,7 @@ window.LM = window.LM || {};
     return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. אחרי אימות הנייד משלמים, ומיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות.</p>
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
       <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
-        <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${U.money(p.price)}</span></div>
+        <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${launchPrice(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>גרסה ראשונה תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי עלויות נסתרות. תוספות רק אם תבחרו בהן.</p>
@@ -576,7 +605,7 @@ window.LM = window.LM || {};
   /* --- step 4: summary, final price, pay --- */
   const memLabel = (o) => ((C.memorial.find((m) => m[0] === (o.event && o.event.memorial)) || [])[1] || '');
   const evText = (o) => { const ev = C.events.find((e) => e.id === o.event.type); if (!ev) return '—'; const nm = o.event.type === 'other' ? (o.event.custom || ev.label) : ev.label; const d = o.event.date ? ' · ' + U.fmtDay(o.event.date) : ''; return C.isTribute(o) ? `${nm}${memLabel(o) ? ' · ' + memLabel(o) : ''}${d}` : nm + d; };
-  const payTotal = (o) => (W.coupon && W.coupon.oid === o.id ? W.coupon.total : LM.pricing(o, S.cfg).total);
+  const payTotal = (o) => { if (W.coupon && W.coupon.oid === o.id) return W.coupon.total; const t = LM.pricing(o, S.cfg).total; return t - LM.launchOff(t); }; // a coupon, or the launch price (never both)
   function summaryStep() {
     const o = W.o; const pr = LM.pricing(o, S.cfg); const pk = LM.pkg(o.pkg, S.cfg);
     const row = (t, v, step) => `<div class="sum-sec"><dl style="margin:0"><dt>${t}</dt><dd>${v}</dd></dl><button type="button" class="link" data-go="${step}">עריכה<span class="sr-only">: ${t}</span></button></div>`;
@@ -586,7 +615,7 @@ window.LM = window.LM || {};
       ${pr.extras.map((e) => `<div class="sum-sec"><span>${esc(e.label)}${e.qty > 1 ? ` <span class="muted">(${e.qty} × ${U.money(e.unit)})</span>` : ''}</span><b>${U.money(e.price)}</b></div>`).join('')}
       ${row('פרטי קשר', esc(o.contact.name || '—') + ' · <span class="ltr">' + esc(o.contact.phone || '') + '</span>', S_START)}
       ${pk ? `<div class="sum-sec"><span>גרסה ראשונה<br><span class="small muted">מהיום שתסיימו להעלות את החומרים</span></span><span>תוך ${esc(C.timeLabel(pk.days))}</span></div>` : ''}
-      ${W.coupon && W.coupon.oid === o.id ? `<div class="sum-sec"><span>קופון ${esc(W.coupon.code)} <button type="button" class="link small" data-couponoff>הסרה</button></span><b>${U.money(W.coupon.total - pr.total)}</b></div>` : ''}
+      ${W.coupon && W.coupon.oid === o.id ? `<div class="sum-sec"><span>קופון ${esc(W.coupon.code)} <button type="button" class="link small" data-couponoff>הסרה</button></span><b>${U.money(W.coupon.total - pr.total)}</b></div>` : LM.launchOff(pr.total) ? `<div class="sum-sec"><span>${C.launch.label} ${C.launch.pct}%<br><span class="small muted">עד 27 בדצמבר ב־20:00</span></span><b dir="ltr">-${U.money(LM.launchOff(pr.total))}</b></div>` : ''}
       <div class="sum-sec"><b>סך הכול לתשלום</b><b class="pay-total">${U.money(payTotal(o))}</b></div>
       ${LM.data.coupon && !(W.coupon && W.coupon.oid === o.id) ? `<details class="coupon"><summary class="link small">יש לי קוד קופון</summary><div class="row" style="gap:8px;margin-top:8px"><label class="sr-only" for="couponIn">קוד קופון</label><input class="in" id="couponIn" dir="ltr" autocomplete="off" maxlength="30" style="max-width:180px"><button type="button" class="btn ghost sm" data-coupon>הפעלה</button></div>${W.err.coupon ? `<p class="err-msg" role="alert">${esc(W.err.coupon)}</p>` : ''}</details>` : ''}
     </div>
@@ -686,7 +715,7 @@ window.LM = window.LM || {};
     body.querySelector('[data-coupon]')?.addEventListener('click', async (e) => {
       const b = e.currentTarget; const code = (body.querySelector('#couponIn').value || '').trim(); if (!code) return;
       b.disabled = true; W.err.coupon = '';
-      try { const r = await LM.data.coupon(W.o.id, code); if (r.valid) { W.coupon = { oid: W.o.id, code: r.code, total: r.total }; ui.toast('הקופון הופעל'); } else W.err.coupon = 'הקוד לא תקף'; }
+      try { const r = await LM.data.coupon(W.o.id, code); if (r.valid) { W.coupon = { oid: W.o.id, code: r.code, total: r.total }; ui.toast('הקופון הופעל'); } else W.err.coupon = r.launch ? 'מחיר ההשקה כבר נמוך מהקופון, ולכן הוא נשאר' : 'הקוד לא תקף'; }
       catch (er) { W.err.coupon = 'לא הצלחנו לבדוק את הקוד. נסו שוב'; }
       redraw();
     });
@@ -835,7 +864,7 @@ window.LM = window.LM || {};
       await save(null, true);
       let res;
       if (LM.data.pay) res = await LM.data.pay(o.id, LM.flow.pay(o, S.cfg, { status: 'paid' }), W.coupon && W.coupon.oid === o.id ? W.coupon.code : null); // the server records the payment
-      else res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
+      else res = await LM.pay.charge({ amount: payTotal(o), order: o.id });
       if (res && res.redirect) { if (LM.track) LM.track.event('pay_redirect'); location.href = res.redirect; return; } // the card is paid on Cardcom's page; it comes back to #paid-<id>
       const patch = LM.flow.pay(o, S.cfg, res);
       if (!LM.data.pay) await LM.data.patch(LM.data.uid, o.id, patch);
@@ -851,7 +880,7 @@ window.LM = window.LM || {};
       if (e && e.code === 'coupon') { W.coupon = null; W.err.coupon = 'הקופון כבר לא תקף. המחיר חזר למחיר הרגיל'; btn.disabled = false; redraw(); return; }
       if (e && (e.code === 'provider' || e.code === 'provider_setup')) { // payment is not open yet: the order stays saved as a draft
         if (LM.track) LM.track.event('pay_not_open');
-        btn.disabled = false; btn.innerHTML = `לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}`;
+        btn.disabled = false; btn.innerHTML = `לתשלום · ${U.money(payTotal(o))}`;
         ui.modal(`<div style="text-align:center;padding:10px 4px"><h2 style="font-size:24px">התשלום באתר ייפתח בקרוב</h2>
           <p class="muted" style="margin:10px 0 18px">עדיין אי אפשר לשלם כאן, ולא חויבתם. ההזמנה שלכם שמורה, ואפשר לחזור אליה ולשלם דרך "ההזמנות שלי" ברגע שהתשלום ייפתח.</p>
           <button class="btn gold block" data-close>הבנתי</button></div>`);
@@ -1350,7 +1379,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.8', LEGAL_DATE = '20.12.2026';
+  const LEGAL_VER = '2.9', LEGAL_DATE = '20.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

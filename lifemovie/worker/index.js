@@ -775,12 +775,16 @@ async function pay(env, req, me) {
     if (!(price.total > 0) || price.total > 100000) return bad('price', 409);
     let lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'}`, price: price.base }, ...price.extras.map((e) => ({ label: e.label, price: +e.price || 0 }))];
     let total = price.total; let coupon = null;
+    // the launch discount (js/catalog.js C.launch), by this server's clock when the payment page opens: the page that opened stays at its price
+    const off = globalThis.LM.C.launchOff(price.total, now()); let launch = null;
+    if (off) { total = price.total - off; lines = launchLines(lines, total); launch = { pct: globalThis.LM.C.launch.pct, off, until: new Date(globalThis.LM.C.launch.end).toISOString() }; }
     if (b.coupon) { // a coupon sets the price (the server's record, never the page's): only for the account it allows, used once
       coupon = await couponOf(env, me, b.coupon); if (!coupon) return bad('coupon', 409);
-      total = Math.min(price.total, coupon.price); lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'} · קופון`, price: total }];
+      // with the launch discount, the lower of the two prices wins and they never add up; a coupon that does not lower the price is not used
+      if (coupon.price < total) { total = coupon.price; launch = null; lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'} · קופון`, price: total }]; } else coupon = null;
     }
     return ccOpen(env, req, { kind: 'order', path, amount: total, lines, contact: o.contact, code: o.code, patch: payPatch(b.patch, total),
-      pricing: { base: price.base, extras: price.extras, total, ...(coupon ? { coupon: coupon.code, listTotal: price.total } : {}) } });
+      pricing: { base: price.base, extras: price.extras, total, ...(coupon ? { coupon: coupon.code, listTotal: price.total } : {}), ...(launch ? { launch, listTotal: price.total } : {}) } });
   }
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
@@ -797,8 +801,16 @@ async function pay(env, req, me) {
   return J({ ok: true, payment, txDoc: next.txDoc });
 }
 
+// the order's lines at the launch price, whole shekels, adding up to the total (the last line takes the rounding); the first line says why
+function launchLines(lines, total) {
+  const list = lines.reduce((a, l) => a + (+l.price || 0), 0); if (!(list > 0)) return [{ label: lines[0] ? lines[0].label : 'LifeMovie', price: total }];
+  let left = total; const pct = globalThis.LM.C.launch.pct;
+  const out = lines.map((l, i) => { const p = i === lines.length - 1 ? left : Math.round((+l.price || 0) * total / list); left -= p; return { label: i === 0 ? `${l.label} · הנחת השקה ${pct}%` : l.label, price: p }; });
+  return out.every((l) => l.price >= 0) ? out : [{ label: `${lines[0].label} · הנחת השקה ${pct}%`, price: total }];
+}
+
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '2.8';
+const LEGAL_VER = '2.9';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -959,6 +971,9 @@ async function ccSettle(env, req, lp) {
         if (rec.pricing && rec.pricing.coupon) { // the document shows the coupon as its own line, so the lines add up to what was paid
           const off = money2((rec.pricing.listTotal || 0) - amount);
           next.txDoc.items = [...(next.txDoc.items || []), { label: 'הנחת קופון ' + ccText(rec.pricing.coupon, 30), price: -off }];
+        } else if (rec.pricing && isObj(rec.pricing.launch)) { // the launch discount, its own line, so the lines add up to what was paid
+          const off = money2((rec.pricing.listTotal || 0) - amount);
+          next.txDoc.items = [...(next.txDoc.items || []), { label: `הנחת השקה ${+rec.pricing.launch.pct || 10}%`, price: -off }];
         }
         mail = next;
       }
@@ -1027,8 +1042,10 @@ async function couponCheck(env, req, me) {
   if (!me.uid || !me.to) return bad('login', 401);
   const d = await getDoc(env, `clients/${me.uid}/orders/${b.order}`); if (!d) return bad('missing', 404);
   const c = await couponOf(env, me, b.code); if (!c) return J({ ok: true, valid: false });
-  const cfgDoc = await getDoc(env, 'config/main'); const total = priceOf(d.data, cfgDoc ? cfgDoc.data : {}).total;
-  return J({ ok: true, valid: true, code: c.code, total: Math.min(total, c.price) });
+  const cfgDoc = await getDoc(env, 'config/main'); const list = priceOf(d.data, cfgDoc ? cfgDoc.data : {}).total;
+  const total = list - globalThis.LM.C.launchOff(list, now()); // with the launch discount the lower price wins (pay above)
+  if (!(c.price < total)) return J({ ok: true, valid: false, launch: true }); // it would not lower the price
+  return J({ ok: true, valid: true, code: c.code, total: c.price });
 }
 // The studio's ₪1 check of the real terminal (admins only): POST opens a ₪1 page whose receipt goes to support@ only;
 // GET answers how the last check ended (asking Cardcom if it is still open). Nothing touches any order.
@@ -1564,7 +1581,7 @@ export default {
         if (o && o !== url.origin) return bad('origin', 403);
       }
       const r = url.pathname.slice(5);
-      if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES, ...(gOn(env) ? { google: true } : {}) }); // only what the page needs to start
+      if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES, now: now(), ...(gOn(env) ? { google: true } : {}) }); // only what the page needs to start (now: the launch banner's clock)
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 't' && req.method === 'POST') return track(env, req);
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);

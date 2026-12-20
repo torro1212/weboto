@@ -245,6 +245,13 @@ window.LM = window.LM || {};
     ['מה ההבדל ממצגת תמונות?', 'מצגת מציגה תמונות. סרט חיים מספר סיפור: תסריט, קריינות, שחזור סצנות מהעבר, תמונות שמתעוררות לחיים ומוזיקה שנבחרה במיוחד.'],
   ];
 
+  // The launch discount (the page and the server read the same window): 10% off the order (package + extras) for a payment
+  // page opened from Sun Dec 20 2026 20:00 to Sun Dec 27 2026 20:00, Israel time. The server decides by its own clock; the page
+  // only shows it, by the server's clock (/api/hello now). Once it ends it is over, nothing resets it. Not on extra revision rounds.
+  C.launch = { start: Date.parse('2026-12-20T18:00:00Z'), end: Date.parse('2026-12-27T18:00:00Z'), pct: 10, label: 'הנחת השקה' };
+  C.launchOn = (t) => t >= C.launch.start && t < C.launch.end;
+  C.launchOff = (total, t) => (C.launchOn(t) && total > 0 ? Math.round(total * C.launch.pct / 100) : 0);
+
   LM.C = C;
   // the transaction document as plain text: shown in the personal area and sent by email after payment (legal/07)
   C.txText = (t, host) => {
