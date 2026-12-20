@@ -589,7 +589,7 @@ window.LM = window.LM || {};
     </div>
     <p class="small muted pay-note">${ic('card', 's')} תשלום מאובטח. לא מזינים כאן פרטי כרטיס. המחיר לא משתנה אחרי התשלום.</p>
     <p class="notice" style="margin-top:12px">${ic('clock', 's')}<span>מיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות, מהטלפון או מהמחשב, ואפשר גם לעצור ולהמשיך אחר כך. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם.</span></p>
-    ${awareOk(o) ? '' : awarePay(o)}
+    ${C.isTribute(o) ? '' : awarePay(o)}
     ${W.err.pay ? `<p class="err-msg" role="alert">${esc(W.err.pay)}</p>` : ''}</div>`;
   }
   // the orderer's declaration about the person in the film (declaration, section 5), asked here when payment comes before the story

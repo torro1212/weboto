@@ -39,7 +39,7 @@ try { LM.client.wizard('ord-1', 3); } catch (e) { console.log('ERR', e.message);
 assert(appEl.innerHTML.includes('name="heroAware" value="knows"') && appEl.innerHTML.includes('value="tribute"'), 'aware question on the pay step');
 assert(appEl.innerHTML.includes('data-paybar'), 'pay button on the pay step');
 W.o.hero.aware = 'surprise'; try { LM.client.wizard('ord-1', 3); } catch (e) {}
-assert(!appEl.innerHTML.includes('name="heroAware"'), 'no question once answered');
+assert(/value="surprise" checked/.test(appEl.innerHTML), 'the answer stays on the pay step, checked');
 // 7. email is required on step 1
 W.step = 0; try { LM.client.wizard('ord-1', 0); } catch (e) {}
 assert(/id="cMail"[^>]*required aria-required="true"/.test(appEl.innerHTML) && !appEl.innerHTML.includes('לא חובה · לקבלה'), 'email required');
