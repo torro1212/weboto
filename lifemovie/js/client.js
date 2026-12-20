@@ -38,7 +38,7 @@ window.LM = window.LM || {};
     return `<div class="launch-bar" role="region" aria-label="הנחת השקה"><div class="wrap">
       <p class="lb-t"><b>${C.launch.label}: ${C.launch.pct}% הנחה</b> <span>על כל סרט שמזמינים עד יום ראשון, 27 בדצמבר, ב־20:00. ההנחה יורדת לבד בתשלום.</span></p>
       <p class="lb-c"><span class="lb-l">נגמר בעוד</span> <span class="lb-d" data-lbd>${launchDays(t.d)}</span><span class="lb-n" dir="ltr" data-lbc>${t.clock}</span><span class="sr-only">, הספירה מתעדכנת כל שנייה</span></p>
-      <p class="lb-f">על החבילה והתוספות, בהזמנה ששולמה עד המועד. לא כולל סבב תיקונים נוסף, ולא מצטרף להנחה אחרת. LifeMovie רשאית להפסיק את המבצע או לשנות את תנאיו, והזמנה ששולמה נשארת במחיר ששולם. ט.ל.ח. <a href="#terms">התנאים בתקנון, סעיף 2.6</a></p>
+      <p class="lb-f">בכפוף לתנאים, ט.ל.ח. <a href="#terms">התנאים המלאים בתקנון, סעיף 2.6</a></p>
     </div></div>`;
   };
   // a price at the launch price, with the list price struck out; the plain price outside the window
