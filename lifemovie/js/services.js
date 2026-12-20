@@ -406,7 +406,7 @@ window.LM = window.LM || {};
   /* ---------------- login with a one-time code (SMS / email) ----------------
    * provider 'server': POST {endpoint}/otp/send {channel:'sms'|'email', to} → {ok}
    *                    POST {endpoint}/otp/verify {to, code}            → {ok, token}
-   * The server holds the ActiveTrail key, sends the SMS / email, and checks the code. Nothing secret lives here.
+   * The server holds the ActiveTrail key, sends the SMS, and checks the code. Nothing secret lives here.
    * provider 'mock' (until a server is connected): the code is made here and shown on screen; nothing is sent. */
   U.normPhone = (p) => String(p || '').replace(/[^\d]/g, '').replace(/^972/, '0');
   U.isMobile = (p) => /^05\d{8}$/.test(U.normPhone(p));

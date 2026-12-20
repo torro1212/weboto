@@ -468,13 +468,11 @@ async function sendOtp(env, req) {
   return bad('send', 502);
 }
 
-// Sends the code by SMS or email through ActiveTrail (operational messages). Returns true when ActiveTrail accepted it.
+// Sends the code by SMS through ActiveTrail (operational message). Returns true when ActiveTrail accepted it. Email codes are off.
 // Per ActiveTrail's API reference (webapi.mymarketing.co.il/api/docs): header "Authorization: <AppIdToken>";
 //   SMS   POST api/smscampaign/OperationalMessage  {details:{name, from_name|sms_sending_profile_id, content}, scheduling:{send_now}, mobiles:[{phone_number}]}
-//   Email POST api/OperationalMessage/Message      {email_package:[{email}], details:{name, subject, user_profile_id, classification}, design:{content, language_type, body_part_format}}
 // Settings: secret ACTIVETRAIL_API_KEY (Cloudflare dashboard, never in this file);
-//   ACTIVETRAIL_SMS_FROM (up to 11 English letters, default "LifeMovie") or ACTIVETRAIL_SMS_PROFILE_ID;
-//   ACTIVETRAIL_EMAIL_PROFILE_ID (sending profile) and ACTIVETRAIL_CLASSIFICATION (required by ActiveTrail for email).
+//   ACTIVETRAIL_SMS_FROM (up to 11 English letters, default "LifeMovie") or ACTIVETRAIL_SMS_PROFILE_ID. Email goes through Resend (sendEmail).
 const AT = 'https://webapi.mymarketing.co.il/api/';
 // the address in links the customer gets: the host the request came to, with www. dropped (the site has one address)
 const siteHost = (req) => new URL(req.url).hostname.replace(/^www\./, '');
@@ -519,44 +517,22 @@ async function readySms(env, req, path, prev, next) {
   const cur = await getDoc(env, path); if (cur) await putDoc(env, path, merge(cur.data, patch));
 }
 
-/* Email through ActiveTrail (an operational message). The account is shared with another site, so the mail goes only from
-   the sending profile whose address is support@lifemovie.co.il: its id comes from the settings, or is looked up once
-   (GET account/sendingprofiles) and kept in meta. Never the account's default or any other profile. The classification is
-   the settings' value, else "LifeMovie"; if ActiveTrail refuses that, the account's first classification is used and kept. */
+/* Email through Resend (api.resend.com), from support@lifemovie.co.il only. Not ActiveTrail: the ActiveTrail account is
+   shared with another business, and ActiveTrail adds that account's business details and an unsubscribe button to every
+   email it sends, operational messages too. SMS stays on ActiveTrail.
+   Settings: secret RESEND_API_KEY (Cloudflare dashboard, never in this file). The domain lifemovie.co.il is verified in Resend.
+   The Idempotency-Key (Resend keeps it 24 hours) stops a retried request from sending the same email twice. */
 const AT_FROM = 'support@lifemovie.co.il';
-async function atEmailProfile(env, headers) {
-  const set = +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || +(await meta(env, 'at_profile_support')) || 0; if (set) return set;
-  const r = await fetch(AT + 'account/sendingprofiles', { headers });
-  if (!r.ok) { console.error('activetrail profiles', r.status, (await r.text()).slice(0, 200)); return 0; }
-  const list = await r.json().catch(() => []);
-  const p = (Array.isArray(list) ? list : []).find((x) => isObj(x) && String(x.from_email || x.FromEmail || '').trim().toLowerCase() === AT_FROM);
-  const id = p ? +(p.id || p.Id) || 0 : 0;
-  if (id) await setMeta(env, 'at_profile_support', String(id)); else console.error('activetrail email: no sending profile from ' + AT_FROM);
-  return id;
-}
-async function atEmail(env, to, subject, html, name) {
-  if (!env.ACTIVETRAIL_API_KEY || !isMail(to)) return false;
-  const headers = { authorization: env.ACTIVETRAIL_API_KEY, 'content-type': 'application/json', accept: 'application/json' };
+const MAIL_FROM = `LifeMovie <${AT_FROM}>`;
+async function sendEmail(env, to, subject, html, key) {
+  if (!env.RESEND_API_KEY || !isMail(to)) return false;
+  const headers = { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' };
+  if (key) headers['idempotency-key'] = String(key).slice(0, 200);
   try {
-    const profile = await atEmailProfile(env, headers); if (!profile) return false;
-    const set = await atSetting(env, 'ACTIVETRAIL_CLASSIFICATION');
-    const send = (classification) => fetch(AT + 'OperationalMessage/Message', { method: 'POST', headers, body: JSON.stringify({
-      email_package: [{ email: to }],
-      details: { name, subject, user_profile_id: profile, classification },
-      design: { content: html, language_type: 'UTF_8', body_part_format: 1, add_print_button: false },
-    }) });
-    let r = await send(set || 'LifeMovie');
-    if (!r.ok && !set && r.status >= 400 && r.status < 500) {
-      console.error('activetrail email', r.status, (await r.text()).slice(0, 300));
-      const c = await fetch(AT + 'OperationalMessage/Classification', { headers });
-      const cl = c.ok ? await c.json().catch(() => []) : [];
-      const k = (Array.isArray(cl) ? cl : []).map((x) => isObj(x) ? asStr(x.classification_key || x.Classification) : asStr(x)).find(Boolean);
-      if (!k) return false;
-      r = await send(k); if (r.ok) await setMeta(env, 'activetrail_classification', k);
-    }
-    if (!r.ok) console.error('activetrail email', r.status, (await r.text()).slice(0, 300));
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html, reply_to: AT_FROM }) });
+    if (!r.ok) console.error('resend email', r.status, (await r.text()).slice(0, 300));
     return r.ok;
-  } catch (e) { console.error('atEmail', e); return false; }
+  } catch (e) { console.error('sendEmail', e); return false; }
 }
 const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // the transaction document by email: the same text as in the personal area (C.txText), and a link there
@@ -575,8 +551,7 @@ async function deliver(env, channel, to, code, host) {
   if (!env.ACTIVETRAIL_API_KEY) return false;
   try {
     if (channel === 'sms') return await atSms(env, to, /^[a-z0-9.-]+$/.test(host || '') ? smsText(code, host) : `קוד הכניסה שלך ל-LifeMovie: ${code}\nהקוד בתוקף ל-10 דקות.`, 'LifeMovie login code');
-    if (!(+(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')))) return false; // login codes by email stay off: the site signs in by SMS or Google (privacy policy)
-    return await atEmail(env, to, `קוד הכניסה שלך: ${code}`, `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;color:#0E1B3D"><p>קוד הכניסה שלך ל-LifeMovie:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px">${code}</p><p style="color:#666">הקוד בתוקף ל-10 דקות. אם לא ביקשת קוד, אפשר להתעלם מהמייל.</p></div>`, 'LifeMovie login code');
+    return false; // login codes by email stay off: the site signs in by SMS or Google (privacy policy)
   } catch (e) { console.error('deliver', e); return false; }
 }
 
@@ -819,7 +794,7 @@ async function pay(env, req, me) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '2.6';
+const LEGAL_VER = '2.7';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -839,7 +814,7 @@ async function txDocMail(env, req, path, o) {
   const to = String((o.contact && o.contact.email) || '').trim().toLowerCase(); if (!isMail(to)) return;
   const host = siteHost(req); const oid = path.split('/')[3];
   const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid) ? `https://${host}/#track-${oid}` : '';
-  if (await atEmail(env, to, `פרטי העסקה שלך ב-LifeMovie · הזמנה ${asStr(o.txDoc && o.txDoc.orderNo)}`, dealMail(o.txDoc || {}, host, link), 'LifeMovie transaction document')) {
+  if (await sendEmail(env, to, `פרטי העסקה שלך ב-LifeMovie · הזמנה ${asStr(o.txDoc && o.txDoc.orderNo)}`, dealMail(o.txDoc || {}, host, link), 'txdoc-' + oid + '-' + asStr(o.txDoc && o.txDoc.orderNo))) {
     o.txDoc = { ...o.txDoc, mailAt: iso() }; await putDoc(env, path, o);
   }
 }
@@ -848,8 +823,8 @@ async function mailTest(env, req, me) {
   if (!me.admin) return bad('forbidden', 403);
   const cfgDoc = await getDoc(env, 'config/main');
   const t = txDocOf({ code: 'TEST-0000', pkg: 'classic', extras: [], contact: { name: 'בדיקה', phone: '050-0000000', email: AT_FROM }, consents: {} }, { at: iso(), amount: 1390, method: 'בדיקה (ללא חיוב)' }, cfgDoc ? cfgDoc.data : {});
-  const ok = await atEmail(env, AT_FROM, 'בדיקה: פרטי העסקה שלך ב-LifeMovie', dealMail(t, siteHost(req), ''), 'LifeMovie test');
-  return J({ ok, to: AT_FROM, profile: +(await atSetting(env, 'ACTIVETRAIL_EMAIL_PROFILE_ID')) || +(await meta(env, 'at_profile_support')) || null });
+  const ok = await sendEmail(env, AT_FROM, 'בדיקה: פרטי העסקה שלך ב-LifeMovie', dealMail(t, siteHost(req), ''));
+  return J({ ok, to: AT_FROM, via: 'resend', key: !!env.RESEND_API_KEY });
 }
 
 // An extra revision round, bought when the package's rounds are used up. The price is the studio's setting in
