@@ -43,4 +43,16 @@ assert(!appEl.innerHTML.includes('name="heroAware"'), 'no question once answered
 // 7. email is required on step 1
 W.step = 0; try { LM.client.wizard('ord-1', 0); } catch (e) {}
 assert(/id="cMail"[^>]*required aria-required="true"/.test(appEl.innerHTML) && !appEl.innerHTML.includes('לא חובה · לקבלה'), 'email required');
+// 8. the question compares totals on the same basis: classic + extras now, story + the same extras after (ChatGPT retest LM-01)
+draft('classic', ['minute', 'song', 'dream']); W.o.extraQty = { minute: 1, dream: 1 }; asked = null; answer = true; await go('story');
+assert(asked && asked.x.includes('1,690') && asked.x.includes('790') && asked.x.includes('300') && asked.x.includes('1,090') && asked.ok.includes('1,090'), 'same-basis totals: ' + JSON.stringify(asked));
+assert(LM.pricing(W.o, LM.state.cfg).total === 1090, 'total after the switch is 1,090');
+// 9. no extras: no extras sentence
+draft('classic', []); asked = null; answer = false; await go('premiere'); assert(asked && !asked.x.includes('התוספות') && asked.x.includes('2,290'), 'no extras: ' + asked.x);
+// 10. the cards link to their own package
+LM.state.mine = []; try { LM.client.home(); } catch (e) {}
+assert(appEl.innerHTML.includes('href="#start-classic"') && appEl.innerHTML.includes('href="#start-premiere"'), 'each card has its own link');
+// 11. the login page asks for a phone only (codes go by SMS; email codes are off)
+try { LM.client.login('my'); } catch (e) {}
+assert(appEl.innerHTML.includes('for="lgTo">טלפון נייד</label>') && appEl.innerHTML.includes('inputmode="tel"'), 'login asks for a phone');
 console.log('pick + pay-step test passed');

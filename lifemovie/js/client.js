@@ -135,7 +135,7 @@ window.LM = window.LM || {};
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
             <div class="price">${U.money(p.price)} <small>מחיר סופי</small></div>
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>גרסה ראשונה תוך ${C.timeLabel(p.days)}</span></li></ul>
-            <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start" data-pkg="${p.id}">בחירה בחבילה<span class="sr-only"> ${esc(p.name)}, ${U.money(p.price)}</span></a>
+            <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start-${p.id}" data-pkg="${p.id}">בחירה בחבילה<span class="sr-only"> ${esc(p.name)}, ${U.money(p.price)}</span></a>
           </div>`).join('')}</div>
       </div></section>
 
@@ -147,7 +147,7 @@ window.LM = window.LM || {};
 
       <section class="band cta-band"><div class="wrap">
         <h2>הסיפור כבר קיים. רק צריך להקרין אותו.</h2>
-        <p>מתחילים עכשיו, שומרים בכל שלב, וממשיכים מכל מכשיר.</p>
+        <p>מתחילים עכשיו, הכול נשמר תוך כדי, ואחרי אימות הנייד ממשיכים גם ממכשיר אחר.</p>
         <a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a>
       </div></section>
     </main>` + footer();
@@ -182,11 +182,20 @@ window.LM = window.LM || {};
     // came from another page through a header link (סרטים, איך זה עובד, חבילות): go to that section and put focus on its heading
     let to = null; try { to = sessionStorage.getItem('lm-scroll'); sessionStorage.removeItem('lm-scroll'); } catch (e) {}
     const sec = to && document.getElementById(to);
-    if (sec) setTimeout(() => { sec.scrollIntoView({ block: 'start' }); const h = sec.querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }, 80);
+    if (sec) setTimeout(() => goSection(sec, false), 80);
   };
-  function bindScrollLinks() {
-    ui.$$('[data-scroll]').forEach((a) => a.addEventListener('click', (e) => { const t = document.getElementById(a.dataset.scroll); if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth' }); } else { try { sessionStorage.setItem('lm-scroll', a.dataset.scroll); } catch (er) {} } }));
-  }
+  // a section of the home page: scroll to it and move the focus to its heading, so keyboard and screen-reader users land there too
+  const goSection = (sec, smooth) => { sec.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' }); const h = sec.querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } };
+  // the header links (סרטים, איך זה עובד, חבילות) work from every page, the login page and the personal area included:
+  // one listener for the whole document, so a page that forgets to bind them cannot break them
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('[data-scroll]'); if (!a) return;
+    const t = document.getElementById(a.dataset.scroll);
+    if (t) { e.preventDefault(); goSection(t, true); return; }
+    try { sessionStorage.setItem('lm-scroll', a.dataset.scroll); } catch (er) {}
+    if (location.hash === '#home' || !location.hash) { e.preventDefault(); LM.client.route(); } // already on #home but another view is showing: show home now
+  });
+  function bindScrollLinks() {} // kept for the views that call it; the document listener above does the work
 
   /* ---------- wizard ---------- */
   // four steps, payment last: package + details (with the login code) → story → photos → payment
@@ -230,7 +239,11 @@ window.LM = window.LM || {};
     const o = W.o; if (!o || o.status !== 'draft' || W.edit || o.pkg === pk) return;
     const nw = LM.pkg(pk, S.cfg), cur = LM.pkg(o.pkg, S.cfg); if (!nw) return;
     if (!cur) { o.pkg = pk; o.extras = o.extras.filter((x) => C.extrasFor(o).some((e2) => e2.id === x)); dropProNarr(o); save(); return renderWizard(); }
-    const ok = await ui.confirm(`לעבור לחבילת ${nw.name}?`, `בהזמנה שכבר התחלתם בחרתם בחבילת ${cur.name} (${U.money(LM.pricing(o, S.cfg).total)} עם התוספות). כל מה שמילאתם נשמר גם אם תעברו לחבילת ${nw.name} (${U.money(nw.price)}), והמחיר המעודכן יופיע למטה.`, `מעבר לחבילת ${nw.name}`, false, `להמשיך עם ${cur.name}`);
+    // both sides on the same basis: the total with the extras that carry over (the extras that do not fit the new package drop)
+    const cp = LM.pricing(o, S.cfg);
+    const nx = U.clone(o); nx.pkg = pk; nx.extras = nx.extras.filter((x) => C.extrasFor(nx).some((e2) => e2.id === x));
+    const after = LM.pricing(nx, S.cfg); const add = after.total - after.base;
+    const ok = await ui.confirm(`לעבור לחבילת ${nw.name}?`, `בהזמנה שכבר התחלתם בחרתם בחבילת ${cur.name}, ${U.money(cp.total)}${cp.extras.length ? ' עם התוספות' : ''}. חבילת ${nw.name} עולה ${U.money(after.base)}${add ? `, והתוספות שבחרתם נשמרות ועולות ${U.money(add)}. הסכום אחרי המעבר: ${U.money(after.total)}. אפשר להוריד אותן בשלב "חבילה ופרטים"` : `. הסכום אחרי המעבר: ${U.money(after.total)}`}. כל מה שמילאתם נשמר.`, `מעבר ל${nw.name} · ${U.money(after.total)}`, false, `להמשיך עם ${cur.name}`);
     if (!ok || W.o !== o) return;
     o.pkg = pk; o.extras = o.extras.filter((x) => C.extrasFor(o).some((e2) => e2.id === x)); dropProNarr(o); W.err = {}; save(); renderWizard();
     ui.toast(`עברתם לחבילת ${nw.name}`);
@@ -388,7 +401,7 @@ window.LM = window.LM || {};
   /* --- step 1: package, extras, details, login code --- */
   function startStep() {
     const o = W.o;
-    if (W.otp) return `<h2>הזינו את הקוד</h2><p class="sub">הקוד שומר את ההזמנה בחשבון שלכם, כדי שתוכלו להמשיך מכל מכשיר.</p>${LM.auth.box({ ...W.otp, alt: W.otp.channel === 'email' ? U.isMobile(o.contact.phone) : U.isMail(o.contact.email) })}`;
+    if (W.otp) return `<h2>הזינו את הקוד</h2><p class="sub">הקוד שומר את ההזמנה בחשבון שלכם, כדי שתוכלו להמשיך מכל מכשיר.</p>${LM.auth.box({ ...W.otp, alt: W.otp.channel === 'email' && U.isMobile(o.contact.phone) })}`;
     const ex = C.extrasFor(o);
     return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. אחרי אימות הנייד אפשר לשלם, ואת הסיפור והתמונות ממלאים לפני התשלום או אחריו.</p>
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
@@ -530,7 +543,7 @@ window.LM = window.LM || {};
     const narr = C.narration.filter((n) => narrOk || !/^pro-/.test(n.id));
     return `
       <div class="st-sec"><h4>אווירה</h4><div class="pick-grid">${C.moodsFor(o).map((m) => `<button type="button" class="pick" data-mood="${m.id}" aria-pressed="${o.style.mood === m.id}">${m.label}</button>`).join('')}</div>${W.err.mood ? '<p class="err-msg" role="alert">בחרו אווירה</p>' : ''}</div>
-      <div class="st-sec"><h4>קריינות</h4><div class="pick-grid">${narr.map((n) => `<button type="button" class="pick" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${narrOk ? '' : '<p class="f-help">קריינות מקצועית כלולה בחבילות קלאסי ופרימיירה.</p>'}</div>
+      <div class="st-sec"><h4>קריינות</h4><div class="pick-grid">${narr.map((n) => `<button type="button" class="pick" data-narr="${n.id}" aria-pressed="${o.style.narration === n.id}">${n.label}</button>`).join('')}</div>${narrOk ? '' : '<p class="f-help">קריינות בקול AI כלולה בחבילות קלאסי ופרימיירה.</p>'}</div>
       ${C.qtyOf(o, 'dream') ? `<div class="st-sec"><h4>החלומות שמתגשמים: איזה חלום להגשים בכל סצנה?</h4>${Array.from({ length: C.qtyOf(o, 'dream') }, (_, i) => `<label class="f" for="sDream${i}">חלום ${i + 1}</label><textarea class="in" id="sDream${i}" data-bind="style.dreams.${i}" rows="2" placeholder="${i ? 'חלום נוסף' : 'למשל: להבקיע בגמר בטדי, להטיס מטוס קרב, לשיר על במה בקיסריה'}">${esc(LM.dreamText(o, i))}</textarea>`).join('')}</div>` : ''}
       ${tr ? '' : `<div class="st-sec"><h4>הומור</h4><div class="pick-grid four">${C.humor.map((h, i) => `<button type="button" class="pick" data-hum="${i}" aria-pressed="${i === +o.style.humor}">${h}</button>`).join('')}</div></div>`}
       <div class="st-sec"><h4>מה ייכנס לסרט</h4><div class="chips">${C.elements.map((e) => `<button type="button" class="chip" data-el="${e.id}" aria-pressed="${o.style.elements.includes(e.id)}">${esc(e.label)}</button>`).join('')}</div></div>
@@ -570,7 +583,7 @@ window.LM = window.LM || {};
     return `<h2>תשלום</h2><p class="sub">בודקים שהכול נכון, ומשלמים. המחיר כאן הוא המחיר הסופי.</p>
     <div class="wz-sec card pay-card"><div>
       ${row('חבילה', pk ? `${esc(pk.name)} · ${esc(pk.minutes)} · ${U.money(pk.price)}` : '—', S_START)}
-      ${pr.extras.map((e) => `<div class="sum-sec"><span>${esc(e.label)}</span><b>${U.money(e.price)}</b></div>`).join('')}
+      ${pr.extras.map((e) => `<div class="sum-sec"><span>${esc(e.label)}${e.qty > 1 ? ` <span class="muted">(${e.qty} × ${U.money(e.unit)})</span>` : ''}</span><b>${U.money(e.price)}</b></div>`).join('')}
       ${row(C.isTribute(o) ? 'ההנצחה' : 'האירוע', esc(evText(o)), S_STORY)}
       ${row('על מי הסרט', esc(o.hero.name || '—'), S_STORY)}
       ${row('תמונות', ph ? `${ph} תמונות` : 'עוד לא הועלו', S_PHOTOS)}
@@ -885,8 +898,8 @@ window.LM = window.LM || {};
         <h1>כניסה לאזור האישי</h1>
         ${L.otp ? LM.auth.box({ ...L.otp, alt: false }) + `<button class="btn block" data-lgo style="margin-top:14px">כניסה</button>` : `
           <p class="sub">נשלח אליכם קוד חד־פעמי. בלי סיסמה.</p>
-          <label class="f" for="lgTo">טלפון נייד או מייל</label>
-          <input class="in ltr ${L.err ? 'err' : ''}" id="lgTo" aria-required="true" value="${esc(L.to)}" placeholder="050-0000000" autocomplete="username" inputmode="email">
+          <label class="f" for="lgTo">טלפון נייד</label>
+          <input class="in ltr ${L.err ? 'err' : ''}" id="lgTo" aria-required="true" value="${esc(L.to)}" placeholder="050-0000000" autocomplete="tel" inputmode="tel">
           ${L.err ? `<p class="err-msg" role="alert">${esc(L.err)}</p>` : ''}
           <button class="btn block" data-lsend style="margin-top:14px">שליחת קוד</button>
           ${LM.auth.google.on() ? `<p class="small muted" style="text-align:center;margin:14px 0 0">או</p>
@@ -906,7 +919,8 @@ window.LM = window.LM || {};
     const send = async () => {
       const raw = L.otp ? L.otp.to : ((app().querySelector('#lgTo') || {}).value || '').trim(); L.to = raw;
       const mail = raw.includes('@');
-      if (mail ? !U.isMail(raw) : !U.isMobile(raw)) { L.err = 'מספר נייד (050-1234567) או כתובת מייל'; return paint(); }
+      if (mail && !L.otp) { L.err = LM.auth.google.on() ? 'הקוד נשלח רק לנייד. אפשר גם להיכנס עם Google' : 'הקוד נשלח רק לנייד'; return paint(); }
+      if (mail ? !U.isMail(raw) : !U.isMobile(raw)) { L.err = 'מספר נייד, למשל 050-1234567'; return paint(); }
       const to = mail ? raw.toLowerCase() : U.normPhone(raw); L.err = '';
       try { const r = await LM.auth.send({ channel: mail ? 'email' : 'sms', to }); L.otp = { channel: mail ? 'email' : 'sms', to, mock: r.mockCode || '', code: '', err: '' }; }
       catch (e) { ui.toast(sendErr(e), 'err'); }
@@ -1289,7 +1303,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '2.7', LEGAL_DATE = '20.12.2026';
+  const LEGAL_VER = '2.8', LEGAL_DATE = '20.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');
@@ -1301,7 +1315,7 @@ window.LM = window.LM || {};
   };
   // a small renderer for the texts' own markdown: bold lines as headings, paragraphs, lists, check boxes, tables, **bold**
   function mdHtml(src) {
-    const inl = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    const inl = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, (m) => `<a href="mailto:${m}" class="ltr" dir="ltr">${m}</a>`);
     const out = []; let list = null; let tbl = null;
     const close = () => { if (list) { out.push(`</${list}>`); list = null; } if (tbl) { out.push(tbl.join('') + '</tbody></table></div>'); tbl = null; } };
     for (const raw of src.split('\n')) {

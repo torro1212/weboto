@@ -25,6 +25,8 @@
       if (h.startsWith('studio-order-')) return LM.studio.order(h.slice('studio-order-'.length));
       return LM.studio.dash();
     }
+    // a package's own link (#start-classic, from the cards or shared): the same as picking that card, then the order page
+    if (h.startsWith('start-')) { const pk = h.slice(6); if (LM.C.packages.some((p) => p.id === pk)) { try { sessionStorage.setItem('lm-pkg', pk); } catch (e) {} } location.replace('#start'); return; }
     if (h === 'start') { if (!canOrder()) return; return LM.client.wizard(null); }
     if (h.startsWith('draft-')) { if (!canOrder()) return; return LM.client.wizard(h.slice(6)); }
     // the personal area needs a login with a one-time code (SMS / email)

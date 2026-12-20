@@ -68,7 +68,7 @@ window.LM = window.LM || {};
   document.addEventListener('click', (e) => {
     const a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
     const h = a.getAttribute('href');
-    if (h === '#start') add(a.hasAttribute('data-pkg') ? 'cta_pkg' : 'cta_order');
+    if (h === '#start' || h.startsWith('#start-')) add(a.hasAttribute('data-pkg') ? 'cta_pkg' : 'cta_order');
     if (h === '#my' && PAGE(route()) === 'pv_home') add('cta_my');
   }, true);
   document.addEventListener('play', (e) => { if (e.target && e.target.tagName === 'VIDEO' && e.target.controls && PAGE(route()) === 'pv_home') add('video_play'); }, true);
