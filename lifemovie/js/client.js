@@ -1131,7 +1131,7 @@ window.LM = window.LM || {};
     if (W.rec) return;
     // the first recording asks once for the speaker's consent (consent_voice_recording); it is saved on the order with its time and version
     if (!consented(W.o, 'voice_recording')) {
-      if (!(await ui.confirm('לפני ההקלטה', 'מי שמדבר בהקלטה הסכים שהיא תשמש להפקת הסרט. ידוע לי שלא ייעשה מההקלטה שיבוט קול, ושהיא נמחקת עם שאר החומרים.', 'מאשר/ת, להקליט'))) return;
+      if (!(await ui.confirm('לפני ההקלטה', 'מי שמדבר בהקלטה הסכים שהיא תשמש להפקת הסרט. ידוע לי שרק צוות הסטודיו מאזין לה, שהיא לא מועלית לכלי בינה מלאכותית, שלא ייעשה ממנה שיבוט קול, ושהיא נמחקת עם שאר החומרים.', 'מאשר/ת, להקליט'))) return;
       setConsent(W.o, 'voice_recording', true); if (W.created) save(['consents'], true);
     }
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { ui.toast('אין גישה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן', 'err'); return; }
