@@ -1025,6 +1025,7 @@ function ccBack(url) {
 // it is marked used when Cardcom approves the payment, and checked again when a page is opened.
 const couponCode = (c) => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
 async function couponOf(env, me, raw) {
+  if (!globalThis.LM.C.couponsOn) return null; // coupons are off for now (js/catalog.js C.couponsOn)
   const code = couponCode(raw); if (!/^[A-Z0-9-]{3,30}$/.test(code) || !me.to) return null;
   const rec = ccJson(await meta(env, 'coupon:' + code)); if (!rec || rec.usedAt) return null;
   const price = money2(rec.price); if (!(price > 0) || price > 100000) return null;

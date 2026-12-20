@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 const W = (await import('./worker.mjs')).default;
+globalThis.LM.C.couponsOn = true; // coupons are off on the site for now; these tests check them as they work when turned back on
 const sql = new DatabaseSync(':memory:');
 const stmt = (q, args = []) => ({ q, args, bind(...a) { return stmt(q, a); },
   async first() { return sql.prepare(q).get(...args) ?? null; }, async all() { return { results: sql.prepare(q).all(...args) }; },
@@ -100,5 +101,12 @@ const P5 = await order('l5');
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'l5', patch: {}, coupon: 'LOW5' } }); lp = lpOf(x.j.url); assert.equal(pages[lp].req.Amount, 5);
 payPage(lp); await hook(lp); d = doc(P5); assert.equal(d.pricing.coupon, 'LOW5'); assert.equal(d.pricing.launch, undefined);
 assert.equal(d.txDoc.items.filter((e) => e.label.includes('השקה')).length, 0); assert.ok(JSON.parse(metaV('coupon:LOW5')).usedAt);
+// 5. coupons off (as on the site now): a coupon is refused, the launch price stays
+globalThis.LM.C.couponsOn = false; at = Date.parse('2026-12-23T12:00:00Z'); Date.now = () => at;
+sql.prepare('INSERT INTO meta(k,v) VALUES(?,?)').run('coupon:LOW6', JSON.stringify({ price: 5 }));
+await order('l6');
+x = await go('POST', '/api/coupon', { tok: tA, body: { order: 'l6', code: 'LOW6' } }); assert.equal(x.j.valid, false);
+x = await go('POST', '/api/pay', { tok: tA, body: { order: 'l6', patch: {}, coupon: 'LOW6' } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'coupon');
+lp = await open('l6'); assert.equal(pages[lp].req.Amount, 1251);
 Date.now = real;
 console.log('launch-test: all passed');

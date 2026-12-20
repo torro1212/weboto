@@ -38,7 +38,7 @@ window.LM = window.LM || {};
     return `<div class="launch-bar" role="region" aria-label="הנחת השקה"><div class="wrap">
       <p class="lb-t"><b>${C.launch.label}: ${C.launch.pct}% הנחה</b> <span>על כל סרט שמזמינים עד יום ראשון, 27 בדצמבר, ב־20:00. ההנחה יורדת לבד בתשלום.</span></p>
       <p class="lb-c"><span class="lb-l">נגמר בעוד</span> <span class="lb-d" data-lbd>${launchDays(t.d)}</span><span class="lb-n" dir="ltr" data-lbc>${t.clock}</span><span class="sr-only">, הספירה מתעדכנת כל שנייה</span></p>
-      <p class="lb-f">על החבילה והתוספות, בהזמנה ששולמה עד המועד. לא כולל סבב תיקונים נוסף, ולא מצטרף לקופון. LifeMovie רשאית להפסיק את המבצע או לשנות את תנאיו, והזמנה ששולמה נשארת במחיר ששולם. ט.ל.ח. <a href="#terms">התנאים בתקנון, סעיף 2.6</a></p>
+      <p class="lb-f">על החבילה והתוספות, בהזמנה ששולמה עד המועד. לא כולל סבב תיקונים נוסף, ולא מצטרף להנחה אחרת. LifeMovie רשאית להפסיק את המבצע או לשנות את תנאיו, והזמנה ששולמה נשארת במחיר ששולם. ט.ל.ח. <a href="#terms">התנאים בתקנון, סעיף 2.6</a></p>
     </div></div>`;
   };
   // a price at the launch price, with the list price struck out; the plain price outside the window
@@ -617,7 +617,7 @@ window.LM = window.LM || {};
       ${pk ? `<div class="sum-sec"><span>גרסה ראשונה<br><span class="small muted">מהיום שתסיימו להעלות את החומרים</span></span><span>תוך ${esc(C.timeLabel(pk.days))}</span></div>` : ''}
       ${W.coupon && W.coupon.oid === o.id ? `<div class="sum-sec"><span>קופון ${esc(W.coupon.code)} <button type="button" class="link small" data-couponoff>הסרה</button></span><b>${U.money(W.coupon.total - pr.total)}</b></div>` : LM.launchOff(pr.total) ? `<div class="sum-sec"><span>${C.launch.label} ${C.launch.pct}%<br><span class="small muted">עד 27 בדצמבר ב־20:00</span></span><b dir="ltr">-${U.money(LM.launchOff(pr.total))}</b></div>` : ''}
       <div class="sum-sec"><b>סך הכול לתשלום</b><b class="pay-total">${U.money(payTotal(o))}</b></div>
-      ${LM.data.coupon && !(W.coupon && W.coupon.oid === o.id) ? `<details class="coupon"><summary class="link small">יש לי קוד קופון</summary><div class="row" style="gap:8px;margin-top:8px"><label class="sr-only" for="couponIn">קוד קופון</label><input class="in" id="couponIn" dir="ltr" autocomplete="off" maxlength="30" style="max-width:180px"><button type="button" class="btn ghost sm" data-coupon>הפעלה</button></div>${W.err.coupon ? `<p class="err-msg" role="alert">${esc(W.err.coupon)}</p>` : ''}</details>` : ''}
+      ${C.couponsOn && LM.data.coupon && !(W.coupon && W.coupon.oid === o.id) ? `<details class="coupon"><summary class="link small">יש לי קוד קופון</summary><div class="row" style="gap:8px;margin-top:8px"><label class="sr-only" for="couponIn">קוד קופון</label><input class="in" id="couponIn" dir="ltr" autocomplete="off" maxlength="30" style="max-width:180px"><button type="button" class="btn ghost sm" data-coupon>הפעלה</button></div>${W.err.coupon ? `<p class="err-msg" role="alert">${esc(W.err.coupon)}</p>` : ''}</details>` : ''}
     </div>
     <p class="small muted pay-note">${ic('card', 's')} תשלום מאובטח. לא מזינים כאן פרטי כרטיס. המחיר לא משתנה אחרי התשלום.</p>
     <p class="notice" style="margin-top:12px">${ic('clock', 's')}<span>מיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות, מהטלפון או מהמחשב, ואפשר גם לעצור ולהמשיך אחר כך. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם.</span></p>

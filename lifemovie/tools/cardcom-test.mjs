@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 const W = (await import('./worker.mjs')).default;
+globalThis.LM.C.couponsOn = true; // coupons are off on the site for now; these tests check them as they work when turned back on
 const sql = new DatabaseSync(':memory:');
 const stmt = (q, args = []) => ({ q, args, bind(...a) { return stmt(q, a); },
   async first() { return sql.prepare(q).get(...args) ?? null; }, async all() { return { results: sql.prepare(q).all(...args) }; },

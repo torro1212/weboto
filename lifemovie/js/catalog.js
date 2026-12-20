@@ -252,6 +252,9 @@ window.LM = window.LM || {};
   C.launchOn = (t) => t >= C.launch.start && t < C.launch.end;
   C.launchOff = (total, t) => (C.launchOn(t) && total > 0 ? Math.round(total * C.launch.pct / 100) : 0);
 
+  // coupons are off for now (his call, Dec 20): the pay step has no coupon box and the server takes none. true brings them back
+  C.couponsOn = false;
+
   LM.C = C;
   // the transaction document as plain text: shown in the personal area and sent by email after payment (legal/07)
   C.txText = (t, host) => {

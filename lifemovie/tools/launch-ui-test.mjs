@@ -28,6 +28,7 @@ LM.state.mine = [JSON.parse(JSON.stringify(W.o))]; const saved = W.o; W.o = null
 try { LM.client.wizard('o1'); } catch (e) { console.log('wz', e.message); }
 h = appEl.innerHTML;
 assert(h.includes('הנחת השקה 10%') && h.includes('-₪149') && h.includes('pay-total">₪1,341'), 'pay step: discount line and total 1,341');
+assert(!h.includes('יש לי קוד קופון'), 'no coupon box while coupons are off');
 assert(LM.flow.pay(saved, {}, { status: 'paid' }).payment.amount === 1341, 'flow pay amount');
 // before 20:00 and from Dec 27 20:00: no strip, list prices
 for (const t of ['2026-12-20T17:59:59Z', '2026-12-27T18:00:00Z', '2027-01-15T12:00:00Z']) {
