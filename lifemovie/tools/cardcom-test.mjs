@@ -167,4 +167,27 @@ const P9 = await order('c9');
 const l9 = lpOf((await go('POST', '/api/pay', { tok: tA, body: { order: 'c9', patch: {} } })).j.url); payPage(l9);
 delete env.CARDCOM_TEST; env.CARDCOM_TERMINAL = '123456'; env.CARDCOM_API_NAME = 'api-name';
 x = await hook(l9); assert.equal(doc(P9).payment, undefined);
+// 12. a coupon: only for an admin account (by phone), sets the price, used once, the document shows it
+sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('admins','[\"0501111111\"]')").run();
+sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('coupon:TEST3', ?)").run(JSON.stringify({ price: 3, admins: true }));
+{ const PC = await order('k1');
+  x = await go('POST', '/api/coupon', { tok: tA, body: { order: 'k1', code: ' test3 ' } }); assert.equal(x.j.valid, true); assert.equal(x.j.total, 3);
+  x = await go('POST', '/api/coupon', { tok: tA, body: { order: 'k1', code: 'NOPE1' } }); assert.equal(x.j.valid, false);
+  // not an admin: refused, at check and at pay
+  const Bp = `clients/${B.uid}/orders/kb`; await put(B.token, Bp, { status: 'draft', pkg: 'classic', extras: [], code: 'LM-KB' });
+  sql.prepare('UPDATE docs SET data=json_set(data,\'$.contact\',json(?),\'$.consents\',json(?)) WHERE path=?').run(JSON.stringify({ name: 'x', phone: '0502222222', email: 'b@example.com', verified: { to: '0502222222', via: 'sms', at: 'x' } }), JSON.stringify({ terms_age: { v: true }, third_parties: { v: true }, sensitive: { v: true } }), Bp);
+  x = await go('POST', '/api/coupon', { tok: B.token, body: { order: 'kb', code: 'TEST3' } }); assert.equal(x.j.valid, false);
+  x = await go('POST', '/api/pay', { tok: B.token, body: { order: 'kb', patch: {}, coupon: 'TEST3' } }); assert.equal(x.status, 409); assert.equal(x.j.error, 'coupon');
+  // the admin pays 3 with it
+  x = await go('POST', '/api/pay', { tok: tA, body: { order: 'k1', patch: {}, coupon: 'test3' } }); assert.equal(x.status, 200, JSON.stringify(x.j));
+  const lk = lpOf(x.j.url); assert.equal(pages[lk].req.Amount, 3); assert.equal(pages[lk].req.Document.Products.length, 1); assert.equal(pages[lk].req.Document.Products[0].TotalLineCost, 3);
+  payPage(lk); calls.length = 0; await hook(lk);
+  d = doc(PC); assert.equal(d.payment.status, 'paid'); assert.equal(d.payment.amount, 3); assert.equal(d.pricing.total, 3); assert.equal(d.pricing.coupon, 'TEST3'); assert.equal(d.pricing.listTotal, 1390);
+  assert.equal(d.txDoc.total, 3); assert.equal(d.txDoc.base + d.txDoc.items.reduce((a, e) => a + e.price, 0), 3);
+  assert.equal(calls.filter((c) => c.url.includes('resend')).length, 1);
+  assert.ok(JSON.parse(metaV('coupon:TEST3')).usedAt);
+  // used: no second time
+  await order('k2'); x = await go('POST', '/api/pay', { tok: tA, body: { order: 'k2', patch: {}, coupon: 'TEST3' } }); assert.equal(x.j.error, 'coupon'); }
+// 13. the studio's ₪1 check: admins only (with the studio step), nothing on any order
+x = await go('POST', '/api/pay/test', { tok: tA }); assert.equal(x.status, 403);
 console.log('cardcom-test: all passed');

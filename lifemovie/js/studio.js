@@ -639,6 +639,8 @@ window.LM = window.LM || {};
             <ul class="chk" style="margin-top:14px">${['כל לקוח רואה רק את ההזמנות שלו (הפרדה ברמת הנתונים)', 'הערות ותסריטים של הסטודיו נשמרים בנפרד ואינם נגישים ללקוחות', 'ממשק הניהול זמין רק לבעלים ולעורכים', 'מחיקת חומרים ידנית ולפי מדיניות, כולל קבצים באחסון'].map((t) => `<li class="y"><span class="dot">${ic('check', 's')}</span><span>${t}</span></li>`).join('')}</ul>
           </section>
           <section class="card"><h2 class="as-h3" style="margin-bottom:8px">מייל פרטי העסקה ללקוח</h2><p class="small muted">אחרי תשלום, הלקוח מקבל במייל את מסמך פרטי העסקה, מהכתובת support@lifemovie.co.il דרך Resend. כאן אפשר לשלוח דוגמה ל-support@ בלבד, כדי לראות איך הוא נראה.</p>${LM.data.mailTest ? '<button type="button" class="btn ghost sm" data-mailtest style="margin-top:10px">שליחת מייל בדיקה ל-support@</button>' : ''}</section>
+      ${LM.data.payTest ? `<section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:8px">בדיקת התשלום מול Cardcom</h2><p class="small muted">תשלום אמיתי של ₪1 בכרטיס שלכם, בדף של Cardcom, כדי לוודא שהמסוף מחובר ושהקבלה יוצאת. הקבלה נשלחת ל-support@ בלבד, ושום הזמנה לא משתנה. אפשר לזכות את השקל מממשק Cardcom.</p>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-paytest>לתשלום בדיקה · ₪1</button><button type="button" class="btn ghost sm" data-paytestcheck>מה קרה בבדיקה האחרונה?</button></div><p class="small" id="payTestOut" role="status" style="margin-top:8px"></p></section>` : ''}
         </div>
       </div>
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">תבניות הודעות</h2><p class="tiny muted" style="margin-bottom:12px">משתנים: {name} שם המזמין · {hero} גיבור הסרט · {code} מספר הזמנה · {link} קישור למעקב</p>
@@ -646,7 +648,7 @@ window.LM = window.LM || {};
       </section>
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">חיבורים</h2>
         <table class="tb stack"><thead><tr><th>שירות</th><th>מצב</th><th>בהמשך</th></tr></thead><tbody>
-        ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge gold">מדומה</span>', 'Cardcom / Tranzila / Stripe'], ['חשבוניות וקבלות', '<span class="badge gold">מדומה</span>', 'חשבונית ירוקה / iCount'], ['עדכונים ללקוח', '<span class="badge ok">באזור האישי</span>', 'הסרט מוכן: SMS דרך ActiveTrail · מיילים דרך Resend'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
+        ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge ok">Cardcom · דף תשלום מאובטח</span>', 'התשלום נרשם רק אחרי אישור ישיר מ-Cardcom'], ['קבלות', '<span class="badge ok">Cardcom · קבלה במייל ללקוח</span>', 'עוסק פטור, בלי מע״מ'], ['עדכונים ללקוח', '<span class="badge ok">באזור האישי</span>', 'הסרט מוכן: SMS דרך ActiveTrail · מיילים דרך Resend'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
         </tbody></table></section>
       <div class="row st-savebar" style="margin-top:16px;justify-content:flex-end"><button class="btn gold" data-savecfg>${ic('check', 's')} שמירת ההגדרות</button></div>`);
     const main = document.getElementById('stMain');
@@ -656,6 +658,21 @@ window.LM = window.LM || {};
       catch (er) { ui.toast('השליחה לא הצליחה. בדקו שמפתח Resend מוגדר ושהדומיין מאומת ב-Resend', 'err'); }
       b.disabled = false;
     });
+    const ptOut = (t) => { const el = main.querySelector('#payTestOut'); if (el) el.textContent = t; };
+    const ptErr = (er) => (er && er.code === 'provider_setup' ? 'פרטי המסוף של Cardcom עוד לא מוגדרים בשרת' : er && er.code === 'provider_error' ? 'Cardcom סירבה לפתוח דף תשלום. כדאי לבדוק את מספר המסוף ושם הממשק' : er && er.code === 'provider' ? 'התשלום באתר כבוי' : 'הבדיקה לא הצליחה');
+    main.querySelector('[data-paytest]')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { const r = await LM.data.payTest(true); if (r && r.url) { location.href = r.url; return; } ptOut('לא התקבל דף תשלום'); } catch (er) { ptOut(ptErr(er)); }
+      b.disabled = false;
+    });
+    const ptCheck = async () => {
+      try { const r = await LM.data.payTest(false);
+        ptOut(r.state === 'paid' ? `התשלום עבר: ₪${r.amount}${r.method ? ' · ' + r.method : ''}${r.receipt && r.receipt.number ? ' · קבלה מספר ' + r.receipt.number : r.receipt && r.receipt.error ? ' · הקבלה לא הופקה: ' + r.receipt.error : ''}${r.test ? ' (מסוף בדיקה)' : ''}`
+          : r.state === 'open' ? 'הדף נפתח אבל עוד לא שולם' : r.state === 'unknown' ? 'Cardcom לא ענתה. נסו שוב בעוד רגע' : 'עוד לא נעשתה בדיקה'); }
+      catch (er) { ptOut(ptErr(er)); }
+    };
+    main.querySelector('[data-paytestcheck]')?.addEventListener('click', ptCheck);
+    if (main.querySelector('#payTestOut') && document.referrer && /cardcom/.test(document.referrer)) ptCheck();
     main.querySelector('[data-savecfg]').addEventListener('click', async (e) => {
       const n = U.clone(S.cfg || {}); n.packages = n.packages || {}; n.extraPrices = n.extraPrices || {}; n.templates = n.templates || {}; n.automation = n.automation || {};
       main.querySelectorAll('[data-pp]').forEach((i) => { const [id, k] = i.dataset.pp.split(':'); const v = parseInt(i.value, 10); if (v > 0 || (k === 'roundPrice' && v === 0)) { n.packages[id] = n.packages[id] || {}; n.packages[id][k] = Math.min(v, 100000); } });

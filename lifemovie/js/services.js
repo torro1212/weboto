@@ -227,7 +227,8 @@ window.LM = window.LM || {};
     // the studio's second step (an authenticator app); on success the page reloads as the studio
     data.mfaSetup = () => db.call('POST', 'mfa/setup');
     data.stats = (days) => db.call('GET', 'stats?days=' + (+days || 30)); // the studio's statistics page (admins only)
-    data.mailTest = () => db.call('POST', 'mail/test'); // a sample transaction email to support@lifemovie.co.il (admins only)
+    data.mailTest = () => db.call('POST', 'mail/test');
+    data.payTest = (open) => db.call(open ? 'POST' : 'GET', 'pay/test'); // the studio's ₪1 check of the Cardcom terminal (admins only) // a sample transaction email to support@lifemovie.co.il (admins only)
     data.mfaVerify = async (code) => {
       const r = await fetch('/api/mfa', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: JSON.stringify({ code }) });
       const j = await r.json().catch(() => ({}));
@@ -235,7 +236,8 @@ window.LM = window.LM || {};
       return { ok: !!j.ok, reason: j.reason || (r.status === 403 ? 'login' : 'server') };
     };
     // payment is recorded by the server, never by the page
-    data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j.payment; }; // Cardcom answers with its payment page
+    data.pay = async (oid, patch, coupon) => { const j = await db.call('POST', 'pay', { order: oid, patch, ...(coupon ? { coupon } : {}) }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j.payment; }; // Cardcom answers with its payment page
+    data.coupon = (oid, code) => db.call('POST', 'coupon', { order: oid, code }); // does a coupon work for this order, and its price
     // back from the payment page: the server asks Cardcom what happened and records the payment (never the page)
     data.payCheck = async (oid, kind) => { const j = await db.call('POST', 'pay/check', { order: oid, kind: kind || 'order' }); setTimeout(db.kick, 0); return j; };
     data.buyRound = async (oid) => { const j = await db.call('POST', 'pay/round', { order: oid }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j; };

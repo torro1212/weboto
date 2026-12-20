@@ -773,8 +773,14 @@ async function pay(env, req, me) {
   if (env.PAY_MODE === 'cardcom') {
     const cfgDoc = await getDoc(env, 'config/main'); const price = priceOf(o, cfgDoc ? cfgDoc.data : {});
     if (!(price.total > 0) || price.total > 100000) return bad('price', 409);
-    const lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'}`, price: price.base }, ...price.extras.map((e) => ({ label: e.label, price: +e.price || 0 }))];
-    return ccOpen(env, req, { kind: 'order', path, amount: price.total, lines, contact: o.contact, code: o.code, patch: payPatch(b.patch, price.total), pricing: { base: price.base, extras: price.extras, total: price.total } });
+    let lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'}`, price: price.base }, ...price.extras.map((e) => ({ label: e.label, price: +e.price || 0 }))];
+    let total = price.total; let coupon = null;
+    if (b.coupon) { // a coupon sets the price (the server's record, never the page's): only for the account it allows, used once
+      coupon = await couponOf(env, me, b.coupon); if (!coupon) return bad('coupon', 409);
+      total = Math.min(price.total, coupon.price); lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'} · קופון`, price: total }];
+    }
+    return ccOpen(env, req, { kind: 'order', path, amount: total, lines, contact: o.contact, code: o.code, patch: payPatch(b.patch, total),
+      pricing: { base: price.base, extras: price.extras, total, ...(coupon ? { coupon: coupon.code, listTotal: price.total } : {}) } });
   }
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
@@ -935,10 +941,11 @@ async function ccSettle(env, req, lp) {
   const low = amount + 0.001 < rec.amount; // paid less than the page was opened for: the studio checks it
   if (low) console.error('cardcom: paid below the price', lp, amount, rec.amount);
   let mail = null;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4 && rec.kind !== 'test'; i++) {
     const d = await getDoc(env, rec.path);
     if (!d) { console.error('cardcom: paid for a missing order', rec.path); break; }
     const o = d.data; let next;
+    if (rec.kind === 'test') break; // the studio's ₪1 check: nothing on any order, the result stays in meta
     if (rec.kind === 'order') {
       if (o.payment && o.payment.lp === lp) break; // already recorded (the webhook and the page came at once)
       if (o.payment && o.payment.status === 'paid') {
@@ -949,6 +956,10 @@ async function ccSettle(env, req, lp) {
         next = merge(o, { ...(rec.patch || {}), ...(o.status === 'draft' ? { status: 'materials' } : {}), ...(rec.pricing ? { pricing: rec.pricing } : {}), paidAt: iso(), payment });
         const cfgDoc = await getDoc(env, 'config/main');
         next.txDoc = txDocOf(next, payment, cfgDoc ? cfgDoc.data : {});
+        if (rec.pricing && rec.pricing.coupon) { // the document shows the coupon as its own line, so the lines add up to what was paid
+          const off = money2((rec.pricing.listTotal || 0) - amount);
+          next.txDoc.items = [...(next.txDoc.items || []), { label: 'קופון ' + ccText(rec.pricing.coupon, 30), price: -off }];
+        }
         mail = next;
       }
     } else {
@@ -963,7 +974,8 @@ async function ccSettle(env, req, lp) {
     if (await putDoc(env, rec.path, next, d)) break;
     mail = null; // changed meanwhile: read again
   }
-  await setMeta(env, 'cc:' + lp, JSON.stringify({ ...rec, patch: null, done: iso(), paid: !low, tx: tid }));
+  if (!low && rec.pricing && rec.pricing.coupon) await couponUse(env, rec.pricing.coupon, rec.path, lp);
+  await setMeta(env, 'cc:' + lp, JSON.stringify({ ...rec, patch: null, done: iso(), paid: !low, tx: tid, ...(rec.kind === 'test' ? { amountPaid: amount, receipt, method } : {}) }));
   if (mail) await txDocMail(env, req, rec.path, mail);
   return { known: true, paid: !low };
 }
@@ -989,8 +1001,46 @@ async function ccHook(env, req, url) {
 // the customer's browser back from Cardcom's page: to the order page, which asks the server to check (no proof here)
 function ccBack(url) {
   const oid = url.searchParams.get('o') || ''; const k = url.searchParams.get('k'); const ok = url.searchParams.get('r') === 'ok';
+  if (k === 'test') return redirect('/#studio-settings'); // the studio's ₪1 check
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(oid) || !CC_KINDS.includes(k)) return redirect('/#my');
   return redirect(k === 'round' ? `/#${ok ? 'rpaid' : 'rpayfail'}-${oid}` : `/#${ok ? 'paid' : 'payfail'}-${oid}`);
+}
+// Coupons: meta 'coupon:<CODE>' = { price, admins?: true, usedAt? }, written by hand in D1 (no studio screen yet).
+// A coupon sets the order's price; with admins it works only for an account the studio lists as an admin. Used once:
+// it is marked used when Cardcom approves the payment, and checked again when a page is opened.
+const couponCode = (c) => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
+async function couponOf(env, me, raw) {
+  const code = couponCode(raw); if (!/^[A-Z0-9-]{3,30}$/.test(code) || !me.to) return null;
+  const rec = ccJson(await meta(env, 'coupon:' + code)); if (!rec || rec.usedAt) return null;
+  const price = money2(rec.price); if (!(price > 0) || price > 100000) return null;
+  if (rec.admins && !(await admins(env)).includes(normTo(me.to))) return null;
+  return { code, price };
+}
+async function couponUse(env, code, path, lp) {
+  const rec = ccJson(await meta(env, 'coupon:' + code)) || {};
+  await setMeta(env, 'coupon:' + code, JSON.stringify({ ...rec, usedAt: iso(), usedBy: path, lp }));
+}
+// the pay step asks whether a coupon works for this order, and the price it sets
+async function couponCheck(env, req, me) {
+  const b = await req.json().catch(() => null);
+  if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '')) return bad('body');
+  if (!me.uid || !me.to) return bad('login', 401);
+  const d = await getDoc(env, `clients/${me.uid}/orders/${b.order}`); if (!d) return bad('missing', 404);
+  const c = await couponOf(env, me, b.code); if (!c) return J({ ok: true, valid: false });
+  const cfgDoc = await getDoc(env, 'config/main'); const total = priceOf(d.data, cfgDoc ? cfgDoc.data : {}).total;
+  return J({ ok: true, valid: true, code: c.code, total: Math.min(total, c.price) });
+}
+// The studio's ₪1 check of the real terminal (admins only): POST opens a ₪1 page whose receipt goes to support@ only;
+// GET answers how the last check ended (asking Cardcom if it is still open). Nothing touches any order.
+const CC_TEST_PATH = 'studio/x/cardcom/cctest';
+async function payTest(env, req, me) {
+  if (!me.admin) return bad('forbidden', 403);
+  if (env.PAY_MODE !== 'cardcom') return bad('provider', 501);
+  if (req.method === 'POST') return ccOpen(env, req, { kind: 'test', path: CC_TEST_PATH, amount: 1, lines: [{ label: 'בדיקת מערכת התשלום', price: 1 }], contact: { name: 'בדיקת מערכת LifeMovie', email: AT_FROM }, code: 'TEST' });
+  let list = []; try { list = JSON.parse((await meta(env, `ccl:test:${CC_TEST_PATH}`)) || '[]'); } catch (e) {}
+  const lp = Array.isArray(list) && list[0]; if (!lp) return J({ ok: true, state: 'none', terminal: !!ccCreds(env) });
+  const r = await ccSettle(env, req, lp); const rec = ccJson(await meta(env, 'cc:' + lp)) || {};
+  return J({ ok: true, state: r.paid ? 'paid' : r.retry ? 'unknown' : 'open', at: rec.at, amount: rec.amountPaid, receipt: rec.receipt || null, method: rec.method || '', test: !!rec.test });
 }
 // the page after coming back: settle this order's open pages, answer whether it is paid
 async function payCheck(env, req, me) {
@@ -1542,6 +1592,8 @@ export default {
       if (r === 'mail/test' && req.method === 'POST') return mailTest(env, req, me);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
       if (r === 'pay/check' && req.method === 'POST') return payCheck(env, req, me);
+      if (r === 'pay/test' && (req.method === 'POST' || req.method === 'GET')) return payTest(env, req, me);
+      if (r === 'coupon' && req.method === 'POST') return couponCheck(env, req, me);
       if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);
       if (r.startsWith('upload/')) return uploadRoute(env, req, me, url, r.slice(7));

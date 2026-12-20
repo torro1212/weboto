@@ -310,7 +310,7 @@ window.LM = window.LM || {};
     const pr = LM.pricing(o, S.cfg);
     return `<span class="wp-l">${esc(pk.name)}${pr.extras.length ? ` + ${pr.extras.length === 1 ? 'תוספת אחת' : pr.extras.length + ' תוספות'}` : ''}</span><b><span class="sr-only">סך הכול: </span>${U.money(pr.total)}</b>`;
   }
-  const paintPrice = () => { const el = document.getElementById('wzPrice'); if (el) el.innerHTML = priceInner(); const pb = document.querySelector('[data-paybar]'); if (pb && !pb.disabled) pb.innerHTML = `לתשלום · ${U.money(LM.pricing(W.o, S.cfg).total)}`; };
+  const paintPrice = () => { const el = document.getElementById('wzPrice'); if (el) el.innerHTML = priceInner(); const pb = document.querySelector('[data-paybar]'); if (pb && !pb.disabled) pb.innerHTML = `לתשלום · ${U.money(payTotal(W.o))}`; };
 
   // a way out on every step: home (what's filled in is kept) and the helper, in the page flow so they never cover a field
   function toolsRow() {
@@ -340,7 +340,7 @@ window.LM = window.LM || {};
         <div class="wz-price" id="wzPrice">${priceInner()}</div>
         ${pos > 0 ? `<button class="btn ghost prev" data-prev aria-label="הקודם">${ic('right', 's')}<span class="hide-xs"> הקודם</span></button>` : ''}
         ${st.id === 'story' || st.id === 'photos' ? '<button class="btn ghost later" data-later>אמשיך אחר כך</button>' : ''}
-        ${st.id === 'pay' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) ? 'disabled' : ''}>לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}</button>` : `<button class="btn next" data-next>${W.edit && last ? (o.materialsSubmittedAt ? 'שמירה וחזרה להזמנה' : 'שליחה לסטודיו') : nextLabel(st.id)} ${ic('left', 's')}</button>`}
+        ${st.id === 'pay' ? `<button class="btn gold next" data-paybar ${!LM.pkg(o.pkg, S.cfg) ? 'disabled' : ''}>לתשלום · ${U.money(payTotal(o))}</button>` : `<button class="btn next" data-next>${W.edit && last ? (o.materialsSubmittedAt ? 'שמירה וחזרה להזמנה' : 'שליחה לסטודיו') : nextLabel(st.id)} ${ic('left', 's')}</button>`}
       </div></div>
       ${LM.help ? LM.help.launcher() : ''}
     </div>`;
@@ -576,6 +576,7 @@ window.LM = window.LM || {};
   /* --- step 4: summary, final price, pay --- */
   const memLabel = (o) => ((C.memorial.find((m) => m[0] === (o.event && o.event.memorial)) || [])[1] || '');
   const evText = (o) => { const ev = C.events.find((e) => e.id === o.event.type); if (!ev) return '—'; const nm = o.event.type === 'other' ? (o.event.custom || ev.label) : ev.label; const d = o.event.date ? ' · ' + U.fmtDay(o.event.date) : ''; return C.isTribute(o) ? `${nm}${memLabel(o) ? ' · ' + memLabel(o) : ''}${d}` : nm + d; };
+  const payTotal = (o) => (W.coupon && W.coupon.oid === o.id ? W.coupon.total : LM.pricing(o, S.cfg).total);
   function summaryStep() {
     const o = W.o; const pr = LM.pricing(o, S.cfg); const pk = LM.pkg(o.pkg, S.cfg);
     const row = (t, v, step) => `<div class="sum-sec"><dl style="margin:0"><dt>${t}</dt><dd>${v}</dd></dl><button type="button" class="link" data-go="${step}">עריכה<span class="sr-only">: ${t}</span></button></div>`;
@@ -585,7 +586,9 @@ window.LM = window.LM || {};
       ${pr.extras.map((e) => `<div class="sum-sec"><span>${esc(e.label)}${e.qty > 1 ? ` <span class="muted">(${e.qty} × ${U.money(e.unit)})</span>` : ''}</span><b>${U.money(e.price)}</b></div>`).join('')}
       ${row('פרטי קשר', esc(o.contact.name || '—') + ' · <span class="ltr">' + esc(o.contact.phone || '') + '</span>', S_START)}
       ${pk ? `<div class="sum-sec"><span>גרסה ראשונה<br><span class="small muted">מהיום שתסיימו להעלות את החומרים</span></span><span>תוך ${esc(C.timeLabel(pk.days))}</span></div>` : ''}
-      <div class="sum-sec"><b>סך הכול לתשלום</b><b class="pay-total">${U.money(pr.total)}</b></div>
+      ${W.coupon && W.coupon.oid === o.id ? `<div class="sum-sec"><span>קופון ${esc(W.coupon.code)} <button type="button" class="link small" data-couponoff>הסרה</button></span><b>${U.money(W.coupon.total - pr.total)}</b></div>` : ''}
+      <div class="sum-sec"><b>סך הכול לתשלום</b><b class="pay-total">${U.money(payTotal(o))}</b></div>
+      ${LM.data.coupon && !(W.coupon && W.coupon.oid === o.id) ? `<details class="coupon"><summary class="link small">יש לי קוד קופון</summary><div class="row" style="gap:8px;margin-top:8px"><label class="sr-only" for="couponIn">קוד קופון</label><input class="in" id="couponIn" dir="ltr" autocomplete="off" maxlength="30" style="max-width:180px"><button type="button" class="btn ghost sm" data-coupon>הפעלה</button></div>${W.err.coupon ? `<p class="err-msg" role="alert">${esc(W.err.coupon)}</p>` : ''}</details>` : ''}
     </div>
     <p class="small muted pay-note">${ic('card', 's')} תשלום מאובטח. לא מזינים כאן פרטי כרטיס. המחיר לא משתנה אחרי התשלום.</p>
     <p class="notice" style="margin-top:12px">${ic('clock', 's')}<span>מיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות, מהטלפון או מהמחשב, ואפשר גם לעצור ולהמשיך אחר כך. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם.</span></p>
@@ -679,6 +682,14 @@ window.LM = window.LM || {};
     body.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.otp; if (k === 'change') { W.otp = null; return redraw(); } sendCode(k === 'alt' ? (W.otp.channel === 'email' ? 'sms' : 'email') : W.otp.channel); }));
     body.querySelector('#otpCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; if (W.otp) W.otp.code = v; if (v.length === 6) checkCode(); });
     top.querySelector('[data-paybar]')?.addEventListener('click', (e) => pay(e.currentTarget));
+    body.querySelector('[data-couponoff]')?.addEventListener('click', () => { W.coupon = null; redraw(); });
+    body.querySelector('[data-coupon]')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; const code = (body.querySelector('#couponIn').value || '').trim(); if (!code) return;
+      b.disabled = true; W.err.coupon = '';
+      try { const r = await LM.data.coupon(W.o.id, code); if (r.valid) { W.coupon = { oid: W.o.id, code: r.code, total: r.total }; ui.toast('הקופון הופעל'); } else W.err.coupon = 'הקוד לא תקף'; }
+      catch (er) { W.err.coupon = 'לא הצלחנו לבדוק את הקוד. נסו שוב'; }
+      redraw();
+    });
   }
   // refresh the ✓ marks and the event-aware questions without repainting the control being used
   function refreshBlocks(marksOnly) {
@@ -823,7 +834,7 @@ window.LM = window.LM || {};
     try {
       await save(null, true);
       let res;
-      if (LM.data.pay) res = await LM.data.pay(o.id, LM.flow.pay(o, S.cfg, { status: 'paid' })); // the server records the payment
+      if (LM.data.pay) res = await LM.data.pay(o.id, LM.flow.pay(o, S.cfg, { status: 'paid' }), W.coupon && W.coupon.oid === o.id ? W.coupon.code : null); // the server records the payment
       else res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
       if (res && res.redirect) { if (LM.track) LM.track.event('pay_redirect'); location.href = res.redirect; return; } // the card is paid on Cardcom's page; it comes back to #paid-<id>
       const patch = LM.flow.pay(o, S.cfg, res);
@@ -837,6 +848,7 @@ window.LM = window.LM || {};
         <h2 style="font-size:26px">${paid ? 'התשלום התקבל' : 'ההזמנה התקבלה'}</h2><p class="muted" style="margin:10px 0 18px">מספר הזמנה: ${U.ltr(o.code)}. ${paid ? 'עכשיו ממלאים את הסיפור ומעלים תמונות. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם, ואפשר לעצור ולהמשיך מדף ההזמנה.' : 'נעדכן אתכם כשהתשלום יאושר.'}</p>
         <button class="btn gold block" data-close>${paid ? 'לסיפור ולתמונות' : 'לדף ההזמנה'}</button></div>`);
     } catch (e) {
+      if (e && e.code === 'coupon') { W.coupon = null; W.err.coupon = 'הקופון כבר לא תקף. המחיר חזר למחיר הרגיל'; btn.disabled = false; redraw(); return; }
       if (e && (e.code === 'provider' || e.code === 'provider_setup')) { // payment is not open yet: the order stays saved as a draft
         if (LM.track) LM.track.event('pay_not_open');
         btn.disabled = false; btn.innerHTML = `לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}`;
