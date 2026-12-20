@@ -958,7 +958,7 @@ async function ccSettle(env, req, lp) {
         next.txDoc = txDocOf(next, payment, cfgDoc ? cfgDoc.data : {});
         if (rec.pricing && rec.pricing.coupon) { // the document shows the coupon as its own line, so the lines add up to what was paid
           const off = money2((rec.pricing.listTotal || 0) - amount);
-          next.txDoc.items = [...(next.txDoc.items || []), { label: 'קופון ' + ccText(rec.pricing.coupon, 30), price: -off }];
+          next.txDoc.items = [...(next.txDoc.items || []), { label: 'הנחת קופון ' + ccText(rec.pricing.coupon, 30), price: -off }];
         }
         mail = next;
       }

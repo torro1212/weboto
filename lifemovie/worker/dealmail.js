@@ -8,7 +8,7 @@ const NAVY = '#0E1B3D', GOLD = '#D9A53F', GOLD_T = '#86600F', INK = '#152039', M
 const FONT = "Arial,'Helvetica Neue',Helvetica,sans-serif";
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const money = (n) => (Number(n) || 0).toLocaleString('he-IL', { maximumFractionDigits: 2 }) + '\u00a0₪';
+const money = (n) => { const v = Number(n) || 0; return (v < 0 ? '\u2212' : '') + Math.abs(v).toLocaleString('he-IL', { maximumFractionDigits: 2 }) + '\u00a0₪'; }; // a discount line shows a minus sign
 // "6–8 דקות" flips to "8–6" inside Hebrew text; "6 עד 8 דקות" reads right everywhere
 const range = (v) => String(v == null ? '' : v).replace(/(\d+)\s*[–-]\s*(\d+)/g, '$1 עד $2');
 const dateHe = (x) => { const z = new Date(x); return isNaN(z) ? '' : z.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', year: 'numeric' }); };
@@ -43,7 +43,7 @@ export function dealMail(t, host, link) {
   const mail = esc(b.email || 'support@lifemovie.co.il');
   const mailLink = `<a href="mailto:${mail}" style="color:${GOLD_T};text-decoration:none">${mail}</a>`;
   const phone = esc(b.phone || '');
-  const logo = `https://${site}/media/brand/logo-email.png`;
+  const logo = `https://${site}/media/brand/email-header.png`; // the navy band is part of the picture, so mail apps that recolour dark backgrounds (Gmail's dark mode) leave it as it is
 
   // line items: the package, then each extra with its price (older documents carry only the names and the total)
   const items = Array.isArray(t.items) ? t.items : (t.extras || []).map((label) => ({ label, price: null }));
@@ -89,8 +89,8 @@ export function dealMail(t, host, link) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" align="center" style="max-width:600px;width:100%;margin:0 auto;text-align:right">
 
     <!-- header -->
-    <tr><td align="center" bgcolor="${NAVY}" style="background:${NAVY};border-radius:16px 16px 0 0;padding:26px 20px 22px 20px;text-align:center">
-      <img src="${logo}" width="150" alt="LifeMovie" style="display:block;margin:0 auto;width:150px;max-width:150px;height:auto;border:0">
+    <tr><td align="center" bgcolor="${NAVY}" style="background:${NAVY};border-radius:16px 16px 0 0;padding:0;text-align:center;font-size:0;line-height:0">
+      <img src="${logo}" width="600" alt="LifeMovie" style="display:block;margin:0 auto;width:100%;max-width:600px;height:auto;border:0;border-radius:16px 16px 0 0">
     </td></tr>
     <tr><td height="4" bgcolor="${GOLD}" style="background:${GOLD};font-size:0;line-height:0">&nbsp;</td></tr>
 
