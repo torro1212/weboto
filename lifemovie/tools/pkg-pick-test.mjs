@@ -55,4 +55,13 @@ assert(appEl.innerHTML.includes('href="#start-classic"') && appEl.innerHTML.incl
 // 11. the login page asks for a phone only (codes go by SMS; email codes are off)
 try { LM.client.login('my'); } catch (e) {}
 assert(appEl.innerHTML.includes('for="lgTo">טלפון נייד</label>') && appEl.innerHTML.includes('inputmode="tel"'), 'login asks for a phone');
+// 12. before payment the order has two steps, package and details then payment; a saved draft left on the story opens on payment
+draft('classic', []); W.o.contact = { name: 'דנה', phone: '050-1234567', email: 'dana@example.com', verified: { to: '0501234567', via: 'sms', at: 'x' } }; W.o.step = 1; W.o.hero.aware = 'knows'; W.o.createdAt = W.o.updatedAt = new Date().toISOString();
+const saved = JSON.parse(JSON.stringify(W.o)); LM.state.mine = [saved]; W.o = null; loc.hash = '#draft-ord-1';
+try { LM.client.wizard('ord-1'); } catch (e) { console.log('ERR', e.message); }
+assert(W.step === 3 && appEl.innerHTML.includes('data-paybar'), 'draft opens on the pay step, got ' + W.step);
+assert(appEl.innerHTML.includes('שלב 2 מתוך 2') && !appEl.innerHTML.includes('>2. הסיפור') && !appEl.innerHTML.includes('על מי הסרט'), 'two steps, no story rows on the pay step');
+assert(appEl.innerHTML.includes('מיד אחרי התשלום ממלאים את הסיפור'), 'pay step says the story comes after payment');
+W.step = 0; try { LM.client.wizard('ord-1', 0); } catch (e) {}
+assert(appEl.innerHTML.includes('המשך לתשלום'), 'after the code the button goes to payment');
 console.log('pick + pay-step test passed');

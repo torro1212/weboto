@@ -488,7 +488,7 @@ window.LM = window.LM || {};
       <input class="in otp-in ltr ${st.err ? 'err' : ''}" id="otpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••" value="${esc(st.code || '')}" aria-label="קוד אימות, 6 ספרות" aria-required="true" aria-describedby="otpHint">
       <p class="small muted" id="otpHint" style="margin:8px 0 0">אפשר להדביק את הקוד. אחרי 6 ספרות הבדיקה מתבצעת אוטומטית.</p>
       ${st.err ? `<p class="err-msg" role="alert">${esc(st.err)}</p>` : ''}
-      ${st.mock ? `<p class="small muted otp-mock">שליחת SMS ומייל עוד לא חוברה. הקוד: <b class="ltr">${esc(st.mock)}</b></p>` : ''}
+      ${st.mock ? `<p class="small muted otp-mock">שליחת SMS עוד לא חוברה. הקוד: <b class="ltr">${esc(st.mock)}</b></p>` : ''}
       <div class="otp-links"><button type="button" class="link" data-otp="resend">שליחה שוב</button>${st.alt ? `<button type="button" class="link" data-otp="alt">${mail ? 'קבלה ב־SMS' : 'קבלה במייל'}</button>` : ''}<button type="button" class="link" data-otp="change">שינוי פרטים</button></div>
     </div>`;
   };

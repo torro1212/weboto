@@ -29,7 +29,7 @@
     if (h.startsWith('start-')) { const pk = h.slice(6); if (LM.C.packages.some((p) => p.id === pk)) { try { sessionStorage.setItem('lm-pkg', pk); } catch (e) {} } location.replace('#start'); return; }
     if (h === 'start') { if (!canOrder()) return; return LM.client.wizard(null); }
     if (h.startsWith('draft-')) { if (!canOrder()) return; return LM.client.wizard(h.slice(6)); }
-    // the personal area needs a login with a one-time code (SMS / email)
+    // the personal area needs a login: a one-time code by SMS, or Google
     if ((h === 'my' || h.startsWith('track-') || h.startsWith('edit-')) && !LM.auth.session()) return LM.client.login(h);
     if (h.startsWith('edit-')) { const m = h.match(/^edit-(.+)-(\d)$/); if (m) return LM.client.wizard(m[1], +m[2], true); }
     if (h === 'terms') return LM.client.terms();
