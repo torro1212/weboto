@@ -229,6 +229,7 @@ window.LM = window.LM || {};
     data.mfaSetup = () => db.call('POST', 'mfa/setup');
     data.stats = (days) => db.call('GET', 'stats?days=' + (+days || 30)); // the studio's statistics page (admins only)
     data.mailTest = () => db.call('POST', 'mail/test');
+    data.alert = (body) => db.call(body ? 'POST' : 'GET', 'alert', body); // the studio's alert when someone buys (admins only)
     data.payTest = (open) => db.call(open ? 'POST' : 'GET', 'pay/test'); // the studio's ₪1 check of the Cardcom terminal (admins only) // a sample transaction email to support@lifemovie.co.il (admins only)
     data.mfaVerify = async (code) => {
       const r = await fetch('/api/mfa', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokGet() }, body: JSON.stringify({ code }) });

@@ -4,6 +4,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
+// the clock runs from a day before the launch discount (Dec 20-27 2026), so prices here are the list prices (tools/launch-test.mjs covers the discount)
+{ const shift = Date.parse('2026-12-15T10:00:00Z') - Date.now(); const real = Date.now; Date.now = () => real() + shift; }
 const W = (await import('./worker.mjs')).default;
 globalThis.LM.C.couponsOn = true; // coupons are off on the site for now; these tests check them as they work when turned back on
 const sql = new DatabaseSync(':memory:');
@@ -191,4 +193,20 @@ sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('coupon:TEST3', ?)").run(JS
   await order('k2'); x = await go('POST', '/api/pay', { tok: tA, body: { order: 'k2', patch: {}, coupon: 'TEST3' } }); assert.equal(x.j.error, 'coupon'); }
 // 13. the studio's ₪1 check: admins only (with the studio step), nothing on any order
 x = await go('POST', '/api/pay/test', { tok: tA }); assert.equal(x.status, 403);
+// 14. the sale alert: one SMS and one email to the studio when an order is paid, none on a repeat, none when switched off
+{ sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('support_to','owner@example.com')").run();
+  sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('admins','[\"0509999999\"]')").run();
+  const PA = await order('al1');
+  const la = lpOf((await go('POST', '/api/pay', { tok: tA, body: { order: 'al1', patch: {} } })).j.url); payPage(la);
+  calls.length = 0; await hook(la);
+  const sms = calls.filter((c) => c.url.includes('smscampaign')); assert.equal(sms.length, 1); assert.equal(sms[0].body.mobiles[0].phone_number, '0509999999');
+  assert.ok(sms[0].body.details.content.includes('LM-AL1') && sms[0].body.details.content.includes('1,390') && !sms[0].body.details.content.includes('050'));
+  const al = calls.filter((c) => c.url.includes('resend') && c.body.to[0] === 'owner@example.com'); assert.equal(al.length, 1);
+  assert.ok(al[0].body.subject.includes('LM-AL1') && !al[0].body.html.includes('dana@example.com') && !al[0].body.html.includes('0501111111') && al[0].body.html.includes('דנה') && !al[0].body.html.includes('כהן'));
+  calls.length = 0; await hook(la); assert.equal(calls.length, 0); // repeat: nothing
+  sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('sale_alert', ?)").run(JSON.stringify({ on: false }));
+  await order('al2'); const lb = lpOf((await go('POST', '/api/pay', { tok: tA, body: { order: 'al2', patch: {} } })).j.url); payPage(lb);
+  calls.length = 0; await hook(lb); assert.equal(calls.filter((c) => c.url.includes('smscampaign')).length, 0); assert.equal(calls.filter((c) => c.url.includes('resend')).length, 1); // only the customer's deal email
+  // settings: admins only
+  x = await go('GET', '/api/alert', { tok: tA }); assert.equal(x.status, 403); }
 console.log('cardcom-test: all passed');

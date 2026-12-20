@@ -952,7 +952,7 @@ async function ccSettle(env, req, lp) {
   const payment = { status: 'paid', provider: 'cardcom', amount, ref: ccText(t.ApprovalNumber, 20) || tid, tx: tid, lp, method, at: iso(), receipt, ...(rec.test ? { test: true } : {}) };
   const low = amount + 0.001 < rec.amount; // paid less than the page was opened for: the studio checks it
   if (low) console.error('cardcom: paid below the price', lp, amount, rec.amount);
-  let mail = null;
+  let mail = null, sold = null;
   for (let i = 0; i < 4 && rec.kind !== 'test'; i++) {
     const d = await getDoc(env, rec.path);
     if (!d) { console.error('cardcom: paid for a missing order', rec.path); break; }
@@ -975,7 +975,7 @@ async function ccSettle(env, req, lp) {
           const off = money2((rec.pricing.listTotal || 0) - amount);
           next.txDoc.items = [...(next.txDoc.items || []), { label: `הנחת השקה ${+rec.pricing.launch.pct || 10}%`, price: -off }];
         }
-        mail = next;
+        mail = next; sold = { kind: 'order', o: next };
       }
     } else {
       const id = 'cc' + tid;
@@ -985,13 +985,15 @@ async function ccSettle(env, req, lp) {
         ...(low ? {} : { extraRounds: Math.max(0, Math.floor(+o.extraRounds || 0)) + 1 }), roundPayments: { [id]: rp },
         timeline: { ['t' + id]: { id: 't' + id, at: iso(), type: 'paid', by: 'client', text: low ? `תשלום על סבב תיקונים (${amount} ₪) נמוך מהמחיר: לבדיקה` : `נקנה סבב תיקונים נוסף (${amount} ₪)` } },
       });
+      if (!low) sold = { kind: 'round', o: next };
     }
     if (await putDoc(env, rec.path, next, d)) break;
-    mail = null; // changed meanwhile: read again
+    mail = null; sold = null; // changed meanwhile: read again
   }
   if (!low && rec.pricing && rec.pricing.coupon) await couponUse(env, rec.pricing.coupon, rec.path, lp);
   await setMeta(env, 'cc:' + lp, JSON.stringify({ ...rec, patch: null, done: iso(), paid: !low, tx: tid, ...(rec.kind === 'test' ? { amountPaid: amount, receipt, method } : {}) }));
   if (mail) await txDocMail(env, req, rec.path, mail);
+  if (sold) await saleAlert(env, req, rec.path, sold.kind, sold.o, amount, !!rec.test);
   return { known: true, paid: !low };
 }
 
@@ -1050,6 +1052,58 @@ async function couponCheck(env, req, me) {
 }
 // The studio's ₪1 check of the real terminal (admins only): POST opens a ₪1 page whose receipt goes to support@ only;
 // GET answers how the last check ended (asking Cardcom if it is still open). Nothing touches any order.
+/* ---------- an alert to the studio when someone buys ----------
+   Sent once Cardcom has approved a payment (ccSettle), for an order or an extra revision round: an email (Resend) and an
+   SMS (ActiveTrail). The settings live in meta 'sale_alert' { on, email, phone } (studio only; config/main is public):
+   with no address set, the email goes to the address behind support@ (meta support_to), and the SMS to the first mobile
+   among the studio's admins. The alert holds the order number, package, amount, time and the customer's first name only. */
+async function alertCfg(env) {
+  const s = ccJson(await meta(env, 'sale_alert')) || {};
+  const email = isMail(String(s.email || '').trim().toLowerCase()) ? String(s.email).trim().toLowerCase() : String((await meta(env, 'support_to')) || '').trim().toLowerCase();
+  let phone = normPhone(s.phone || ''); if (!isMobile(phone)) phone = (await admins(env)).find((a) => isMobile(a)) || '';
+  return { on: s.on !== false, sms: s.sms !== false, mail: s.mail !== false, email: isMail(email) ? email : '', phone, custom: { email: !!s.email, phone: !!s.phone } };
+}
+const ilTime = (d) => new Date(d).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function saleAlert(env, req, path, kind, o, amount, test, force) {
+  try {
+    const a = await alertCfg(env); if (!a.on && !force) return { sms: false, mail: false };
+    const cfgDoc = await getDoc(env, 'config/main'); const pk = pkgOf(o.pkg, cfgDoc ? cfgDoc.data : {}) || {};
+    const first = String((o.contact && o.contact.name) || '').trim().split(/\s+/)[0].replace(/[<>&"]/g, '').slice(0, 20);
+    const what = kind === 'round' ? 'סבב תיקונים נוסף' : `חבילת ${asStr(pk.name) || 'סרט'}`;
+    const sum = `₪${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const head = `${test ? 'בדיקה: ' : ''}${kind === 'round' ? 'נקנה סבב תיקונים' : 'הזמנה חדשה שולמה'} ב-LifeMovie`;
+    const host = siteHost(req); const oid = path.split('/')[3];
+    const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid || '') ? `https://${host}/#studio-order-${oid}` : '';
+    const line = `${asStr(o.code)} · ${what} · ${sum} · ${ilTime(Date.now())}${first ? ' · ' + first : ''}`;
+    const out = { sms: false, mail: false };
+    if (a.sms && a.phone) out.sms = await atSms(env, a.phone, `${head}!\n${line}`, 'LifeMovie sale alert');
+    if (a.mail && a.email) {
+      const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const html = `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#152039"><p style="font-size:20px;font-weight:bold;margin:0 0 8px">${esc2(head)}</p>
+        <p style="margin:0">מספר הזמנה: <b>${esc2(asStr(o.code))}</b><br>${esc2(what)}<br>סכום: <b>${esc2(sum)}</b><br>שעה: ${esc2(ilTime(Date.now()))}${first ? `<br>לקוח: ${esc2(first)}` : ''}</p>
+        ${link ? `<p style="margin:16px 0 0"><a href="${esc2(link)}" style="color:#86600F">לפתוח את ההזמנה בסטודיו</a></p>` : ''}</div>`;
+      out.mail = await sendEmail(env, a.email, `${head}: ${asStr(o.code)} · ${sum}`, html, force ? '' : `sale-${kind}-${oid}-${asStr(o.code)}-${amount}`, `${head}\n${line}${link ? '\n' + link : ''}`);
+    }
+    return out;
+  } catch (e) { console.error('sale alert', e && e.message); return { sms: false, mail: false }; }
+}
+// the studio's settings for the alert (admins only): GET shows them (addresses partly hidden), POST saves, POST {test:true} sends a sample
+const maskMail = (m) => (m ? m.replace(/^(.).*?(@.*)$/, '$1•••$2') : '');
+const maskPhone = (p) => (p ? p.slice(0, 3) + '•••' + p.slice(-2) : '');
+async function alertRoute(env, req, me) {
+  if (!me.admin) return bad('forbidden', 403);
+  if (req.method === 'POST') {
+    const b = await req.json().catch(() => null); if (!isObj(b)) return bad('body');
+    if (b.test) { const r = await saleAlert(env, req, 'clients/x/orders/test', 'order', { code: 'LM-TEST', pkg: 'classic', contact: { name: 'בדיקה' } }, 1390, true, true); return J({ ok: true, ...r }); }
+    const cur = ccJson(await meta(env, 'sale_alert')) || {};
+    const email = String(b.email == null ? cur.email || '' : b.email).trim().toLowerCase(); const phone = normPhone(b.phone == null ? cur.phone || '' : b.phone);
+    if (email && !isMail(email)) return bad('email'); if (phone && !isMobile(phone)) return bad('phone');
+    await setMeta(env, 'sale_alert', JSON.stringify({ on: b.on !== false, sms: b.sms !== false, mail: b.mail !== false, email, phone }));
+  }
+  const a = await alertCfg(env);
+  return J({ ok: true, on: a.on, sms: a.sms, mail: a.mail, email: maskMail(a.email), phone: maskPhone(a.phone), custom: a.custom });
+}
+
 const CC_TEST_PATH = 'studio/x/cardcom/cctest';
 async function payTest(env, req, me) {
   if (!me.admin) return bad('forbidden', 403);
@@ -1612,6 +1666,7 @@ export default {
       if (r === 'pay/check' && req.method === 'POST') return payCheck(env, req, me);
       if (r === 'pay/test' && (req.method === 'POST' || req.method === 'GET')) return payTest(env, req, me);
       if (r === 'coupon' && req.method === 'POST') return couponCheck(env, req, me);
+      if (r === 'alert' && (req.method === 'GET' || req.method === 'POST')) return alertRoute(env, req, me); // the studio's sale alert
       if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);
       if (r.startsWith('upload/')) return uploadRoute(env, req, me, url, r.slice(7));

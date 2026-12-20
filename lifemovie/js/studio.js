@@ -124,6 +124,8 @@ window.LM = window.LM || {};
     const hour = new Date().getHours();
     shell('studio', `
       <div class="row between" style="margin-bottom:18px"><div><h1>${hour < 12 ? 'בוקר טוב' : hour < 18 ? 'צהריים טובים' : 'ערב טוב'}</h1><p class="muted">${new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })} · ${td.length ? `${td.length} דברים מחכים לך` : 'הכול מטופל'}</p></div><a class="btn sm ghost" href="#studio-orders">${ic('list', 's')} כל ההזמנות</a></div>
+      ${(() => { const sold = L.filter((o) => o.payment && o.payment.status === 'paid' && o.paidAt && Date.now() - new Date(o.paidAt).getTime() < 48 * 3600000).sort((a, b) => (a.paidAt < b.paidAt ? 1 : -1));
+        return sold.length ? `<section class="card" style="margin-bottom:16px;border-color:var(--gold)"><h2 class="as-h3" style="margin-bottom:8px">${ic('card', 's')} ${sold.length === 1 ? 'מכירה חדשה' : sold.length + ' מכירות חדשות'} ב־48 השעות האחרונות</h2>${sold.map((o) => `<a class="todo" href="#studio-order-${esc(o.id)}" style="text-decoration:none;color:inherit"><div class="grow"><b>${esc(o.code || '')} · ${esc((LM.pkg(o.pkg, S.cfg) || {}).name || '')}</b><span>${U.money(o.payment.amount)} · ${new Date(o.paidAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div></a>`).join('')}</section>` : ''; })()}
       <div class="kpis">
         <div class="card kpi"><div class="l">${ic('card', 's')} הכנסות החודש <span class="demo-tag" style="padding:0 6px">דמו</span></div><div class="v">${U.money(rev)}</div></div>
         <div class="card kpi"><div class="l">${ic('film', 's')} הפקות פעילות</div><div class="v">${active.length}</div></div>
@@ -646,6 +648,7 @@ window.LM = window.LM || {};
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">תבניות הודעות</h2><p class="tiny muted" style="margin-bottom:12px">משתנים: {name} שם המזמין · {hero} גיבור הסרט · {code} מספר הזמנה · {link} קישור למעקב</p>
         <div class="grid2">${Object.keys(C.templates).map((k) => `<div><label class="f">${{ paid: 'אישור הזמנה', materials: 'בקשת חומרים', script: 'כתיבת תסריט', production: 'כניסה להפקה', review: 'גרסה לצפייה', revision: 'קבלת תיקונים', delivered: 'מסירה', reminder: 'תזכורת', song: 'השיר לסרט' }[k]}</label><textarea class="in" data-tpl="${k}" style="min-height:90px">${esc((cfg.templates && cfg.templates[k]) || C.templates[k])}</textarea></div>`).join('')}</div>
       </section>
+      ${LM.data.alert ? `<section class="card" style="margin-top:16px" id="alertCard"><h2 class="as-h3" style="margin-bottom:8px">התראה כשמישהו קונה</h2><p class="small muted">אחרי שקארדקום מאשרת תשלום, על הזמנה או על סבב תיקונים, נשלחים אליך מייל ו־SMS עם מספר ההזמנה, החבילה, הסכום והשעה. בלי פרטי הלקוח מלבד השם הפרטי.</p><p class="small muted" data-alertload>טוען…</p></section>` : ''}
       <section class="card" style="margin-top:16px"><h2 class="as-h3" style="margin-bottom:12px">חיבורים</h2>
         <table class="tb stack"><thead><tr><th>שירות</th><th>מצב</th><th>בהמשך</th></tr></thead><tbody>
         ${[['מקור נתונים משותף', LM.data.mode === 'cloud' ? '<span class="badge ok">פעיל · מסד נתונים משותף</span>' : '<span class="badge warn">מקומי · דפדפן זה</span>', 'Supabase / Firestore עם API בצד שרת'], ['אחסון קבצים', LM.data.mode === 'cloud' && LM.data.assets ? '<span class="badge ok">פעיל · אחסון פרטי</span>' : '<span class="badge warn">מקומי (עותקים מוקטנים)</span>', 'S3 / Cloudflare R2 עם קישורים חתומים'], ['סליקה', '<span class="badge ok">Cardcom · דף תשלום מאובטח</span>', 'התשלום נרשם רק אחרי אישור ישיר מ-Cardcom'], ['קבלות', '<span class="badge ok">Cardcom · קבלה במייל ללקוח</span>', 'עוסק פטור, בלי מע״מ'], ['עדכונים ללקוח', '<span class="badge ok">באזור האישי</span>', 'הסרט מוכן: SMS דרך ActiveTrail · מיילים דרך Resend'], ['כתיבת תסריט AI', LM.data.sample ? '<span class="badge ok">Claude זמין</span>' : '<span class="badge mute">מנוע תבניות מקומי</span>', 'Claude API בצד שרת'], ['כלי תמונה ווידאו', '<span class="badge mute">פרומפטים מוכנים להעתקה</span>', 'חיבור API לכלי יצירה'], ['מסירה פרטית', '<span class="badge ok">פעיל · דף מעקב אישי</span>', 'קישורי צפייה חתומים עם תוקף']].map(([a1, b1, c1]) => `<tr><td><b>${a1}</b></td><td>${b1}</td><td class="muted small">${c1}</td></tr>`).join('')}
@@ -658,6 +661,30 @@ window.LM = window.LM || {};
       catch (er) { ui.toast('השליחה לא הצליחה. בדקו שמפתח Resend מוגדר ושהדומיין מאומת ב-Resend', 'err'); }
       b.disabled = false;
     });
+    const alCard = main.querySelector('#alertCard');
+    const alPaint = (a) => {
+      alCard.querySelector('[data-alertload]').outerHTML = `<div data-alertbody>
+        <label class="check" style="margin:10px 0 6px"><input type="checkbox" id="alOn" ${a.on ? 'checked' : ''}><span><b>לשלוח התראה על כל מכירה</b></span></label>
+        <label class="check" style="margin-bottom:6px"><input type="checkbox" id="alSms" ${a.sms ? 'checked' : ''}><span>ב־SMS${a.phone ? ` · כרגע ל־<span dir="ltr">${esc(a.phone)}</span>` : ' · אין מספר'}</span></label>
+        <label class="check" style="margin-bottom:10px"><input type="checkbox" id="alMail" ${a.mail ? 'checked' : ''}><span>במייל${a.email ? ` · כרגע ל־<span dir="ltr">${esc(a.email)}</span>` : ' · אין כתובת'}</span></label>
+        <div class="grid2"><div><label class="f" for="alPhone">נייד אחר להתראות (לא חובה)</label><input class="in" id="alPhone" dir="ltr" inputmode="tel" placeholder="050-0000000"></div><div><label class="f" for="alEmail">מייל אחר להתראות (לא חובה)</label><input class="in" id="alEmail" dir="ltr" inputmode="email" placeholder="name@example.com"></div></div>
+        <p class="tiny muted" style="margin-top:4px">בלי נייד אחר, ה־SMS הולך לנייד של מנהל הסטודיו. בלי מייל אחר, המייל הולך לכתובת שאליה מגיע support@, ישר לתיבה הראשית.</p>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-alsave>שמירה</button><button type="button" class="btn ghost sm" data-altest>שליחת התראת בדיקה</button></div><p class="small" id="alOut" role="status" style="margin-top:8px"></p></div>`;
+      const out = (t) => { alCard.querySelector('#alOut').textContent = t; };
+      alCard.querySelector('[data-alsave]').addEventListener('click', async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        const body = { on: alCard.querySelector('#alOn').checked, sms: alCard.querySelector('#alSms').checked, mail: alCard.querySelector('#alMail').checked };
+        const ph = alCard.querySelector('#alPhone').value.trim(), em = alCard.querySelector('#alEmail').value.trim(); if (ph) body.phone = ph; if (em) body.email = em;
+        try { const a2 = await LM.data.alert(body); alCard.querySelector('[data-alertbody]').outerHTML = '<p class="small muted" data-alertload></p>'; alPaint(a2); ui.toast('ההגדרות נשמרו'); }
+        catch (er) { out(er && er.code === 'phone' ? 'המספר לא נראה כמו נייד' : er && er.code === 'email' ? 'כתובת המייל לא תקינה' : 'השמירה נכשלה'); b.disabled = false; }
+      });
+      alCard.querySelector('[data-altest]').addEventListener('click', async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        try { const r = await LM.data.alert({ test: true }); out(`${r.sms ? 'ה־SMS נשלח' : 'ה־SMS לא נשלח'} · ${r.mail ? 'המייל נשלח' : 'המייל לא נשלח'}`); } catch (er) { out('השליחה נכשלה'); }
+        b.disabled = false;
+      });
+    };
+    if (alCard) LM.data.alert().then(alPaint).catch(() => { const l = alCard.querySelector('[data-alertload]'); if (l) l.textContent = 'לא הצלחנו לטעון את ההגדרות'; });
     const ptOut = (t) => { const el = main.querySelector('#payTestOut'); if (el) el.textContent = t; };
     const ptErr = (er) => (er && er.code === 'provider_setup' ? 'פרטי המסוף של Cardcom עוד לא מוגדרים בשרת' : er && er.code === 'provider_error' ? 'Cardcom סירבה לפתוח דף תשלום. כדאי לבדוק את מספר המסוף ושם הממשק' : er && er.code === 'provider' ? 'התשלום באתר כבוי' : 'הבדיקה לא הצליחה');
     main.querySelector('[data-paytest]')?.addEventListener('click', async (e) => {
