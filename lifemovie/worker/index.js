@@ -850,8 +850,8 @@ function ccCreds(env, test) {
 async function ccCall(method, body) {
   try {
     const r = await fetch(CC + method, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !isObj(j)) { console.error('cardcom', method, r.status); return null; }
+    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+    if (!r.ok || !isObj(j)) { console.error('cardcom', method, r.status, ccText(j && (j.Description || j.title || j.Message) || t, 200)); return null; } // never the request: it holds the API name
     return j;
   } catch (e) { console.error('cardcom', method, e && e.message); return null; }
 }
