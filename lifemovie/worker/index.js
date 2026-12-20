@@ -524,28 +524,18 @@ async function readySms(env, req, path, prev, next) {
    The Idempotency-Key (Resend keeps it 24 hours) stops a retried request from sending the same email twice. */
 const AT_FROM = 'support@lifemovie.co.il';
 const MAIL_FROM = `LifeMovie <${AT_FROM}>`;
-async function sendEmail(env, to, subject, html, key) {
+async function sendEmail(env, to, subject, html, key, text) {
   if (!env.RESEND_API_KEY || !isMail(to)) return false;
   const headers = { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' };
   if (key) headers['idempotency-key'] = String(key).slice(0, 200);
   try {
-    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html, reply_to: AT_FROM }) });
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html, ...(text ? { text } : {}), reply_to: AT_FROM }) });
     if (!r.ok) console.error('resend email', r.status, (await r.text()).slice(0, 300));
     return r.ok;
   } catch (e) { console.error('sendEmail', e); return false; }
 }
-const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-// the transaction document by email: the same text as in the personal area (C.txText), and a link there
-function dealMail(t, host, link) {
-  const C = globalThis.LM && globalThis.LM.C; const text = C && C.txText ? C.txText(t, host) : '';
-  const first = asStr(t.name).trim().split(/\s+/)[0] || '';
-  return `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#0E1B3D;max-width:600px">
-<p>${first ? 'שלום ' + escHtml(first) + ',' : 'שלום,'}</p>
-<p>תודה! התשלום ל-LifeMovie התקבל. כאן פרטי העסקה שלכם, והם שמורים גם באזור האישי. הקבלה נשלחת אליכם בנפרד מ-Cardcom.</p>
-${link ? `<p><a href="${escHtml(link)}" style="color:#86600F;font-weight:bold">לאזור האישי ולהשלמת הסיפור והתמונות</a></p>` : ''}
-<div style="white-space:pre-wrap;background:#F7F3EA;border-radius:10px;padding:16px;font-size:14px">${escHtml(text)}</div>
-<p style="color:#666;font-size:13px">שאלות? אפשר לענות למייל הזה או לכתוב ל-${AT_FROM}.</p></div>`;
-}
+// the transaction document by email: laid out in worker/dealmail.js; the text part is the same text as in the personal area (C.txText)
+const dealText = (t, host, link) => { const C = globalThis.LM && globalThis.LM.C; return (C && C.txText ? C.txText(t, host) : '') + (link ? `\n\nלאזור האישי: ${link}` : '') + `\n\nשאלות? אפשר להשיב למייל הזה או לכתוב ל-${AT_FROM}.`; };
 
 async function deliver(env, channel, to, code, host) {
   if (!env.ACTIVETRAIL_API_KEY) return false;
@@ -806,6 +796,7 @@ function txDocOf(o, payment, cfg) {
     total: payment.amount, method: payment.method,
     pkgName: asStr(pk.name), minutes: asStr(pk.minutes), photos: +pk.photos || 0, revisions: +pk.revisions || 1,
     days: C && C.timeLabel ? C.timeLabel(pk.days) : asStr(pk.days), extras: pr.extras.map((e) => asStr(e.label)),
+    base: pr.base, items: pr.extras.map((e) => ({ label: asStr(e.label), price: +e.price || 0 })),
     marketing: !!(isObj(cs.marketing) && cs.marketing.v === true),
   };
 }
@@ -814,7 +805,7 @@ async function txDocMail(env, req, path, o) {
   const to = String((o.contact && o.contact.email) || '').trim().toLowerCase(); if (!isMail(to)) return;
   const host = siteHost(req); const oid = path.split('/')[3];
   const link = /^[a-z0-9.-]+$/.test(host) && /^[A-Za-z0-9_-]{1,80}$/.test(oid) ? `https://${host}/#track-${oid}` : '';
-  if (await sendEmail(env, to, `פרטי העסקה שלך ב-LifeMovie · הזמנה ${asStr(o.txDoc && o.txDoc.orderNo)}`, dealMail(o.txDoc || {}, host, link), 'txdoc-' + oid + '-' + asStr(o.txDoc && o.txDoc.orderNo))) {
+  if (await sendEmail(env, to, `פרטי העסקה שלך ב-LifeMovie · הזמנה ${asStr(o.txDoc && o.txDoc.orderNo)}`, dealMail(o.txDoc || {}, host, link), 'txdoc-' + oid + '-' + asStr(o.txDoc && o.txDoc.orderNo), dealText(o.txDoc || {}, host, link))) {
     o.txDoc = { ...o.txDoc, mailAt: iso() }; await putDoc(env, path, o);
   }
 }
@@ -823,7 +814,7 @@ async function mailTest(env, req, me) {
   if (!me.admin) return bad('forbidden', 403);
   const cfgDoc = await getDoc(env, 'config/main');
   const t = txDocOf({ code: 'TEST-0000', pkg: 'classic', extras: [], contact: { name: 'בדיקה', phone: '050-0000000', email: AT_FROM }, consents: {} }, { at: iso(), amount: 1390, method: 'בדיקה (ללא חיוב)' }, cfgDoc ? cfgDoc.data : {});
-  const ok = await sendEmail(env, AT_FROM, 'בדיקה: פרטי העסקה שלך ב-LifeMovie', dealMail(t, siteHost(req), ''));
+  const ok = await sendEmail(env, AT_FROM, 'בדיקה: פרטי העסקה שלך ב-LifeMovie', dealMail(t, siteHost(req), ''), '', dealText(t, siteHost(req), ''));
   return J({ ok, to: AT_FROM, via: 'resend', key: !!env.RESEND_API_KEY });
 }
 
@@ -1045,6 +1036,7 @@ async function purgeRoute(env, req, me) {
 
 import MEDIA_SIZES from './media-sizes.json';
 import { pkgOf, priceOf } from './pricing.js';
+import { dealMail } from './dealmail.js';
 /* ---------- video byte ranges ----------
    Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
    So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */

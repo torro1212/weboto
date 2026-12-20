@@ -48,7 +48,8 @@ const rs = calls.filter((c) => c.url === 'https://api.resend.com/emails'); asser
 const m = rs[0];
 assert.equal(m.method, 'POST'); assert.equal(m.headers.authorization, 'Bearer re_test');
 assert.equal(m.body.from, 'LifeMovie <support@lifemovie.co.il>'); assert.deepEqual(m.body.to, ['support@lifemovie.co.il']); assert.equal(m.body.reply_to, 'support@lifemovie.co.il');
-assert.ok(m.body.html.includes('מסמך פרטי עסקה') && m.body.html.includes('dir="rtl"') && m.body.html.includes('Cardcom'));
+assert.ok(m.body.html.includes('מסמך פרטי עסקה') && m.body.html.includes('dir="rtl"') && m.body.html.includes('Cardcom') && m.body.html.includes('logo-email.png'));
+assert.ok(m.body.text.includes('1. העוסק') && m.body.text.includes('7. מסמכים'));
 assert.equal(calls.filter((c) => c.url.includes('mymarketing') && c.url.includes('OperationalMessage/Message')).length, 0);
 // 3. Resend refuses: ok false
 resendOk = false; x = await go('POST', '/api/mail/test', { tok: ADM.token }); assert.equal(x.j.ok, false); resendOk = true;
