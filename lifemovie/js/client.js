@@ -36,7 +36,7 @@ window.LM = window.LM || {};
     const left = LM.launchLeft ? LM.launchLeft() : 0; if (!left) return '';
     const t = leftText(left);
     return `<div class="launch-bar" role="region" aria-label="הנחת השקה"><div class="wrap">
-      <p class="lb-t"><b>${C.launch.label}: ${C.launch.pct}% הנחה על כל סרט</b></p>
+      <p class="lb-t"><b><span class="lb-pct">${C.launch.pct}%</span> ${C.launch.label} על כל סרט</b></p>
       <p class="lb-c"><span class="lb-l">נגמר בעוד</span> <span class="lb-d" data-lbd>${launchDays(t.d)}</span><span class="lb-n" dir="ltr" data-lbc>${t.clock}</span><span class="sr-only">, הספירה מתעדכנת כל שנייה</span></p>
       <p class="lb-f">בכפוף לתנאים, ט.ל.ח. <a href="#terms">התנאים המלאים בתקנון, סעיף 2.6</a></p>
     </div></div>`;

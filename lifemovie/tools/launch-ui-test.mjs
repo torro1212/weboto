@@ -19,7 +19,7 @@ const home = () => { try { LM.client.home(); } catch (e) { if (!/video|play|trai
 // the server's clock wins over the device's: the device is a day behind, the server is in the window
 at = Date.parse('2026-12-20T17:00:00Z'); LM.data.clockOff = Date.parse('2026-12-21T09:00:00Z') - at;
 let h = home();
-assert(h.includes('launch-bar') && h.includes('10% הנחה') && h.includes('סעיף 2.6'), 'strip in the window');
+assert(h.includes('launch-bar') && h.includes('lb-pct">10%') && h.includes('סעיף 2.6'), 'strip in the window');
 assert(h.includes('6 ימים ו־') && h.includes('09:00:00'), 'countdown 6 days 09:00:00: ' + (h.match(/data-lbc>[^<]*/) || [''])[0]);
 assert(h.includes('<s class="was"><span class="sr-only">במקום </span>₪1,390</s> ₪1,251') && h.includes('מחיר השקה'), 'struck list price on the cards');
 // the pay step: discount line and total
