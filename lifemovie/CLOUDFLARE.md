@@ -7,6 +7,7 @@
 - Until connected: `OTP_DEV=1` shows the login code on screen; `PAY_MODE=mock` records payment without charging.
   Turn both off in `wrangler.jsonc` once SMS/email and the payment provider are connected.
 - Secrets (ACTIVETRAIL_API_KEY for SMS, RESEND_API_KEY for email, payment keys) go in the Worker's secrets in the dashboard, never in the repo.
+- Payment (Cardcom, `PAY_MODE=cardcom`): Worker secrets `CARDCOM_TERMINAL` (the terminal number) and `CARDCOM_API_NAME` (the API user name). Until both exist, payment answers 503 `provider_setup` and the page says payment opens soon. Optional `CARDCOM_DOC_TYPE` changes the document Cardcom issues (default `Receipt`, without VAT). `CARDCOM_TEST=1` (test copies only) uses Cardcom's public test terminal. Cardcom's server calls `/api/cardcom/hook`; the customer comes back through `/api/cardcom/back`; neither marks anything paid until the server has asked Cardcom (GetLpResult).
 - Local test: `npx wrangler dev`, then `node tools/qa-cf.js http://localhost:8787/ <fixtures> <adminPhone>`.
 - Files over 25 MiB cannot be static assets (films are kept under that).
 
