@@ -235,7 +235,9 @@ window.LM = window.LM || {};
       return { ok: !!j.ok, reason: j.reason || (r.status === 403 ? 'login' : 'server') };
     };
     // payment is recorded by the server, never by the page
-    data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.payment; };
+    data.pay = async (oid, patch) => { const j = await db.call('POST', 'pay', { order: oid, patch }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j.payment; }; // Cardcom answers with its payment page
+    // back from the payment page: the server asks Cardcom what happened and records the payment (never the page)
+    data.payCheck = async (oid, kind) => { const j = await db.call('POST', 'pay/check', { order: oid, kind: kind || 'order' }); setTimeout(db.kick, 0); return j; };
     data.buyRound = async (oid) => { const j = await db.call('POST', 'pay/round', { order: oid }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j; };
     // stored files (R2): only when the server has the bucket; without it photos stay as docs and big files are not offered
     if (hello.files) data.assets = { upload: (blob, opts) => uploadFile(db, blob, opts), delete: (id) => db.call('POST', 'upload/delete', { id }) };

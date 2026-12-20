@@ -30,7 +30,12 @@
     if (h === 'start') { if (!canOrder()) return; return LM.client.wizard(null); }
     if (h.startsWith('draft-')) { if (!canOrder()) return; return LM.client.wizard(h.slice(6)); }
     // the personal area needs a login: a one-time code by SMS, or Google
-    if ((h === 'my' || h.startsWith('track-') || h.startsWith('edit-')) && !LM.auth.session()) return LM.client.login(h);
+    if ((h === 'my' || h.startsWith('track-') || h.startsWith('edit-') || /^r?pa(id|yfail)-/.test(h)) && !LM.auth.session()) return LM.client.login(h);
+    // back from Cardcom's payment page (worker/index.js ccBack): the order, or an extra revision round
+    if (h.startsWith('paid-')) return LM.client.paid(h.slice(5), 'order');
+    if (h.startsWith('rpaid-')) return LM.client.paid(h.slice(6), 'round');
+    if (h.startsWith('payfail-')) return LM.client.payFail(h.slice(8), 'order');
+    if (h.startsWith('rpayfail-')) return LM.client.payFail(h.slice(9), 'round');
     if (h.startsWith('edit-')) { const m = h.match(/^edit-(.+)-(\d)$/); if (m) return LM.client.wizard(m[1], +m[2], true); }
     if (h === 'terms') return LM.client.terms();
     if (h === 'privacy') return LM.client.privacy();

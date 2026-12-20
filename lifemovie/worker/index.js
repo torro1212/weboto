@@ -753,9 +753,11 @@ async function mfaVerify(env, req) {
 }
 
 /* ---------- payment ---------- */
-// Until a provider is connected the payment is closed (PAY_MODE "off": 501 provider). PAY_MODE "mock" (local tests only) marks the order paid without charging anyone.
+// PAY_MODE "off": the payment is closed (501 provider). "cardcom": Cardcom's payment page (see Cardcom below).
+// "mock" (local tests only) marks the order paid without charging anyone.
+const payOpen = (env) => env.PAY_MODE === 'mock' || env.PAY_MODE === 'cardcom';
 async function pay(env, req, me) {
-  if (env.PAY_MODE !== 'mock') return bad('provider', 501); // payment closed until a provider is connected, before anything else
+  if (!payOpen(env)) return bad('provider', 501); // payment closed until a provider is connected, before anything else
   const b = await req.json().catch(() => null);
   if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '') || !isObj(b.patch)) return bad('body');
   if (!me.uid || !me.to) return bad('login', 401);
@@ -768,6 +770,12 @@ async function pay(env, req, me) {
   if (!v || v.to !== me.to) return bad('verify', 403);
   if (!consentsOk(o)) return bad('consents', 409);
   if (!isMail(String((o.contact && o.contact.email) || '').trim().toLowerCase())) return bad('email', 409); // the receipt goes to this address
+  if (env.PAY_MODE === 'cardcom') {
+    const cfgDoc = await getDoc(env, 'config/main'); const price = priceOf(o, cfgDoc ? cfgDoc.data : {});
+    if (!(price.total > 0) || price.total > 100000) return bad('price', 409);
+    const lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'}`, price: price.base }, ...price.extras.map((e) => ({ label: e.label, price: +e.price || 0 }))];
+    return ccOpen(env, req, { kind: 'order', path, amount: price.total, lines, contact: o.contact, code: o.code, patch: payPatch(b.patch, price.total), pricing: { base: price.base, extras: price.extras, total: price.total } });
+  }
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const amount = Math.max(0, Math.round(+((b.patch.payment || {}).amount) || 0));
   const payment = { status: 'paid', amount, ref: 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5), method: 'בדיקה (ללא חיוב)', at: iso(), mock: true };
@@ -818,10 +826,189 @@ async function mailTest(env, req, me) {
   return J({ ok, to: AT_FROM, via: 'resend', key: !!env.RESEND_API_KEY });
 }
 
+/* ---------- Cardcom: the payment page and the receipt ----------
+   PAY_MODE "cardcom". The server opens a Cardcom payment page (LowProfile, API v11) for the price it computes itself, and
+   the customer pays on Cardcom's page; card details never reach this site. Neither the customer coming back
+   (/api/cardcom/back, then /api/pay/check) nor Cardcom's webhook (/api/cardcom/hook) is proof of payment: each only makes
+   the server ask Cardcom (GetLpResult) about a page this server opened, and the order is marked paid on Cardcom's answer
+   alone, for the amount the page was opened for, once. meta 'cc:<LowProfileId>' keeps each page (what it pays for, the
+   price, the page's timeline/outbox lines) and whether it was settled; meta 'ccl:<kind>:<order path>' lists an order's last pages.
+   The receipt: Cardcom issues it on the same page (Document, type CARDCOM_DOC_TYPE, default "Receipt", without VAT, since
+   LifeMovie is an exempt dealer) and emails it to the order's address. The deal-details email still goes from this site.
+   Secrets (Cloudflare, never in the code): CARDCOM_TERMINAL, CARDCOM_API_NAME. Without them payment stays closed
+   (503 provider_setup), unless CARDCOM_TEST is "1" (test copies only): Cardcom's public test terminal, nothing is charged. */
+const CC = 'https://secure.cardcom.solutions/api/v11/';
+const CC_TEST = { terminal: 1000, api: 'test2025' }; // Cardcom's public test terminal (their API guide)
+const LP_RE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+const CC_KINDS = ['order', 'round'];
+function ccCreds(env, test) {
+  if (test) return env.CARDCOM_TEST === '1' ? { ...CC_TEST, test: true } : null;
+  const t = String(env.CARDCOM_TERMINAL || '').trim(), a = String(env.CARDCOM_API_NAME || '').trim();
+  if (/^\d{1,10}$/.test(t) && a) return { terminal: +t, api: a, test: false };
+  return env.CARDCOM_TEST === '1' ? { ...CC_TEST, test: true } : null;
+}
+async function ccCall(method, body) {
+  try {
+    const r = await fetch(CC + method, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !isObj(j)) { console.error('cardcom', method, r.status); return null; }
+    return j;
+  } catch (e) { console.error('cardcom', method, e && e.message); return null; }
+}
+const ccText = (s, n) => asStr(s).replace(/[<>"\\\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const ccJson = (raw) => { try { const v = JSON.parse(raw || 'null'); return isObj(v) ? v : null; } catch (e) { return null; } };
+const money2 = (n) => Math.round((+n || 0) * 100) / 100;
+// what the page's pay patch may add once the payment is approved: its timeline / outbox lines and the deadline; the rest is the server's
+function payPatch(src, total) {
+  src = isObj(src) ? src : {}; const out = {};
+  for (const k of ['timeline', 'outbox']) if (isObj(src[k])) out[k] = src[k];
+  if (typeof src.deadline === 'string' && /^\d{4}-\d{2}-\d{2}/.test(src.deadline)) out.deadline = src.deadline.slice(0, 30);
+  if (out.timeline) { const t = {}; for (const [id, e] of Object.entries(out.timeline)) t[id] = isObj(e) && e.type === 'paid' ? { ...e, text: `תשלום התקבל: ₪${total.toLocaleString('en-US')}` } : e; out.timeline = t; }
+  cleanTypes(out);
+  return out;
+}
+
+// opens a payment page: { kind, path, amount, lines: [{label, price}], contact, code, patch?, pricing? } -> { ok, url }
+async function ccOpen(env, req, x) {
+  const cr = ccCreds(env); if (!cr) return bad('provider_setup', 503);
+  const origin = new URL(req.url).origin; const oid = x.path.split('/')[3];
+  const amount = money2(x.amount);
+  const c = isObj(x.contact) ? x.contact : {};
+  const name = ccText(c.name, 50) || 'לקוח LifeMovie';
+  const email = String(c.email || '').trim().toLowerCase(); const phone = normPhone(c.phone);
+  let products = x.lines.filter((l) => +l.price > 0).map((l) => ({ Description: ccText(l.label, 100) || 'LifeMovie', Quantity: 1, UnitCost: money2(l.price), TotalLineCost: money2(l.price), IsVatFree: true }));
+  if (Math.abs(products.reduce((a, p) => a + p.TotalLineCost, 0) - amount) > 0.001) products = [{ Description: ccText(x.lines[0] && x.lines[0].label, 100) || 'LifeMovie', Quantity: 1, UnitCost: amount, TotalLineCost: amount, IsVatFree: true }]; // the lines must add up to the charge
+  const rv = `${x.kind}:${oid}:${rand(9).replace(/[-_]/g, 'x')}`; // comes back in Cardcom's answer and must match
+  const back = (r) => `${origin}/api/cardcom/back?k=${x.kind}&o=${encodeURIComponent(oid)}&r=${r}`;
+  const j = await ccCall('LowProfile/Create', {
+    TerminalNumber: cr.terminal, ApiName: cr.api, Operation: 'ChargeOnly', Amount: amount, ISOCoinId: 1, Language: 'he',
+    ReturnValue: rv, SuccessRedirectUrl: back('ok'), FailedRedirectUrl: back('fail'), WebHookUrl: `${origin}/api/cardcom/hook`,
+    ProductName: ccText(x.kind === 'round' ? 'LifeMovie · סבב תיקונים נוסף' : `LifeMovie · הזמנה ${asStr(x.code)}`, 50),
+    UIDefinition: { CardOwnerNameValue: name, ...(email ? { CardOwnerEmailValue: email } : {}), ...(phone ? { CardOwnerPhoneValue: phone } : {}) },
+    AdvancedDefinition: { MinNumOfPayments: 1, MaxNumOfPayments: 1 }, // one payment (terms 3.2)
+    Document: { DocumentTypeToCreate: ccText(env.CARDCOM_DOC_TYPE, 40) || 'Receipt', Name: name, Email: email, IsSendByEmail: true, IsVatFree: true, Language: 'he',
+      Comments: ccText(`הזמנה ${asStr(x.code)}`, 250), Products: products },
+  });
+  const url = j && +j.ResponseCode === 0 ? asStr(j.Url) : '';
+  let host = ''; try { host = new URL(url).hostname; } catch (e) {}
+  if (!j || +j.ResponseCode !== 0 || !LP_RE.test(asStr(j.LowProfileId)) || !/^https:/.test(url) || !/(^|\.)cardcom\.(solutions|co\.il)$/.test(host)) {
+    console.error('cardcom create', j ? `${j.ResponseCode} ${ccText(j.Description, 200)}` : 'no answer');
+    return bad('provider_error', 502);
+  }
+  const lp = j.LowProfileId.toLowerCase();
+  const rec = { kind: x.kind, path: x.path, amount, rv, terminal: cr.terminal, test: cr.test, at: iso(), ...(x.patch ? { patch: x.patch } : {}), ...(x.pricing ? { pricing: x.pricing } : {}) };
+  const lk = `ccl:${x.kind}:${x.path}`; let list = []; try { list = JSON.parse((await meta(env, lk)) || '[]'); } catch (e) {}
+  list = [lp, ...(Array.isArray(list) ? list : []).filter((v) => v !== lp)].slice(0, 5);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind('cc:' + lp, JSON.stringify(rec)),
+    env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(lk, JSON.stringify(list)),
+  ]);
+  return J({ ok: true, url });
+}
+
+// asks Cardcom what happened to a page this server opened, and records a payment once. -> { paid, known, retry? }
+async function ccSettle(env, req, lp) {
+  lp = String(lp || '').toLowerCase(); if (!LP_RE.test(lp)) return { known: false };
+  const rec = ccJson(await meta(env, 'cc:' + lp)); if (!rec) return { known: false };
+  if (rec.done) return { known: true, paid: !!rec.paid };
+  const cr = ccCreds(env, rec.test);
+  if (!cr || cr.terminal !== rec.terminal) { console.error('cardcom settle: no credentials for terminal', rec.terminal); return { known: true, paid: false, retry: true }; }
+  const j = await ccCall('LowProfile/GetLpResult', { TerminalNumber: cr.terminal, ApiName: cr.api, LowProfileId: lp });
+  if (!j) return { known: true, paid: false, retry: true };
+  const t = isObj(j.TranzactionInfo) ? j.TranzactionInfo : null;
+  const tid = String((t && (t.TranzactionId || t.TransactionId)) || j.TranzactionId || j.TransactionId || '').replace(/[^\d]/g, '');
+  if (+j.ResponseCode !== 0 || !t || !tid || +tid === 0 || (t.ResponseCode != null && +t.ResponseCode !== 0)) return { known: true, paid: false }; // not paid (yet), or declined
+  if (asStr(j.ReturnValue) !== rec.rv || (j.LowProfileId && asStr(j.LowProfileId).toLowerCase() !== lp) || (j.TerminalNumber && +j.TerminalNumber !== rec.terminal)) {
+    console.error('cardcom settle: answer does not match the page', lp); return { known: true, paid: false };
+  }
+  const amount = money2(t.Amount != null ? t.Amount : j.Amount);
+  const d0 = isObj(j.DocumentInfo) ? j.DocumentInfo : null;
+  const docOk = d0 && (d0.ResponseCode == null || +d0.ResponseCode === 0) && (d0.DocumentNumber || d0.DocumentNo);
+  const docUrl = d0 && /^https:\/\/[a-z0-9.-]*cardcom\.(solutions|co\.il)\//i.test(asStr(d0.DocumentUrl)) ? asStr(d0.DocumentUrl).slice(0, 400) : '';
+  const receipt = docOk ? { type: ccText(d0.DocumentType, 40), number: ccText(d0.DocumentNumber || d0.DocumentNo, 30), ...(docUrl ? { url: docUrl } : {}) }
+    : { error: ccText(d0 ? d0.Description || d0.ResponseCode : 'no document', 120) };
+  if (!docOk) console.error('cardcom receipt not issued', lp, receipt.error);
+  const last4 = ccText(t.Last4CardDigitsString || t.Last4CardDigits, 4).replace(/[^\d]/g, '');
+  const brand = ccText(t.Brand || t.CardName || t.CardInfo, 30);
+  const method = ['כרטיס אשראי', brand && !/^\d+$/.test(brand) ? brand : '', last4 ? '••' + last4 : ''].filter(Boolean).join(' ');
+  const payment = { status: 'paid', provider: 'cardcom', amount, ref: ccText(t.ApprovalNumber, 20) || tid, tx: tid, lp, method, at: iso(), receipt, ...(rec.test ? { test: true } : {}) };
+  const low = amount + 0.001 < rec.amount; // paid less than the page was opened for: the studio checks it
+  if (low) console.error('cardcom: paid below the price', lp, amount, rec.amount);
+  let mail = null;
+  for (let i = 0; i < 4; i++) {
+    const d = await getDoc(env, rec.path);
+    if (!d) { console.error('cardcom: paid for a missing order', rec.path); break; }
+    const o = d.data; let next;
+    if (rec.kind === 'order') {
+      if (o.payment && o.payment.lp === lp) break; // already recorded (the webhook and the page came at once)
+      if (o.payment && o.payment.status === 'paid') {
+        if (isObj(o.payment.duplicates) && o.payment.duplicates[lp]) break;
+        next = merge(o, { payment: { duplicates: { [lp]: { amount, ref: payment.ref, tx: tid, at: iso() } } }, timeline: { ['tdup' + tid]: { id: 'tdup' + tid, at: iso(), type: 'paid', by: 'system', text: `התקבל תשלום כפול (${amount} ₪): להחזיר ללקוח` } } }); // a second page paid: kept for a refund
+      } else if (low) next = merge(o, { payment: { ...payment, status: 'check', expected: rec.amount } });
+      else {
+        next = merge(o, { ...(rec.patch || {}), ...(o.status === 'draft' ? { status: 'materials' } : {}), ...(rec.pricing ? { pricing: rec.pricing } : {}), paidAt: iso(), payment });
+        const cfgDoc = await getDoc(env, 'config/main');
+        next.txDoc = txDocOf(next, payment, cfgDoc ? cfgDoc.data : {});
+        mail = next;
+      }
+    } else {
+      const id = 'cc' + tid;
+      if (isObj(o.roundPayments) && o.roundPayments[id]) break;
+      const rp = { id, amount, ref: payment.ref, tx: tid, lp, at: iso(), method, receipt, ...(rec.test ? { test: true } : {}), ...(low ? { status: 'check', expected: rec.amount } : {}) };
+      next = merge(o, {
+        ...(low ? {} : { extraRounds: Math.max(0, Math.floor(+o.extraRounds || 0)) + 1 }), roundPayments: { [id]: rp },
+        timeline: { ['t' + id]: { id: 't' + id, at: iso(), type: 'paid', by: 'client', text: low ? `תשלום על סבב תיקונים (${amount} ₪) נמוך מהמחיר: לבדיקה` : `נקנה סבב תיקונים נוסף (${amount} ₪)` } },
+      });
+    }
+    if (await putDoc(env, rec.path, next, d)) break;
+    mail = null; // changed meanwhile: read again
+  }
+  await setMeta(env, 'cc:' + lp, JSON.stringify({ ...rec, patch: null, done: iso(), paid: !low, tx: tid }));
+  if (mail) await txDocMail(env, req, rec.path, mail);
+  return { known: true, paid: !low };
+}
+
+// Cardcom's server after a payment (it repeats the call until it gets 200). Body or query carry the page's LowProfileId.
+async function ccHook(env, req, url) {
+  if (env.PAY_MODE !== 'cardcom') return bad('provider', 501);
+  let f = {};
+  const ct = req.headers.get('content-type') || '';
+  try {
+    if (req.method === 'POST') {
+      if (ct.includes('json')) f = (await req.json()) || {};
+      else { const t = await req.text(); f = Object.fromEntries(new URLSearchParams(t)); if (!Object.keys(f).length) f = ccJson(t) || {}; }
+    }
+  } catch (e) { f = {}; }
+  for (const [k, v] of url.searchParams) if (!(k in f)) f[k] = v;
+  const key = Object.keys(isObj(f) ? f : {}).find((k) => /^(lowprofileid|lowprofilecode)$/i.test(k));
+  const lp = key ? String(f[key]) : '';
+  if (!LP_RE.test(lp)) return J({ ok: true, known: false });
+  const r = await ccSettle(env, req, lp);
+  return r.retry ? bad('retry', 502) : J({ ok: true });
+}
+// the customer's browser back from Cardcom's page: to the order page, which asks the server to check (no proof here)
+function ccBack(url) {
+  const oid = url.searchParams.get('o') || ''; const k = url.searchParams.get('k'); const ok = url.searchParams.get('r') === 'ok';
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(oid) || !CC_KINDS.includes(k)) return redirect('/#my');
+  return redirect(k === 'round' ? `/#${ok ? 'rpaid' : 'rpayfail'}-${oid}` : `/#${ok ? 'paid' : 'payfail'}-${oid}`);
+}
+// the page after coming back: settle this order's open pages, answer whether it is paid
+async function payCheck(env, req, me) {
+  const b = await req.json().catch(() => null);
+  if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '') || !CC_KINDS.includes(b.kind || 'order')) return bad('body');
+  if (!me.uid || !me.to) return bad('login', 401);
+  const kind = b.kind || 'order'; const path = `clients/${me.uid}/orders/${b.order}`;
+  let list = []; try { list = JSON.parse((await meta(env, `ccl:${kind}:${path}`)) || '[]'); } catch (e) {}
+  let paid = false, retry = false;
+  if (env.PAY_MODE === 'cardcom') for (const lp of Array.isArray(list) ? list.slice(0, 5) : []) { const r = await ccSettle(env, req, lp); if (r.paid) paid = true; if (r.retry) retry = true; }
+  if (kind === 'order') { const d = await getDoc(env, path); paid = !!(d && d.data.payment && d.data.payment.status === 'paid'); }
+  return J({ ok: true, paid, ...(retry ? { retry: true } : {}) });
+}
+
 // An extra revision round, bought when the package's rounds are used up. The price is the studio's setting in
 // config/main, never the page's; with no price set there is nothing to buy. Mock: marked paid without charging anyone.
 async function payRound(env, req, me) {
-  if (env.PAY_MODE !== 'mock') return bad('provider', 501); // payment closed until a provider is connected, before anything else
+  if (!payOpen(env)) return bad('provider', 501); // payment closed until a provider is connected, before anything else
   const b = await req.json().catch(() => null);
   if (!b || !/^[A-Za-z0-9_-]{1,80}$/.test(b.order || '')) return bad('body');
   if (!me.uid || !me.to) return bad('login', 401);
@@ -834,6 +1021,7 @@ async function payRound(env, req, me) {
   const amount = roundPrice(o, cfg);
   if (!amount) return bad('price', 409);
   if (roundsOf(o, cfg).left > 0) return bad('left', 409);
+  if (env.PAY_MODE === 'cardcom') return ccOpen(env, req, { kind: 'round', path, amount, lines: [{ label: `סבב תיקונים נוסף · הזמנה ${asStr(o.code)}`, price: amount }], contact: o.contact, code: o.code });
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
   const id = 'rp' + rand(6).replace(/[-_]/g, 'x');
   const ref = 'LM-' + rand(4).replace(/[-_]/g, 'X').toUpperCase().slice(0, 5);
@@ -1334,6 +1522,8 @@ export default {
       if (r.startsWith('auth/google/')) return googleRoute(env, req, url, r.slice(12));
       if (r === 'mfa/setup' && req.method === 'POST') return mfaSetup(env, req);
       if (r === 'mfa' && req.method === 'POST') return mfaVerify(env, req);
+      if (r === 'cardcom/hook' && (req.method === 'POST' || req.method === 'GET')) return ccHook(env, req, url); // Cardcom's server, no login
+      if (r === 'cardcom/back' && req.method === 'GET') return ccBack(url); // the customer's browser back from Cardcom's page
       const me = await who(env, req);
       if (r === 'me') {
         const c = me.uid ? await readToken(env, req) : null;
@@ -1351,6 +1541,7 @@ export default {
       if (r === 'support' && req.method === 'POST') return supportRoute(env, req, me, { J, bad, sha256, normPhone, isMobile, isMail, getDoc, iso, setting: (k) => atSetting(env, k) }); // the helper's message form (worker/support.js)
       if (r === 'mail/test' && req.method === 'POST') return mailTest(env, req, me);
       if (r === 'pay' && req.method === 'POST') return pay(env, req, me);
+      if (r === 'pay/check' && req.method === 'POST') return payCheck(env, req, me);
       if (r === 'pay/round' && req.method === 'POST') return payRound(env, req, me);
       if (r === 'purge' && req.method === 'POST') return purgeRoute(env, req, me);
       if (r.startsWith('upload/')) return uploadRoute(env, req, me, url, r.slice(7));

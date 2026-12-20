@@ -825,6 +825,7 @@ window.LM = window.LM || {};
       let res;
       if (LM.data.pay) res = await LM.data.pay(o.id, LM.flow.pay(o, S.cfg, { status: 'paid' })); // the server records the payment
       else res = await LM.pay.charge({ amount: LM.pricing(o, S.cfg).total, order: o.id });
+      if (res && res.redirect) { if (LM.track) LM.track.event('pay_redirect'); location.href = res.redirect; return; } // the card is paid on Cardcom's page; it comes back to #paid-<id>
       const patch = LM.flow.pay(o, S.cfg, res);
       if (!LM.data.pay) await LM.data.patch(LM.data.uid, o.id, patch);
       let merged = U.merge(U.merge(U.clone(o), patch), { status: 'materials' });
@@ -836,7 +837,7 @@ window.LM = window.LM || {};
         <h2 style="font-size:26px">${paid ? 'התשלום התקבל' : 'ההזמנה התקבלה'}</h2><p class="muted" style="margin:10px 0 18px">מספר הזמנה: ${U.ltr(o.code)}. ${paid ? 'עכשיו ממלאים את הסיפור ומעלים תמונות. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם, ואפשר לעצור ולהמשיך מדף ההזמנה.' : 'נעדכן אתכם כשהתשלום יאושר.'}</p>
         <button class="btn gold block" data-close>${paid ? 'לסיפור ולתמונות' : 'לדף ההזמנה'}</button></div>`);
     } catch (e) {
-      if (e && e.code === 'provider') { // payment is not open yet: the order stays saved as a draft
+      if (e && (e.code === 'provider' || e.code === 'provider_setup')) { // payment is not open yet: the order stays saved as a draft
         if (LM.track) LM.track.event('pay_not_open');
         btn.disabled = false; btn.innerHTML = `לתשלום · ${U.money(LM.pricing(o, S.cfg).total)}`;
         ui.modal(`<div style="text-align:center;padding:10px 4px"><h2 style="font-size:24px">התשלום באתר ייפתח בקרוב</h2>
@@ -847,6 +848,45 @@ window.LM = window.LM || {};
       console.error(e); if (LM.track) LM.track.event('pay_failed'); btn.disabled = false; btn.textContent = 'נסו שוב'; ui.toast('התשלום לא הושלם, נסו שוב', 'err');
     }
   }
+
+  /* ---------- back from Cardcom's payment page (#paid-<id>, #rpaid-<id> for an extra round) ----------
+     Coming back proves nothing: the page asks the server, the server asks Cardcom, and only then the order shows as paid.
+     Until it does the page waits (Cardcom's own report can take a few seconds); after two minutes it says so. */
+  const PW = {};
+  LM.client.paid = (oid, kind) => {
+    const o = S.mine.find((x) => x.id === oid);
+    const hash = (kind === 'round' ? '#rpaid-' : '#paid-') + oid;
+    const w = PW[hash] || (PW[hash] = { at: Date.now(), busy: false, paid: false, done: false });
+    const ready = kind === 'round' ? w.paid && o : o && o.payment && o.payment.status === 'paid';
+    if (ready && !w.done) {
+      w.done = true;
+      if (kind === 'round') { location.replace('#track-' + oid); ui.toast('התשלום התקבל ונוסף סבב תיקונים. אפשר לשלוח עוד רשימה'); return; }
+      if (LM.track) LM.track.purchase(o, o.payment.amount != null ? o.payment.amount : LM.pricing(o, S.cfg).total); // ad measurement, only with consent
+      location.replace(o.materialsSubmittedAt ? '#track-' + oid : '#edit-' + oid + '-' + S_STORY);
+      ui.modal(`<div style="text-align:center;padding:10px 4px"><div class="empty" style="padding:6px"><div class="ic" style="background:var(--okBg);color:var(--ok)">${ic('check', 'l')}</div></div>
+        <h2 style="font-size:26px">התשלום התקבל</h2><p class="muted" style="margin:10px 0 18px">מספר הזמנה: ${U.ltr(o.code)}. הקבלה תגיע במייל מ־Cardcom. עכשיו ממלאים את הסיפור ומעלים תמונות. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם, ואפשר לעצור ולהמשיך מדף ההזמנה.</p>
+        <button class="btn gold block" data-close>לסיפור ולתמונות</button></div>`);
+      return;
+    }
+    if (w.done) { location.replace('#track-' + oid); return; }
+    const late = Date.now() - w.at > 120000;
+    app().innerHTML = header() + `<main class="loading"><div class="empty" role="status">${late
+      ? `<h1 class="as-h3">התשלום עוד לא אושר אצלנו</h1><p>אם החיוב עבר, ההזמנה תתעדכן לבד בדקות הקרובות. אפשר לסגור את הדף ולחזור אליה דרך "ההזמנות שלי".</p><a class="btn" href="#my" style="margin-top:14px">ההזמנות שלי</a>`
+      : `<h1 class="as-h3">מאשרים את התשלום</h1><p>זה לוקח כמה שניות. אל תסגרו את הדף.</p><div class="spin dark" style="margin-top:14px"></div>`}</div></main>`;
+    if (late || w.busy || !LM.data.payCheck) return;
+    w.busy = true;
+    LM.data.payCheck(oid, kind).then((j) => { if (j && j.paid) w.paid = true; }).catch((e) => console.warn('pay check', e))
+      .finally(() => { w.busy = false; setTimeout(() => { if (location.hash === hash) LM.client.route(); }, w.paid ? 600 : 3000); });
+  };
+  // Cardcom's page sent the customer back without a payment: nothing was charged, the order is where it was
+  LM.client.payFail = (oid, kind) => {
+    if (kind === 'round') { location.replace('#track-' + oid); ui.toast('התשלום לא הושלם ולא חויבתם. אפשר לנסות שוב', 'err'); return; }
+    if (LM.track) LM.track.event('pay_failed');
+    location.replace('#draft-' + oid);
+    ui.modal(`<div style="text-align:center;padding:10px 4px"><h2 style="font-size:24px">התשלום לא הושלם</h2>
+      <p class="muted" style="margin:10px 0 18px">לא חויבתם. ההזמנה שמורה, ואפשר לנסות לשלם שוב.</p>
+      <button class="btn gold block" data-close>חזרה להזמנה</button></div>`);
+  };
 
   // the customer's own originals as one ZIP (offered before materials are deleted)
   async function zipMine(o, btn) {
@@ -1285,7 +1325,7 @@ window.LM = window.LM || {};
         if (!(await ui.confirm(`לקנות סבב תיקונים נוסף ב-${U.money(price)}?`, 'אחרי התשלום ייפתח לכם סבב נוסף, ותוכלו לשלוח עוד רשימת תיקונים.', `לתשלום · ${U.money(price)}`))) return;
         b.disabled = true;
         try { const res = await LM.data.buyRound(o.id); if (res && res.redirect) { location.href = res.redirect; return; } ui.toast('נוסף סבב תיקונים. אפשר לשלוח עוד רשימה'); }
-        catch (err) { b.disabled = false; ui.toast(err && err.code === 'provider' ? 'התשלום באתר ייפתח בקרוב. עדיין אי אפשר לקנות סבב, ולא חויבתם' : err && err.code === 'price' ? 'אי אפשר לקנות סבב כרגע' : 'התשלום לא הצליח. נסו שוב', 'err'); }
+        catch (err) { b.disabled = false; ui.toast(err && (err.code === 'provider' || err.code === 'provider_setup') ? 'התשלום באתר ייפתח בקרוב. עדיין אי אפשר לקנות סבב, ולא חויבתם' : err && err.code === 'price' ? 'אי אפשר לקנות סבב כרגע' : 'התשלום לא הצליח. נסו שוב', 'err'); }
       }
       if (d.dl != null) { const cur = o.delivery.versions[o.delivery.current]; b.disabled = true; try { await LM.files.save(`LifeMovie-${o.code}.mp4`, U.safeUrl(cur.url)); if (!o.delivery.downloadedAt) p({ delivery: { downloadedAt: U.now() } }); } catch (err) { ui.toast('ההורדה בוטלה או נחסמה', 'err'); } b.disabled = false; }
       if (d.zipme != null) zipMine(o, b);

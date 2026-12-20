@@ -19,9 +19,10 @@
   // daily at 03:17 UTC: deletes unpaid drafts after 30 days and original materials after the retention period (worker/index.js runRetention)
   "triggers": { "crons": ["17 3 * * *"] },
   "vars": {
-    // "off" until a payment provider (Grow) is connected: the site takes no payment and no order is marked paid.
+    // "cardcom": Cardcom's payment page and receipt (worker/index.js, Cardcom). Payment stays closed (the page says it opens soon)
+    // until the secrets CARDCOM_TERMINAL and CARDCOM_API_NAME are set in Cloudflare. "off": closed whatever the secrets.
     // "mock" (local tests only): payment is recorded as paid without charging anyone
-    "PAY_MODE": "off",
+    "PAY_MODE": "cardcom",
     // "0": the one-time code is only sent (SMS through ActiveTrail); if sending fails, login fails. "1" also shows the code on screen when sending fails (testing only)
     "OTP_DEV": "0"
   }
