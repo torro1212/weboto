@@ -775,7 +775,7 @@ details.hl-q summary:focus-visible{outline:3px solid var(--gold);outline-offset:
 /* the launch discount strip (js/client.js launchBar): above the header on the home page, gold on navy */
 .launch-bar{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1d1503}
 .launch-bar .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 18px;padding-top:9px;padding-bottom:9px;text-align:center}
-.launch-bar p{margin:0;font-size:15px;line-height:1.4}.launch-bar .lb-t b{font:800 24px/1.15 var(--body);letter-spacing:-.2px}.launch-bar .lb-pct{font-size:1.55em;font-weight:900;color:var(--navy)}@media(max-width:640px){.launch-bar .lb-t b{font-size:21px}}
+.launch-bar p{margin:0;font-size:15px;line-height:1.4}.launch-bar .lb-t b{font:800 24px/1.15 var(--body);letter-spacing:-.2px}.launch-bar .lb-pct{font-size:1.55em;font-weight:900;color:var(--navy);margin-inline-end:12px;vertical-align:-2px}@media(max-width:640px){.launch-bar .lb-t b{font-size:21px}}
 .launch-bar .lb-c{display:inline-flex;align-items:baseline;gap:5px;background:rgba(14,27,61,.1);color:var(--navy);border-radius:999px;padding:2px 12px;font-size:13px;white-space:nowrap}
 .launch-bar .lb-n{font:600 14px/1.3 var(--body);font-variant-numeric:tabular-nums}
 s.was{font-size:.6em;opacity:.65;font-weight:400;margin-inline-end:4px}
