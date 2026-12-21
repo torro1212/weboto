@@ -141,11 +141,11 @@ window.LM = window.LM || {};
   const event = (name) => { if (!EVENTS.has(name)) return; if (LM.stats) LM.stats.add(name); cl('event', name); };
 
   // ---- the banner ----
+  // one short line (who and what for); the full detail is one tap away in the privacy policy
   function bannerText() {
-    const meta = 'של Meta (פייסבוק ואינסטגרם) כדי לדעת אילו מהמודעות שלנו עובדות';
-    const ms = 'של Microsoft Clarity כדי לראות איך גולשים באתר, איפה לוחצים ואיפה נתקעים, ולשפר אותו. מה שמקלידים והתמונות שלכם מוסתרים';
-    if (pixelOn && clarityOn) return `נשמח להשתמש בעוגיות ${meta}, ובעוגיות ${ms}.`;
-    return `נשמח להשתמש בעוגיות ${clarityOn ? ms : meta}.`;
+    const who = pixelOn && clarityOn ? 'Meta ו־Microsoft' : clarityOn ? 'Microsoft Clarity' : 'Meta';
+    const why = pixelOn && clarityOn ? 'למדידת המודעות ולשיפור האתר' : clarityOn ? 'לשיפור האתר' : 'למדידת המודעות';
+    return `נשמח להשתמש בעוגיות של ${who} ${why}, רק אם תאשרו.`;
   }
   function hideBanner() { document.getElementById('ckBanner')?.remove(); }
   function showBanner() {
@@ -154,9 +154,8 @@ window.LM = window.LM || {};
     const b = document.createElement('section');
     b.id = 'ckBanner'; b.className = 'ck-banner'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'בחירת עוגיות');
     b.innerHTML = `<div class="ck-in">
-      <p class="ck-t"><b>${clarityOn ? 'עוגיות למדידה ולשיפור האתר' : 'עוגיות למדידת מודעות'}</b></p>
-      <p class="ck-p">${bannerText()} רק אם תאשרו, והאתר עובד אותו דבר גם בלי. <a href="#privacy">פרטים במדיניות הפרטיות</a></p>
-      <div class="ck-btns"><button type="button" class="btn" data-ck="1">מאשר/ת</button><button type="button" class="btn ghost" data-ck="0">רק עוגיות הכרחיות</button></div>
+      <p class="ck-p">${bannerText()} <a href="#privacy">פרטים</a></p>
+      <div class="ck-btns"><button type="button" class="btn" data-ck="1">מאשר/ת</button><button type="button" class="btn" data-ck="0">רק עוגיות הכרחיות</button></div>
     </div>`;
     b.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-ck]'); if (!btn) return;

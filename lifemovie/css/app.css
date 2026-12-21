@@ -323,14 +323,14 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-siz
 .modal.dark .mh{padding:12px 14px;margin:0}
 .toasts{position:fixed;bottom:84px;inset-inline:0;z-index:120;display:grid;justify-items:center;gap:8px;pointer-events:none;padding:0 16px}
 /* cookie choice (js/consent.js): above the order bar, below dialogs */
-.ck-banner{position:fixed;inset-inline:0;bottom:0;z-index:90;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
-.ck-in{pointer-events:auto;max-width:720px;margin:0 auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(14,27,61,.22);padding:14px 16px;display:grid;gap:6px}
-.ck-t{margin:0;font-size:16px}.ck-p{margin:0;font-size:14.5px;line-height:1.55;color:var(--ink2)}.ck-p a{color:var(--goldT);font-weight:600}
-.ck-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ck-btns .btn{flex:1 1 150px}
+.ck-banner{position:fixed;inset-inline:0;bottom:0;z-index:90;padding:0 8px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
+/* one slim bar: a short line and two buttons of the same size and weight, so saying no is as easy as saying yes */
+.ck-in{pointer-events:auto;max-width:760px;margin:0 auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgba(14,27,61,.18);padding:8px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.ck-p{margin:0;flex:1 1 260px;font-size:13.5px;line-height:1.45;color:var(--ink2)}.ck-p a{color:var(--goldT);font-weight:600}
+.ck-btns{display:flex;gap:6px;flex:1 1 220px}.ck-btns .btn{flex:1 1 0;min-height:40px;padding:6px 10px;font-size:14px}
 /* it never hides the order form's next/pay bar or the bottom tabs */
 body:has(.wz-bar) .ck-banner{bottom:calc(72px + env(safe-area-inset-bottom))}
 body:has(.tabbar) .ck-banner{bottom:calc(58px + env(safe-area-inset-bottom))}
-@media(max-width:420px){.ck-in{padding:12px 14px}.ck-p{font-size:14px}}
 .toast{background:var(--navy);color:#fff;border-radius:14px;padding:12px 18px;box-shadow:var(--sh2);font-size:15px;display:flex;gap:10px;align-items:center;animation:up .25s;max-width:520px}
 .toast.ok svg{color:#7fe0b0}.toast.err{background:var(--bad)}
 @keyframes fade{from{opacity:0}}@keyframes up{from{opacity:0;transform:translateY(10px)}}

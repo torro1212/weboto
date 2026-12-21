@@ -173,8 +173,10 @@ window.LM = window.LM || {};
     const devHost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port !== '8787'; // 8787 = wrangler dev
     if (location.protocol !== 'file:' && !devHost && !(window.claude && typeof window.claude.use === 'function')) {
       let hello = null;
+      // a first visit has no login yet: ask for a guest one at the same time as /api/hello, so the page waits one round trip, not two
+      const early = tokGet() ? null : fetch('/api/anon', { method: 'POST', headers: { 'content-type': 'application/json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       try { const ac = new AbortController(); setTimeout(() => ac.abort(), 4000); const r = await fetch('/api/hello', { signal: ac.signal, cache: 'no-store' }); hello = r.ok ? await r.json() : null; } catch (e) {}
-      if (hello && hello.app === 'lifemovie') return initCloudflare(hello);
+      if (hello && hello.app === 'lifemovie') return initCloudflare(hello, early);
       // on the live site the demo below would look like the real thing but keep orders only in this browser: say the site is unreachable instead
       if (/(\.workers\.dev|(^|\.)lifemovie\.co\.il)$/.test(location.hostname)) { data.mode = 'down'; data.down = true; return; }
     }
@@ -208,13 +210,13 @@ window.LM = window.LM || {};
     }
   };
 
-  async function initCloudflare(hello) {
+  async function initCloudflare(hello, early) {
     const db = CloudDB();
     data.mode = 'cloud'; data.backend = 'cf'; data.db = db; data.server = hello; data.canWrite = true;
     if (+hello.now > 0) data.clockOff = +hello.now - Date.now(); // the launch banner and price follow the server's clock, not the device's
     let me = null;
     if (tokGet()) { try { me = await db.call('GET', 'me'); } catch (e) { me = null; } }
-    if (!me || !me.uid) { const a = await db.call('POST', 'anon'); tokSet(a.token); me = { uid: a.uid, to: null, admin: false }; }
+    if (!me || !me.uid) { let a = early ? await early : null; if (!a || !a.ok || !a.token) a = await db.call('POST', 'anon'); tokSet(a.token); me = { uid: a.uid, to: null, admin: false }; }
     data.uid = me.uid; data.isStudio = !!me.admin; data.isOwner = !!me.admin;
     data.mfa = me.mfa || null; // a studio phone before its second step: 'login' (a fresh code first), 'need' (the app's code) or 'enroll' (set the app up)
     // the login shown on the page follows the server's token

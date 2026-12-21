@@ -112,11 +112,13 @@
       return;
     }
     const onErr = (e) => { console.warn('db', e); if (e && (e.code === 'revoked' || e.code === 'unavailable')) ui.toast('החיבור לנתונים נקטע. רעננו את הדף', 'err'); };
-    LM.data.watchConfig((c) => { S.cfg = c || {}; if (started) rerender(); });
-    LM.data.watchMine((list) => { S.mine = list; S.mineLoaded = true; if (started) rerender(); }, (e) => { S.mineLoaded = true; onErr(e); });
+    // the first paint waits for the site's settings and the visitor's own orders (or 600 ms at most), not a fixed pause
+    const got = { cfg: false, mine: false }; let firstIn = null; const first = new Promise((r) => { firstIn = r; });
+    const arrived = (k) => { got[k] = true; if (got.cfg && got.mine && !LM.data.isStudio) firstIn(); };
+    LM.data.watchConfig((c) => { S.cfg = c || {}; arrived('cfg'); if (started) rerender(); });
+    LM.data.watchMine((list) => { S.mine = list; S.mineLoaded = true; arrived('mine'); if (started) rerender(); }, (e) => { S.mineLoaded = true; arrived('mine'); onErr(e); });
     if (LM.data.isStudio) LM.data.watchAll((list) => { S.all = list; S.allLoaded = true; if (started) rerender(); }, onErr);
-    // give the first snapshots a moment so the first paint is complete
-    await new Promise((r) => setTimeout(r, LM.data.mode === 'cloud' ? 600 : 30));
+    await Promise.race([first, new Promise((r) => setTimeout(r, LM.data.mode === 'cloud' ? 600 : 30))]);
     started = true; clearTimeout(slowTimer);
     // on a route change the page heading takes focus, so keyboard and screen-reader users start at the new content
     window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); const h = ui.mainHeading(); if (h && !document.querySelector('[role=dialog]')) h.focus({ preventScroll: true }); });
