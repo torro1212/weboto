@@ -830,7 +830,8 @@ async function pay(env, req, me) {
       // with the launch discount, the lower of the two prices wins and they never add up; a coupon that does not lower the price is not used
       if (coupon.price < total) { total = coupon.price; launch = null; lines = [{ label: `LifeMovie · ${price.pkgName || 'סרט'} · קופון`, price: total }]; } else coupon = null;
     }
-    return ccOpen(env, req, { kind: 'order', path, amount: total, lines, contact: o.contact, code: o.code, patch: payPatch(b.patch, total),
+    const mc = capiMeta(req, b.m); // the page's Meta cookies, only after "מאשר/ת": the Purchase goes from here once Cardcom approves
+    return ccOpen(env, req, { kind: 'order', path, amount: total, lines, contact: o.contact, code: o.code, patch: payPatch(b.patch, total), ...(mc ? { mc } : {}),
       pricing: { base: price.base, extras: price.extras, total, ...(coupon ? { coupon: coupon.code, listTotal: price.total } : {}), ...(launch ? { launch, listTotal: price.total } : {}) } });
   }
   if (env.PAY_MODE !== 'mock') return bad('provider', 501);
@@ -857,7 +858,7 @@ function launchLines(lines, total) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '3.0';
+const LEGAL_VER = '3.1';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -961,7 +962,7 @@ async function ccOpen(env, req, x) {
     return bad('provider_error', 502);
   }
   const lp = j.LowProfileId.toLowerCase();
-  const rec = { kind: x.kind, path: x.path, amount, rv, terminal: cr.terminal, test: cr.test, at: iso(), ...(x.patch ? { patch: x.patch } : {}), ...(x.pricing ? { pricing: x.pricing } : {}) };
+  const rec = { kind: x.kind, path: x.path, amount, rv, terminal: cr.terminal, test: cr.test, at: iso(), ...(x.patch ? { patch: x.patch } : {}), ...(x.pricing ? { pricing: x.pricing } : {}), ...(x.mc ? { mc: x.mc } : {}) };
   const lk = `ccl:${x.kind}:${x.path}`; let list = []; try { list = JSON.parse((await meta(env, lk)) || '[]'); } catch (e) {}
   list = [lp, ...(Array.isArray(list) ? list : []).filter((v) => v !== lp)].slice(0, 5);
   await env.DB.batch([
@@ -1038,9 +1039,11 @@ async function ccSettle(env, req, lp) {
     mail = null; sold = null; // changed meanwhile: read again
   }
   if (!low && rec.pricing && rec.pricing.coupon) await couponUse(env, rec.pricing.coupon, rec.path, lp);
-  await setMeta(env, 'cc:' + lp, JSON.stringify({ ...rec, patch: null, done: iso(), paid: !low, tx: tid, ...(rec.kind === 'test' ? { amountPaid: amount, receipt, method } : {}) }));
+  await setMeta(env, 'cc:' + lp, JSON.stringify({ ...rec, patch: null, mc: null, done: iso(), paid: !low, tx: tid, ...(rec.kind === 'test' ? { amountPaid: amount, receipt, method } : {}) }));
   if (mail) await txDocMail(env, req, rec.path, mail);
   if (sold) await saleAlert(env, req, rec.path, sold.kind, sold.o, amount, !!rec.test);
+  if (sold && sold.kind === 'order' && rec.mc) await capiSend(env, 'Purchase', 'order-' + String(sold.o.code || rec.path.split('/')[3]), rec.mc,
+    { value: Math.max(0, Math.round(amount)), currency: 'ILS', content_type: 'product', content_ids: [String(sold.o.pkg || 'film')] }); // Meta, only after "מאשר/ת"
   return { known: true, paid: !low };
 }
 
@@ -1351,6 +1354,9 @@ async function runRetention(env, at = now()) {
     sum.stored += await removeObjects(env, gone);
   }
   if (env.FILES && env.BACKUP) sum.backedUp = await backupFiles(env, at);
+  // payment pages never paid: the Meta details kept for their Purchase (rec.mc) go after 7 days (Meta takes no older event)
+  const ccOld = (await env.DB.prepare(`SELECT k, v FROM meta WHERE k LIKE 'cc:%' AND v LIKE '%"mc":{%' LIMIT ?`).bind(PER_RUN).all()).results;
+  for (const r of ccOld) { const rec = ccJson(r.v); if (rec && rec.mc && Date.parse(rec.at || '') < at - 7 * DAY) await setMeta(env, r.k, JSON.stringify({ ...rec, mc: null })); }
   // visit statistics: kept STATS_DAYS; the hourly counters expire after an hour
   sum.stats = (await env.DB.prepare('DELETE FROM ev WHERE at<?').bind(at - STATS_DAYS * DAY).run()).meta?.changes || 0;
   await env.DB.prepare('DELETE FROM evq WHERE exp<?').bind(at).run();
@@ -1578,6 +1584,55 @@ async function qaPage(req, env) {
   return res;
 }
 
+/* ---------- Meta Conversions API: the browser pixel's events, also sent from this server ----------
+ * Only for visitors who tapped "מאשר/ת" in the cookie banner (the page sends nothing here otherwise), and only what the privacy
+ * policy lists for the pixel: the event (page view, order form opened, payment amount), the page without its #, the IP address,
+ * the browser type, and Meta's own cookies _fbp / _fbc. Never names, phone, email, the story, photos or order details.
+ * Each event carries the same event id as the browser pixel, so Meta counts it once. A paid order's Purchase goes from here once
+ * Cardcom approves it (ccSettle), even if the customer's browser never comes back, with what the page sent at "pay" (pay(), rec.mc).
+ * Off until the secret META_CAPI_TOKEN is set. META_CAPI_TEST (Events Manager > Test events) marks the events as test events. */
+const META_DATASET = '1909761373603371'; // the same Meta Pixel (dataset) as js/consent.js
+const CAPI_PAGE = new Set(['PageView', 'InitiateCheckout']);
+const FBP_RE = /^fb\.[0-2]\.\d{10,14}\.\d{3,24}$/; const FBC_RE = /^fb\.[0-2]\.\d{10,14}\.[A-Za-z0-9_.-]{8,500}$/;
+const capiUrl = (u) => { try { const x = new URL(String(u || '')); if (x.protocol !== 'https:' || !/^(www\.)?lifemovie\.co\.il$/.test(x.hostname)) return ''; x.hash = ''; return x.toString().slice(0, 1000); } catch (e) { return ''; } };
+// what the page sent (its Meta cookies and the page), with this request's IP and browser type; null when nothing usable came
+function capiMeta(req, m) {
+  if (!isObj(m) || m.c !== 1) return null; // c:1 = the visitor tapped "מאשר/ת" (js/consent.js sends this only then)
+  const ua = (req.headers.get('user-agent') || '').slice(0, 400); if (!ua || BOT_UA.test(ua)) return null;
+  const ip = (req.headers.get('cf-connecting-ip') || '').slice(0, 64);
+  return { ip, ua, url: capiUrl(m.url) || 'https://lifemovie.co.il/', ...(FBP_RE.test(m.fbp || '') ? { fbp: m.fbp } : {}), ...(FBC_RE.test(m.fbc || '') ? { fbc: m.fbc } : {}) };
+}
+async function capiSend(env, name, id, mc, custom) {
+  if (!env.META_CAPI_TOKEN || !mc) return false;
+  const ver = /^v\d{2}\.\d$/.test(env.META_CAPI_VER || '') ? env.META_CAPI_VER : 'v26.0';
+  const ds = /^\d{6,20}$/.test(env.META_DATASET || '') ? env.META_DATASET : META_DATASET;
+  const user_data = { client_user_agent: mc.ua, ...(mc.ip ? { client_ip_address: mc.ip } : {}), ...(mc.fbp ? { fbp: mc.fbp } : {}), ...(mc.fbc ? { fbc: mc.fbc } : {}) };
+  const body = { data: [{ event_name: name, event_time: Math.floor(now() / 1000), event_id: id, action_source: 'website', event_source_url: mc.url, user_data, ...(custom ? { custom_data: custom } : {}) }],
+    ...(/^TEST\w{1,20}$/.test(env.META_CAPI_TEST || '') ? { test_event_code: env.META_CAPI_TEST } : {}), access_token: env.META_CAPI_TOKEN };
+  try {
+    const r = await fetch(`https://graph.facebook.com/${ver}/${ds}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+    if (r.ok) return true;
+    const t = await r.text().catch(() => ''); let e = null; try { e = JSON.parse(t).error; } catch (x) {}
+    console.error('meta capi', name, r.status, e ? `${e.code} ${String(e.message || '').slice(0, 200)}` : t.slice(0, 200));
+  } catch (e) { console.error('meta capi', name, e && e.message); }
+  return false;
+}
+// POST /api/m from the page, after "מאשר/ת": { c:1, n: PageView|InitiateCheckout, id, url, fbp, fbc }
+async function capiRoute(env, req) {
+  const raw = await req.text(); if (raw.length > 2048) return bad('too_big', 413);
+  let b; try { b = JSON.parse(raw); } catch (e) { return bad('json'); }
+  if (!isObj(b) || !CAPI_PAGE.has(b.n) || !/^(pv|ic)-[A-Za-z0-9]{10,24}$/.test(b.id || '')) return new Response(null, { status: 204 });
+  const u = capiUrl(b.url); if (!u) return new Response(null, { status: 204 });
+  const r = new URL(u); if (r.pathname !== '/') return new Response(null, { status: 204 });
+  const mc = capiMeta(req, b); if (!mc || !env.META_CAPI_TOKEN) return new Response(null, { status: 204 });
+  // at most 60 an hour from one address (kept only as a one-way hash, for this count, for an hour)
+  const t = now(); const k = 'mq:' + (await sha256('lm-mq:' + mc.ip + ':' + Math.floor(t / 3600000))).slice(0, 22);
+  const q = await env.DB.prepare('INSERT INTO evq(k,n,exp) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=n+excluded.n RETURNING n').bind(k, 1, t + 3600000).first();
+  if (q && q.n > 60) return new Response(null, { status: 204 });
+  await capiSend(env, b.n, b.id, mc);
+  return new Response(null, { status: 204 });
+}
+
 /* ---------- the site's own statistics ----------
  * POST /api/t: the page sends a few named events (which page, which order step, which key click). Stored: the event name, the time,
  * where the visit came from (facebook / instagram / google / direct …, and the ad campaign name), the device type and the country.
@@ -1686,6 +1741,7 @@ export default {
       if (r === 'hello') return J({ ok: true, app: 'lifemovie', files: !!env.FILES, now: now(), ...(gOn(env) ? { google: true } : {}) }); // only what the page needs to start (now: the launch banner's clock)
       if (r === 'anon' && req.method === 'POST') { const uid = 'a-' + rand(12).replace(/[-_]/g, 'x'); const token = await makeToken(env, { uid }); return withCookies(J({ ok: true, uid, token }), [setCookie(token, null), qaCookie('')]); }
       if (r === 't' && req.method === 'POST') return track(env, req);
+      if (r === 'm' && req.method === 'POST') return capiRoute(env, req); // Meta Conversions API, only after "מאשר/ת"
       if (r === 'otp/send' && req.method === 'POST') return sendOtp(env, req);
       if (r === 'otp/verify' && req.method === 'POST') return verifyOtp(env, req);
       if (r.startsWith('auth/google/')) return googleRoute(env, req, url, r.slice(12));

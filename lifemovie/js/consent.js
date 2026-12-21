@@ -1,6 +1,7 @@
 /* LifeMovie — visit statistics, ad measurement and visit recordings, with a cookie choice
    - Cloudflare Web Analytics: counts visits, where they came from, country and device. No cookies, nothing that identifies a visitor, so it needs no consent.
    - Meta Pixel (Facebook / Instagram ads): sets Meta cookies and tells Meta about the visit, so it loads ONLY after the visitor taps "מאשר/ת".
+     After that tap the site's server sends Meta the same events too (Conversions API, /api/m and the Purchase on Cardcom's approval), with the same event ids.
    - Microsoft Clarity: records how a visitor moves through the site (pages, clicks, scrolling) and shows heatmaps, so it also loads ONLY after "מאשר/ת".
      What is typed, the customer's photos and everything inside the order form are masked (data-clarity-mask) and never leave the browser;
      the personal area, order pages and the studio are masked whole. The order form reports its steps as Clarity events, for a drop-off funnel.
@@ -65,9 +66,26 @@ window.LM = window.LM || {};
   function pageView() {
     const r = route();
     if (!fbLoaded || !PUBLIC.test(r)) return;
-    window.fbq('track', 'PageView');
+    const pv = 'pv-' + rid(); window.fbq('track', 'PageView', {}, { eventID: pv }); server('PageView', pv);
     // once per visit: someone opened the order form
-    if (r === 'start') { let seen = false; try { seen = sessionStorage.getItem('lm_ic') === '1'; sessionStorage.setItem('lm_ic', '1'); } catch (e) { /* ignore */ } if (!seen) window.fbq('track', 'InitiateCheckout'); }
+    if (r === 'start') { let seen = false; try { seen = sessionStorage.getItem('lm_ic') === '1'; sessionStorage.setItem('lm_ic', '1'); } catch (e) { /* ignore */ } if (!seen) { const ic = 'ic-' + rid(); window.fbq('track', 'InitiateCheckout', {}, { eventID: ic }); server('InitiateCheckout', ic); } }
+  }
+
+  /* the same events from the site's server too (Meta Conversions API, worker/index.js capiRoute), after "מאשר/ת" only: an ad blocker
+     or a short-lived Meta cookie on the phone then loses nothing. The same event id lets Meta count each one once. Sent: the event,
+     the page without its #, and Meta's own cookies _fbp / _fbc; the server adds the IP and the browser type. */
+  const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[x % 62]).join('');
+  const cookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  function adMeta() {
+    if (!adsOk() || !live) return null;
+    let fbc = cookie('_fbc');
+    if (!fbc) { const id = new URLSearchParams(location.search).get('fbclid'); if (id && /^[\w.-]{8,500}$/.test(id)) fbc = 'fb.1.' + Date.now() + '.' + id; } // came from an ad before the pixel set its cookie
+    return { c: 1, url: location.origin + location.pathname + location.search, fbp: cookie('_fbp'), fbc };
+  }
+  function server(n, id) {
+    const m = adMeta(); if (!m) return;
+    // a moment later, so the pixel has set _fbp first
+    setTimeout(() => { const x = adMeta(); if (!x) return; try { fetch('/api/m', { method: 'POST', keepalive: true, headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ ...x, n, id }) }).catch(() => {}); } catch (e) { /* ignore */ } }, 1500);
   }
   window.addEventListener('hashchange', pageView);
 
@@ -164,7 +182,7 @@ window.LM = window.LM || {};
     // a footer link only when there is something to choose
     footerLink: () => (askOn ? ' · <a href="#" data-cookie-settings>הגדרות עוגיות</a>' : ''),
   };
-  LM.track = { purchase, step, event };
+  LM.track = { purchase, step, event, adMeta }; // adMeta: sent with "pay", so the server can report the payment to Meta (only after "מאשר/ת")
   document.addEventListener('click', (e) => { const a = e.target.closest('[data-cookie-settings]'); if (a) { e.preventDefault(); showBanner(); } });
 
   if (clarityOn) { maskRoute(); window.addEventListener('hashchange', maskRoute); } // runs before the app draws the new page

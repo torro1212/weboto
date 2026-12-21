@@ -238,7 +238,7 @@ window.LM = window.LM || {};
       return { ok: !!j.ok, reason: j.reason || (r.status === 403 ? 'login' : 'server') };
     };
     // payment is recorded by the server, never by the page
-    data.pay = async (oid, patch, coupon) => { const j = await db.call('POST', 'pay', { order: oid, patch, ...(coupon ? { coupon } : {}) }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j.payment; }; // Cardcom answers with its payment page
+    data.pay = async (oid, patch, coupon) => { const m = LM.track && LM.track.adMeta ? LM.track.adMeta() : null; const j = await db.call('POST', 'pay', { order: oid, patch, ...(coupon ? { coupon } : {}), ...(m ? { m } : {}) }); setTimeout(db.kick, 0); return j.url ? { redirect: j.url } : j.payment; }; // Cardcom answers with its payment page
     data.coupon = (oid, code) => db.call('POST', 'coupon', { order: oid, code }); // does a coupon work for this order, and its price
     // back from the payment page: the server asks Cardcom what happened and records the payment (never the page)
     data.payCheck = async (oid, kind) => { const j = await db.call('POST', 'pay/check', { order: oid, kind: kind || 'order' }); setTimeout(db.kick, 0); return j; };
