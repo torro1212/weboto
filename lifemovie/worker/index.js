@@ -451,6 +451,12 @@ async function sendOtp(env, req) {
   const b = await req.json().catch(() => ({}));
   const to = normTo(b.to); const channel = to.includes('@') ? 'email' : 'sms';
   if (channel === 'sms' ? !isMobile(to) : !isMail(to)) return bad('to');
+  // a studio phone whose authenticator app is set up gets no SMS: the page asks for the app's code (verifyOtp appLogin).
+  // After 5 wrong app codes in a day, or when the page asks for it (b.sms), the SMS goes out as for anyone.
+  if (channel === 'sms' && !b.sms && (await admins(env)).includes(to) && (await meta(env, 'totp:' + to)) && (await mfaDayFails(env, to)) < MFA_DAY_TRIES) {
+    await env.DB.prepare('INSERT INTO otp(dest,hash,exp,tries,sent) VALUES(?,?,?,0,?) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash, exp=excluded.exp, tries=0, sent=excluded.sent').bind(to, 'app', now() + 10 * 60000, now()).run();
+    return J({ ok: true, channel: 'app' });
+  }
   const ip = req.headers.get('cf-connecting-ip') || 'x';
   const hour = now() - 3600000;
   const day = now() - 86400000;
@@ -564,6 +570,7 @@ async function verifyOtp(env, req) {
   const to = normTo(b.to); const code = String(b.code || '').replace(/\D/g, '');
   const row = await env.DB.prepare('SELECT hash, exp, tries FROM otp WHERE dest=?').bind(to).first();
   if (!row || now() > row.exp) return J({ ok: false, reason: 'expired' });
+  if (row.hash === 'app') return appLogin(env, req, to, code, b.order);
   // 5 wrong tries per code; in a day, 10 wrong tries for one phone / email from one address, and 50 from all addresses together
   // (a new code does not reset these). Guessing a 6-digit code stays hopeless, and someone else's wrong tries do not lock the owner out
   // unless they come from many addresses.
@@ -583,9 +590,29 @@ async function verifyOtp(env, req) {
   return finishLogin(env, req, to, to.includes('@') ? 'email' : 'sms', b.order);
 }
 
+// A studio phone signs in with its authenticator app's code alone (no SMS). Outside an order this opens the studio at once
+// (12 hours); inside an order it is an ordinary login, so the order flow does not reload. 5 wrong codes in a day (any path)
+// close this way until the next day: the page then sends an SMS, which is followed by the app's code as before.
+async function appLogin(env, req, to, code, order) {
+  const drop = () => env.DB.prepare('DELETE FROM otp WHERE dest=?').bind(to).run();
+  const secret = (await admins(env)).includes(to) ? await meta(env, 'totp:' + to) : '';
+  if (!secret) { await drop(); return J({ ok: false, reason: 'expired' }); }
+  const fails = await mfaDayFails(env, to);
+  if (fails >= MFA_DAY_TRIES) { await drop(); return J({ ok: false, reason: 'tries' }); }
+  const hit = await totpHit(env, to, secret, code);
+  if (!hit) {
+    await env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?)').bind('mfafail:' + to, now()).run();
+    await secLog('mfa_fail', { to, app_login: true });
+    if (fails + 1 >= MFA_DAY_TRIES) { await drop(); return J({ ok: false, reason: 'tries' }); }
+    return J({ ok: false, reason: 'wrong' });
+  }
+  await env.DB.batch([env.DB.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind('totp_last:' + to, String(hit)), env.DB.prepare('DELETE FROM otp WHERE dest=?').bind(to)]);
+  return finishLogin(env, req, to, 'app', order, [], !order);
+}
+
 // After a proven login (a one-time code, or Google): the account's id comes from the phone / email, so a Google login with the same
 // email opens the same account as a code sent to that email. Drafts this browser saved before the login move into the account.
-async function finishLogin(env, req, to, via, order, cookies = []) {
+async function finishLogin(env, req, to, via, order, cookies = [], studio = false) {
   const ip = req.headers.get('cf-connecting-ip') || 'x';
   const uid = await accountUid(to);
   // move what this browser saved before the login (draft orders) into the account
@@ -614,11 +641,11 @@ async function finishLogin(env, req, to, via, order, cookies = []) {
     if (d) { const c = d.data.contact || {}; if (normPhone(c.phone) === to || String(c.email || '').trim().toLowerCase() === to) await putDoc(env, p, merge(d.data, { contact: { verified } })); }
   }
   // lt = when this code was used: the studio's second step must follow within 15 minutes
-  const token = await makeToken(env, { uid, to, lt: now() });
+  const token = await makeToken(env, { uid, to, lt: now(), ...(studio ? { adm: now() } : {}) });
   const listed = (await admins(env)).includes(to);
-  await secLog('login', { to, ip, studio: listed, via });
-  const mfa = listed ? ((await meta(env, 'totp:' + to)) ? 'need' : 'enroll') : undefined;
-  return withCookies(J({ ok: true, token, uid, to, via, verified, admin: false, ...(mfa ? { mfa } : {}) }), [setCookie(token, to), qaCookie(''), ...cookies]);
+  await secLog(studio ? 'studio_open' : 'login', { to, ip, studio: listed, via });
+  const mfa = listed && !studio ? ((await meta(env, 'totp:' + to)) ? 'need' : 'enroll') : undefined;
+  return withCookies(J({ ok: true, token, uid, to, via, verified, admin: !!studio, ...(mfa ? { mfa } : {}) }), [setCookie(token, to), qaCookie(studio ? token : ''), ...cookies]);
 }
 
 /* ---------- login with Google (OpenID Connect, the server-side code flow) ----------
@@ -715,6 +742,12 @@ async function totpAt(secret, step) {
   const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)); const o = h[19] & 15;
   return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0');
 }
+// the step of a right app code (now, or 30 seconds either side), 0 if wrong or already used
+async function totpHit(env, to, secret, code) {
+  const step = Math.floor(now() / 30000); const last = parseInt((await meta(env, 'totp_last:' + to)) || '0', 10);
+  if (code.length === 6) for (const d of [0, -1, 1]) { if (step + d > last && eqStr(await totpAt(secret, step + d), code)) return step + d; }
+  return 0;
+}
 // only a listed phone / email whose one-time code was used in the last 15 minutes reaches these;
 // the app's code (not its setup) is also taken from a trusted device (mfaStep 'need')
 async function mfaCaller(env, req, trusted) {
@@ -752,9 +785,7 @@ async function mfaVerify(env, req) {
     if (!p) return J({ ok: false, reason: 'setup' });
     secret = p.s; pending = true;
   }
-  const step = Math.floor(now() / 30000); const last = parseInt((await meta(env, 'totp_last:' + c.to)) || '0', 10);
-  let hit = 0;
-  if (code.length === 6) for (const d of [0, -1, 1]) { if (step + d > last && eqStr(await totpAt(secret, step + d), code)) { hit = step + d; break; } }
+  const hit = await totpHit(env, c.to, secret, code);
   if (!hit) {
     await env.DB.prepare('INSERT INTO sendlog(dest,at) VALUES(?,?)').bind('mfafail:' + c.to, now()).run();
     await secLog('mfa_fail', { to: c.to });

@@ -136,8 +136,37 @@ sql.prepare("DELETE FROM meta WHERE k='totp:0506666666'").run();
 shift += 86400000; assert.equal((await me(T4.token)).mfa, 'login');
 assert.equal((await go('POST', '/api/mfa/setup', { tok: T4.token })).status, 403);
 
+// 8. a studio phone with the app set up: typing the number asks for the app's code only, no SMS
+shift += 2 * 86400000; // past the day of wrong codes above
+sql.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('totp:0506666666',?)").run(TS.secret);
+let before = sends;
+let sx = await go('POST', '/api/otp/send', { body: { to: '0506666666' }, ip: freshIp() }); assert.equal(sx.j.channel, 'app'); assert.equal(sends, before);
+shift += 31000;
+const P1 = (await go('POST', '/api/otp/verify', { tok: (await anon()).token, body: { to: '0506666666', code: totp(TS.secret, step()) } })).j;
+assert.equal(P1.ok, true); assert.equal(P1.admin, true); assert.equal((await me(P1.token)).admin, true);
+// the same code cannot open it twice
+await go('POST', '/api/otp/send', { body: { to: '0506666666' }, ip: freshIp() });
+assert.equal((await go('POST', '/api/otp/verify', { body: { to: '0506666666', code: totp(TS.secret, step()) } })).j.ok, false);
+// inside an order it is an ordinary login (the order flow does not reload)
+shift += 31000; await go('POST', '/api/otp/send', { body: { to: '0506666666' }, ip: freshIp() });
+const P2 = (await go('POST', '/api/otp/verify', { tok: (await anon()).token, body: { to: '0506666666', code: totp(TS.secret, step()), order: 'x1' } })).j;
+assert.equal(P2.ok, true); assert.equal(P2.admin, false); assert.equal(P2.mfa, 'need');
+// the page can ask for an SMS instead; a customer's phone gets an SMS as before
+before = sends; shift += 31000;
+sx = await go('POST', '/api/otp/send', { body: { to: '0506666666', sms: true }, ip: freshIp() }); assert.equal(sx.j.channel, 'sms'); assert.equal(sends, before + 1);
+before = sends; sx = await go('POST', '/api/otp/send', { body: { to: '0507777777' }, ip: freshIp() }); assert.equal(sx.j.channel, 'sms'); assert.equal(sends, before + 1);
+// 5 wrong app codes in a day: back to SMS (then the app's code, as before)
+shift += 31000; await go('POST', '/api/otp/send', { body: { to: '0506666666' }, ip: freshIp() });
+let lastR; for (let i = 0; i < 5; i++) { lastR = (await go('POST', '/api/otp/verify', { body: { to: '0506666666', code: '000000' } })).j; if (lastR.reason === 'tries') break; } // the reused code above already counts as one
+assert.equal(lastR.reason, 'tries');
+before = sends; shift += 31000;
+sx = await go('POST', '/api/otp/send', { body: { to: '0506666666' }, ip: freshIp() }); assert.equal(sx.j.channel, 'sms'); assert.equal(sends, before + 1);
+// a studio phone without the app set up gets an SMS
+sql.prepare("DELETE FROM meta WHERE k='totp:0506666666'").run(); shift += 2 * 86400000;
+sx = await go('POST', '/api/otp/send', { body: { to: '0506666666' }, ip: freshIp() }); assert.equal(sx.j.channel, 'sms');
+
 const secLines = logs.filter((l) => l.includes('"sec"')); assert.ok(secLines.length > 3);
-for (const l of secLines) for (const ph of ['0500000000', '0501111111', '0502222222', '0503333333', '0504444444', '0505555555', '0506666666', '500000000']) assert.ok(!l.includes(ph), l);
+for (const l of secLines) for (const ph of ['0500000000', '0501111111', '0502222222', '0503333333', '0504444444', '0505555555', '0506666666', '0507777777', '500000000']) assert.ok(!l.includes(ph), l);
 assert.ok(secLines.some((l) => l.includes('login_fail') || l.includes('studio_open')));
 console.log = realLog; Date.now = realNow;
 console.log('auth passed');

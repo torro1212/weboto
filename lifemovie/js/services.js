@@ -421,13 +421,14 @@ window.LM = window.LM || {};
   LM.auth = {
     provider: 'mock', endpoint: '',
     _codes: {}, last: null,
-    async send({ channel, to }) {
+    async send({ channel, to, sms }) {
       if (this.provider === 'server') {
-        const r = await fetch(this.endpoint + '/otp/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel, to }) });
+        const r = await fetch(this.endpoint + '/otp/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel, to, ...(sms ? { sms: true } : {}) }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) { const e = new Error(j.error || 'send'); e.code = j.error || 'send'; throw e; }
-        this.last = { to, channel, code: j.dev || null };
-        return { ok: true, mockCode: j.dev || '' };
+        // a studio phone with its authenticator app set up: no SMS, the app's code goes in the same box (channel 'app')
+        this.last = { to, channel: j.channel || channel, code: j.dev || null };
+        return { ok: true, mockCode: j.dev || '', channel: j.channel || channel };
       }
       await new Promise((r) => setTimeout(r, 400));
       const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -488,14 +489,14 @@ window.LM = window.LM || {};
   };
   // a code box used by the wizard and the login page: returns HTML; wire with LM.auth.bindBox
   LM.auth.box = (st) => {
-    const esc = U.esc; const mail = st.channel === 'email';
+    const esc = U.esc; const mail = st.channel === 'email'; const appCode = st.channel === 'app';
     return `<div class="otp">
-      <p class="sub" style="margin:0 0 12px">שלחנו קוד בן 6 ספרות ${mail ? 'למייל' : 'ב־SMS ל־'} <b class="ltr" dir="ltr">${esc(st.to)}</b></p>
+      ${appCode ? `<p class="sub" style="margin:0 0 12px">הקלידו את הקוד בן 6 הספרות מאפליקציית האימות</p>` : `<p class="sub" style="margin:0 0 12px">שלחנו קוד בן 6 ספרות ${mail ? 'למייל' : 'ב־SMS ל־'} <b class="ltr" dir="ltr">${esc(st.to)}</b></p>`}
       <input class="in otp-in ltr ${st.err ? 'err' : ''}" id="otpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••" value="${esc(st.code || '')}" aria-label="קוד אימות, 6 ספרות" aria-required="true" aria-describedby="otpHint">
       <p class="small muted" id="otpHint" style="margin:8px 0 0">אפשר להדביק את הקוד. אחרי 6 ספרות הבדיקה מתבצעת אוטומטית.</p>
       ${st.err ? `<p class="err-msg" role="alert">${esc(st.err)}</p>` : ''}
       ${st.mock ? `<p class="small muted otp-mock">שליחת SMS עוד לא חוברה. הקוד: <b class="ltr">${esc(st.mock)}</b></p>` : ''}
-      <div class="otp-links"><button type="button" class="link" data-otp="resend">שליחה שוב</button>${st.alt ? `<button type="button" class="link" data-otp="alt">${mail ? 'קבלה ב־SMS' : 'קבלה במייל'}</button>` : ''}<button type="button" class="link" data-otp="change">שינוי פרטים</button></div>
+      <div class="otp-links">${appCode ? `<button type="button" class="link" data-otp="sms">קבלת קוד ב־SMS במקום</button>` : `<button type="button" class="link" data-otp="resend">שליחה שוב</button>`}${st.alt ? `<button type="button" class="link" data-otp="alt">${mail ? 'קבלה ב־SMS' : 'קבלה במייל'}</button>` : ''}<button type="button" class="link" data-otp="change">שינוי פרטים</button></div>
     </div>`;
   };
 

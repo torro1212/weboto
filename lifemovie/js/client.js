@@ -708,7 +708,7 @@ window.LM = window.LM || {};
     top.querySelector('[data-prev]')?.addEventListener('click', () => { const steps = stepList(); go(steps[steps.indexOf(W.step) - 1]); });
     top.querySelector('[data-next]')?.addEventListener('click', next);
     top.querySelector('[data-later]')?.addEventListener('click', later);
-    body.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.otp; if (k === 'change') { W.otp = null; return redraw(); } sendCode(k === 'alt' ? (W.otp.channel === 'email' ? 'sms' : 'email') : W.otp.channel); }));
+    body.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.otp; if (k === 'change') { W.otp = null; return redraw(); } if (k === 'sms') return sendCode('sms', true); sendCode(k === 'alt' ? (W.otp.channel === 'email' ? 'sms' : 'email') : W.otp.channel, W.otp.channel === 'sms'); }));
     body.querySelector('#otpCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; if (W.otp) W.otp.code = v; if (v.length === 6) checkCode(); });
     top.querySelector('[data-paybar]')?.addEventListener('click', (e) => pay(e.currentTarget));
     body.querySelector('[data-couponoff]')?.addEventListener('click', () => { W.coupon = null; redraw(); });
@@ -744,10 +744,10 @@ window.LM = window.LM || {};
   }
   const focusErr = () => setTimeout(() => { const f = document.querySelector('#wzBody .in.err, #wzBody .err input, #wzBody [aria-invalid=true]'); const m = document.querySelector('#wzBody .err-msg, #wzBody .err'); if (f) f.focus({ preventScroll: true }); else if (m) { const b = m.closest('.blk'); const bt = b && b.querySelector('.card-pick'); if (bt) bt.focus({ preventScroll: true }); } (f || m || {}).scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, 30);
   const sendErr = (e) => (e && e.code === 'wait' ? 'קוד נשלח לפני רגע. אפשר לבקש שוב בעוד חצי דקה' : e && e.code === 'rate' ? 'נשלחו יותר מדי קודים. נסו שוב בעוד שעה' : e && e.code === 'busy' ? 'שליחת קודים מושהית כרגע. נסו שוב מאוחר יותר' : 'שליחת הקוד נכשלה, נסו שוב');
-  async function sendCode(channel) {
+  async function sendCode(channel, sms) {
     const o = W.o; const to = channel === 'email' ? String(o.contact.email).trim().toLowerCase() : U.normPhone(o.contact.phone);
     const btn = document.querySelector('[data-next]'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> שולחים קוד…'; }
-    try { const r = await LM.auth.send({ channel, to }); W.otp = { channel, to, mock: r.mockCode || '', code: '', err: '' }; if (LM.track) LM.track.event('code_sent'); }
+    try { const r = await LM.auth.send({ channel, to, sms }); W.otp = { channel: r.channel || channel, to, mock: r.mockCode || '', code: '', err: '' }; if (LM.track) LM.track.event('code_sent'); }
     catch (e) { console.error(e); ui.toast(sendErr(e), 'err'); }
     redraw(); setTimeout(() => document.getElementById('otpCode')?.focus(), 50);
     if (W.otp && W.otp.channel === 'sms') LM.auth.listenSms();
@@ -989,16 +989,16 @@ window.LM = window.LM || {};
       box.querySelector('#lgTo')?.addEventListener('input', (e) => { L.to = e.target.value; });
       box.querySelector('[data-lgo]')?.addEventListener('click', check);
       box.querySelector('#otpCode')?.addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; L.otp.code = v; if (v.length === 6) check(); });
-      box.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.otp === 'change') { L.otp = null; return paint(); } send(); }));
+      box.querySelectorAll('[data-otp]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.otp === 'change') { L.otp = null; return paint(); } send(b.dataset.otp === 'sms'); }));
       (box.querySelector('#otpCode') || box.querySelector('#lgTo'))?.focus();
     };
-    const send = async () => {
+    const send = async (sms) => {
       const raw = L.otp ? L.otp.to : ((app().querySelector('#lgTo') || {}).value || '').trim(); L.to = raw;
       const mail = raw.includes('@');
       if (mail && !L.otp) { L.err = LM.auth.google.on() ? 'הקוד נשלח רק לנייד. אפשר גם להיכנס עם Google' : 'הקוד נשלח רק לנייד'; return paint(); }
       if (mail ? !U.isMail(raw) : !U.isMobile(raw)) { L.err = 'מספר נייד, למשל 050-1234567'; return paint(); }
       const to = mail ? raw.toLowerCase() : U.normPhone(raw); L.err = '';
-      try { const r = await LM.auth.send({ channel: mail ? 'email' : 'sms', to }); L.otp = { channel: mail ? 'email' : 'sms', to, mock: r.mockCode || '', code: '', err: '' }; }
+      try { const r = await LM.auth.send({ channel: mail ? 'email' : 'sms', to, sms: sms === true || (L.otp && L.otp.channel === 'sms') }); L.otp = { channel: r.channel || (mail ? 'email' : 'sms'), to, mock: r.mockCode || '', code: '', err: '' }; }
       catch (e) { ui.toast(sendErr(e), 'err'); }
       paint();
       if (L.otp && L.otp.channel === 'sms') LM.auth.listenSms();
