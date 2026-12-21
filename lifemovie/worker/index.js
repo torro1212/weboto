@@ -136,9 +136,23 @@ async function readToken(env, req, raw) {
 async function admins(env) { try { return JSON.parse((await meta(env, 'admins')) || '[]').map(normTo); } catch (e) { return []; } }
 /* The studio needs two steps: the one-time code (SMS / email) and then a 6-digit code from an authenticator app (TOTP).
  * The second step is asked within 15 minutes of the first, and the studio stays open for 12 hours; after that the same login
- * is an ordinary customer login until both steps are done again. The app's secret is made at the first studio login (mfa/setup). */
+ * is an ordinary customer login until the app's code is given again. On the device (browser) that did the one-time code, the
+ * app's code alone reopens the studio for 30 days after that code (a trusted device); then, or after 5 wrong app codes in a day,
+ * the one-time code is asked again. Setting the app up always needs a fresh one-time code. The app's secret is made at the
+ * first studio login (mfa/setup). */
 const ADMIN_TTL = 12 * 3600000;
 const MFA_FRESH = 15 * 60000;
+const MFA_TRUST = 30 * 86400000;
+const MFA_DAY_TRIES = 5;
+const mfaDayFails = async (env, to) => (await env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('mfafail:' + to, now() - 86400000).first()).n;
+// a listed login whose studio is not open: 'login' (a fresh one-time code first), 'need' (the app's code) or 'enroll' (set the app up)
+async function mfaStep(env, c) {
+  if (!c.lt) return 'login';
+  const age = now() - c.lt; const has = !!(await meta(env, 'totp:' + c.to));
+  if (age <= MFA_FRESH) return has ? 'need' : 'enroll';
+  if (has && age <= MFA_TRUST && (await mfaDayFails(env, c.to)) < MFA_DAY_TRIES) return 'need';
+  return 'login';
+}
 async function who(env, req, raw) {
   const c = await readToken(env, req, raw);
   if (!c) return { uid: null, to: null, admin: false };
@@ -146,7 +160,7 @@ async function who(env, req, raw) {
   const admin = !!(listed && c.adm && now() - c.adm < ADMIN_TTL && now() >= c.adm - 60000);
   const me = { uid: c.uid, to: c.to || null, admin };
   // a listed phone without the second step: the page shows the right next step (a fresh code, or the app code, or setting the app up)
-  if (listed && !admin) me.mfa = !c.lt || now() - c.lt > MFA_FRESH ? 'login' : (await meta(env, 'totp:' + c.to)) ? 'need' : 'enroll';
+  if (listed && !admin) me.mfa = c.legacy ? 'login' : await mfaStep(env, c);
   return me;
 }
 const accountUid = async (to) => 'u-' + (await sha256('lm-account:' + to)).slice(0, 22);
@@ -701,11 +715,13 @@ async function totpAt(secret, step) {
   const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)); const o = h[19] & 15;
   return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0');
 }
-// only a listed phone / email whose one-time code was used in the last 15 minutes reaches these
-async function mfaCaller(env, req) {
+// only a listed phone / email whose one-time code was used in the last 15 minutes reaches these;
+// the app's code (not its setup) is also taken from a trusted device (mfaStep 'need')
+async function mfaCaller(env, req, trusted) {
   const c = await readToken(env, req);
-  if (!c || !c.to || c.legacy || !(await admins(env)).includes(c.to) || !c.lt || now() - c.lt > MFA_FRESH) return null;
-  return c;
+  if (!c || !c.to || c.legacy || !(await admins(env)).includes(c.to) || !c.lt) return null;
+  if (now() - c.lt <= MFA_FRESH) return c;
+  return trusted && (await mfaStep(env, c)) === 'need' ? c : null;
 }
 const PENDING_TTL = 30 * 60000;
 const otpUri = (secret) => `otpauth://totp/LifeMovie:studio?secret=${secret}&issuer=LifeMovie&algorithm=SHA1&digits=6&period=30`;
@@ -724,7 +740,7 @@ async function mfaSetup(env, req) {
   return J({ ok: true, secret, uri: otpUri(secret) });
 }
 async function mfaVerify(env, req) {
-  const c = await mfaCaller(env, req);
+  const c = await mfaCaller(env, req, true);
   if (!c) return bad('forbidden', 403);
   const fails = await env.DB.prepare('SELECT COUNT(*) n FROM sendlog WHERE dest=? AND at>?').bind('mfafail:' + c.to, now() - MFA_FRESH).first();
   if (fails.n >= 5) return J({ ok: false, reason: 'tries' });

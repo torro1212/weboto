@@ -1,4 +1,4 @@
-// Login and studio tests: two-step studio login, studio session length, signing-key move, lockouts, SMS ceiling, lean answers.
+// Login and studio tests: two-step studio login, studio session length, trusted device, signing-key move, lockouts, SMS ceiling, lean answers.
 // Setup: bun build worker/index.js --target=node --format=esm --outfile=<dir>/worker.mjs, copy this file next to it, node auth-test.mjs
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
@@ -108,8 +108,36 @@ const F0 = await login('0505555555', (await anon()).token);
 assert.notEqual((await go('POST', '/api/mfa/setup', { tok: F0.token })).j.secret, OLD);
 
 // 6. security log lines carry no phone number
+// 7. trusted device: after the studio's 12 hours, the app's code alone reopens it for 30 days after the one-time code
+shift += 3600000;
+sql.prepare("UPDATE meta SET v='[\"0500000000\",\"0504444444\",\"0506666666\"]' WHERE k='admins'").run();
+const T0 = await login('0506666666', (await anon()).token); assert.equal(T0.mfa, 'enroll');
+const TS = (await go('POST', '/api/mfa/setup', { tok: T0.token })).j; shift += 31000;
+const T1 = (await go('POST', '/api/mfa', { tok: T0.token, body: { code: totp(TS.secret, step()) } })).j; assert.equal(T1.admin, true);
+shift += 13 * 3600000;
+const t1 = await me(T1.token); assert.equal(t1.admin, false); assert.equal(t1.mfa, 'need'); // no new SMS asked on this device
+const sendsBefore = sends;
+const T2 = (await go('POST', '/api/mfa', { tok: T1.token, body: { code: totp(TS.secret, step()) } })).j; assert.equal(T2.admin, true, JSON.stringify(T2));
+assert.equal(sends, sendsBefore); assert.equal((await me(T2.token)).admin, true);
+// the 30 days count from the one-time code, not from the last app code
+shift += 20 * 86400000; const t2 = await me(T2.token); assert.equal(t2.mfa, 'need');
+const T3 = (await go('POST', '/api/mfa', { tok: t2.token || T2.token, body: { code: totp(TS.secret, step()) } })).j; assert.equal(T3.admin, true);
+shift += 11 * 86400000;
+const t3 = await me(T3.token); assert.equal(t3.admin, false); assert.equal(t3.mfa, 'login');
+assert.equal((await go('POST', '/api/mfa', { tok: T3.token, body: { code: totp(TS.secret, step()) } })).status, 403);
+// a new one-time code makes the device trusted again; 5 wrong app codes in a day ask for the one-time code again
+const T4 = await login('0506666666', (await anon()).token); shift += 16 * 60000;
+assert.equal((await me(T4.token)).mfa, 'need');
+for (let i = 0; i < 5; i++) await go('POST', '/api/mfa', { tok: T4.token, body: { code: '000000' } });
+assert.equal((await me(T4.token)).mfa, 'login');
+shift += 31000; assert.equal((await go('POST', '/api/mfa', { tok: T4.token, body: { code: totp(TS.secret, step()) } })).status, 403);
+// setting the app up still needs a fresh one-time code
+sql.prepare("DELETE FROM meta WHERE k='totp:0506666666'").run();
+shift += 86400000; assert.equal((await me(T4.token)).mfa, 'login');
+assert.equal((await go('POST', '/api/mfa/setup', { tok: T4.token })).status, 403);
+
 const secLines = logs.filter((l) => l.includes('"sec"')); assert.ok(secLines.length > 3);
-for (const l of secLines) for (const ph of ['0500000000', '0501111111', '0502222222', '0503333333', '0504444444', '0505555555', '500000000']) assert.ok(!l.includes(ph), l);
+for (const l of secLines) for (const ph of ['0500000000', '0501111111', '0502222222', '0503333333', '0504444444', '0505555555', '0506666666', '500000000']) assert.ok(!l.includes(ph), l);
 assert.ok(secLines.some((l) => l.includes('login_fail') || l.includes('studio_open')));
 console.log = realLog; Date.now = realNow;
 console.log('auth passed');
