@@ -802,13 +802,11 @@ s.was{font-size:.6em;opacity:.65;font-weight:400;margin-inline-end:4px}
 .fh-cta .btn.ghost svg{width:14px;height:14px}
 .fh-cta .resume{flex-basis:100%;margin-top:4px}
 .fh-tag{position:absolute;top:10px;inset-inline-end:10px;z-index:2;background:rgba(255,255,255,.94);color:var(--navy);font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;pointer-events:none}
-.fh-sub{position:absolute;inset-inline:0;bottom:0;z-index:2;padding:26px 14px 12px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.72));color:#fff;text-align:center;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px}
+.film-hero .screen{isolation:isolate}
+.fh-sub{position:absolute;inset-inline:0;bottom:0;border-radius:0 0 12px 12px;z-index:2;padding:26px 14px 12px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.72));color:#fff;text-align:center;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px}
 .fh-ch{font-size:12px;font-weight:700;color:var(--navy);background:var(--gold2);padding:1px 9px;border-radius:999px}
 .fh-line{font-size:15px;font-weight:600;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.6);max-width:30em}
 @media(max-width:520px){.fh-line{font-size:14px}.fh-sub{padding:22px 10px 9px}}
-.fh-sub.in>span{animation:fhIn .45s ease-out}
-@keyframes fhIn{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.fh-sub.in>span{animation:none}}
 .screen.playing .fh-sub,.screen.playing .fh-tag{display:none}
 /* slideshow vs. film */
 .vs{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}

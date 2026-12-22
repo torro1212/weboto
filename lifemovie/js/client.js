@@ -137,7 +137,7 @@ window.LM = window.LM || {};
     v.addEventListener('timeupdate', () => {
       if (v.dataset.full) { box.hidden = true; return; }
       let i = 0; TRAILER_SUBS.forEach((x, k) => { if (v.currentTime >= x[0]) i = k; });
-      if (i === cur) return; cur = i; box.classList.remove('in'); void box.offsetWidth; ch.textContent = TRAILER_SUBS[i][1]; ln.textContent = TRAILER_SUBS[i][2]; box.classList.add('in');
+      if (i === cur) return; cur = i; ch.textContent = TRAILER_SUBS[i][1]; ln.textContent = TRAILER_SUBS[i][2];
     });
   }
 
