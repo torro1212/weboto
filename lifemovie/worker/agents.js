@@ -11,7 +11,8 @@
  *     so keyboard users never land on it);
  *   - the home page as Markdown for a client that asks for it (Accept: text/markdown) or that names itself as an AI assistant's
  *     fetcher in its user agent; people's browsers never do either;
- *   - well-known files: /llms.txt, /.well-known/ai-catalog.json (AI Catalog), /.well-known/mcp/server-card.json (MCP Server Card),
+ *   - well-known files: /llms.txt, /.well-known/poppy.json (Personal Agent Protocol 1.0, the file Meta's Muse looks for first),
+ *     /.well-known/ai-catalog.json (AI Catalog), /.well-known/mcp/server-card.json (MCP Server Card),
  *     /.well-known/api-catalog (RFC 9727), /openapi.json;
  *   - WebMCP tools registered in the page (/agents/webmcp.js) for browsers that support them.
  * What it offers: an MCP server (Streamable HTTP, stateless, JSON responses) at /mcp and a plain GET API under /agents/v1/.
@@ -125,7 +126,7 @@ export function businessInfo(cfg, o, t) {
     contact: { email: SUPPORT }, legal: { terms_he: TERMS, privacy_he: SITE + '/legal/privacy.md', accessibility_he: SITE + '/legal/accessibility.md', music_he: SITE + '/legal/music.md' },
     agent_interface: links(o), ordering: ordering() };
 }
-const links = (o) => ({ llms_txt: o + '/llms.txt', markdown_home: o + '/index.md', mcp_streamable_http: o + '/mcp', mcp_server_card: o + '/.well-known/mcp/server-card.json', ai_catalog: o + '/.well-known/ai-catalog.json',
+const links = (o) => ({ llms_txt: o + '/llms.txt', poppy: o + '/.well-known/poppy.json', markdown_home: o + '/index.md', mcp_streamable_http: o + '/mcp', mcp_server_card: o + '/.well-known/mcp/server-card.json', ai_catalog: o + '/.well-known/ai-catalog.json',
   openapi: o + '/openapi.json', api_catalog: o + '/.well-known/api-catalog', rest: { business: o + '/agents/v1/business', packages: o + '/agents/v1/packages', quote: o + '/agents/v1/quote{?package,extra_minutes,song,dreams}', recommend: o + '/agents/v1/recommend{?film_minutes,photos,narration,family_greetings,trailer,revision_rounds,personal_song,dreams,budget_ils,event_date}' } });
 
 /* ---------- Markdown ---------- */
@@ -143,7 +144,7 @@ export function homeMd(cfg, o, t) {
   return `# LifeMovie · כשהחיים הופכים לסרט\n\n> סרט אמיתי על החיים של מי שאתם אוהבים. Personal life-story films made to order for customers in Israel, from a family's photos and memories. ${VAT}\n\n${agentSection(o)}\n## What it is\n\nלא מצגת תמונות. סרט עם עלילה שנכתבת מהזיכרונות שלכם, פרקים לפי תחנות החיים, סצנות משוחזרות ומוזיקה מקורית.\n\nOccasions: ${C.events.map((e) => e.label).join(' · ')}\n\n## Packages (live)\n\n${pkgLines(cfg, t)}\n\n## Extras\n\n${extraLines(cfg)}\n\n${launchLine(t)}## How it works\n\n${C.clientSteps.map((s, i) => `${i + 1}. ${s.label}`).join('\n')}\n\nMade with AI tools alongside the studio: narration is an AI voice; music and songs are made with AI. Contact: ${SUPPORT}. Terms: ${TERMS}\n`;
 }
 export function llmsTxt(cfg, o, t) {
-  return `# LifeMovie\n\n> Personal life-story films made to order for customers in Israel (Hebrew), from a family's photos and memories: a gift for a birthday, retirement, anniversary or a tribute. This file points AI agents to a dedicated read-only interface with the live packages and prices that customers see on the site.\n\n${VAT} Ordering and payment happen only on the site, by the customer, after sign-in; agents cannot order or pay here.\n\n## Agent interface\n\n- [MCP server](${o}/mcp): Streamable HTTP, JSON-RPC over POST, no auth. Tools: get_business_info, list_packages, get_price_quote, recommend_package\n- [MCP server card](${o}/.well-known/mcp/server-card.json)\n- [Business info, JSON](${o}/agents/v1/business): what the business offers, occasions, packages, extras, discount, contact, legal\n- [Packages and prices, JSON](${o}/agents/v1/packages): add ?format=md for Markdown\n- [Price quote](${o}/agents/v1/quote?package=classic&extra_minutes=2&song=1): params package (story|classic|premiere), extra_minutes (0-${EXTRA_MAX('minute')}), song (0|1), dreams (0-${EXTRA_MAX('dream')})\n- [Package matching](${o}/agents/v1/recommend?film_minutes=8&photos=70&narration=1&event_date=2027-02-15): params film_minutes, photos, narration, family_greetings, trailer, revision_rounds, personal_song, dreams, budget_ils, event_date (YYYY-MM-DD)\n- [OpenAPI](${o}/openapi.json)\n\n## Packages right now\n\n${pkgLines(cfg, t)}\n\n## Extras\n\n${extraLines(cfg)}\n\n${launchLine(t)}## Optional\n\n- [Home page as Markdown](${o}/index.md)\n- [Terms (Hebrew)](${TERMS})\n- [Privacy (Hebrew)](${SITE}/legal/privacy.md)\n- [Order on the site (for the customer)](${SITE}/#start)\n`;
+  return `# LifeMovie\n\n> Personal life-story films made to order for customers in Israel (Hebrew), from a family's photos and memories: a gift for a birthday, retirement, anniversary or a tribute. This file points AI agents to a dedicated read-only interface with the live packages and prices that customers see on the site.\n\n${VAT} Ordering and payment happen only on the site, by the customer, after sign-in; agents cannot order or pay here.\n\n## Agent interface\n\n- [MCP server](${o}/mcp): Streamable HTTP, JSON-RPC over POST, no auth. Tools: get_business_info, list_packages, get_price_quote, recommend_package\n- [MCP server card](${o}/.well-known/mcp/server-card.json)\n- [Business info, JSON](${o}/agents/v1/business): what the business offers, occasions, packages, extras, discount, contact, legal\n- [Packages and prices, JSON](${o}/agents/v1/packages): add ?format=md for Markdown\n- [Price quote](${o}/agents/v1/quote?package=classic&extra_minutes=2&song=1): params package (story|classic|premiere), extra_minutes (0-${EXTRA_MAX('minute')}), song (0|1), dreams (0-${EXTRA_MAX('dream')})\n- [Package matching](${o}/agents/v1/recommend?film_minutes=8&photos=70&narration=1&event_date=2027-02-15): params film_minutes, photos, narration, family_greetings, trailer, revision_rounds, personal_song, dreams, budget_ils, event_date (YYYY-MM-DD)\n- [OpenAPI](${o}/openapi.json)\n- [Personal Agent Protocol file](${o}/.well-known/poppy.json): for personal agents such as Muse\n\n## Packages right now\n\n${pkgLines(cfg, t)}\n\n## Extras\n\n${extraLines(cfg)}\n\n${launchLine(t)}## Optional\n\n- [Home page as Markdown](${o}/index.md)\n- [Terms (Hebrew)](${TERMS})\n- [Privacy (Hebrew)](${SITE}/legal/privacy.md)\n- [Order on the site (for the customer)](${SITE}/#start)\n`;
 }
 const quoteMd = (q) => (!q.ok ? `Unknown package. Valid: ${q.valid_packages.join(', ')}` : `# Price quote · LifeMovie\n\n- Package **${q.package.name_he}** (\`${q.package.id}\`): ${money(q.package.price_ils)}\n${q.extras.map((e) => `- ${e.name_he}: ${money(e.price_ils)}`).join('\n')}${q.extras.length ? '\n' : ''}- List total: ${money(q.list_total_ils)}\n${q.launch_discount_ils ? `- Launch discount ${q.launch_discount.percent}% (payment page opened until ${q.launch_discount.ends_israel_time} Israel time): −${money(q.launch_discount_ils)}\n` : ''}- **Total now: ${money(q.total_now_ils)}** (final, no VAT added)\n\n${q.price_is_final_at} Ordering: ${q.how_to_order.where} (the customer signs in and pays there).\n`);
 const recMd = (r) => `# Package match · LifeMovie\n\n${r.summary}\n\n${r.options.map((o) => `## ${o.name_he} (\`${o.package_id}\`)${o.package_id === r.recommended ? ' · recommended' : ''}\n\n- Total now: ${money(o.quote.total_now_ils)} (list ${money(o.quote.list_total_ils)})\n- Meets the needs: ${o.meets_needs ? 'yes' : 'no: ' + o.missing.join('; ')}\n${o.notes.length ? `- ${o.notes.join('; ')}\n` : ''}${o.timing ? `- Timing: ${o.timing.note}\n` : ''}${o.within_budget === false ? '- Above the budget\n' : ''}`).join('\n')}\nOrdering: ${r.how_to_order.where} (the customer signs in and pays there).\n`;
@@ -197,6 +198,19 @@ async function mcp(req, env, o, deps) {
 const serverCard = (o) => ({ $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json', name: 'il.co.lifemovie/catalog', version: VERSION, title: 'LifeMovie',
   description: 'Live packages, prices and package matching for LifeMovie life-story films (read-only)', websiteUrl: SITE,
   icons: [{ src: SITE + '/media/brand/icon.png', mimeType: 'image/png' }], remotes: [{ type: 'streamable-http', url: o + '/mcp', supportedProtocolVersions: MCP_VERSIONS }] });
+// Personal Agent Protocol 1.0 (personalagentprotocol.org, section 3): the discovery file a personal agent such as Meta's Muse reads
+// first on any site. No sign-in is offered to agents (no auth block), so it lists only signed-out ways in: the MCP server and the
+// OpenAPI description (both read-only, no key) and the website as an ordinary signed-out visitor. organization.domain must equal
+// the host that served the file, so it follows the request (lifemovie.co.il, www.lifemovie.co.il, or a test host).
+export const poppy = (url) => { const o = url.origin; return {
+  protocol_version: '1.0',
+  organization: { name: 'LifeMovie', domain: url.host.toLowerCase(), logo_uri: SITE + '/media/brand/icon.png' },
+  apis: [
+    { type: 'mcp', url: o + '/mcp', description: 'Read-only MCP server (Streamable HTTP, no sign-in): what LifeMovie offers, the live packages and prices customers see, price quotes and package matching. It cannot order or pay.' },
+    { type: 'openapi', url: o + '/openapi.json', description: 'The same read-only interface as plain GET endpoints with JSON or Markdown answers. Start with ' + o + '/agents/v1/business.' },
+  ],
+  web: {},
+}; };
 const aiCatalog = (o) => ({ specVersion: '1.0', entries: [
   { identifier: 'urn:air:lifemovie.co.il:mcp:catalog', type: 'application/mcp-server-card+json', url: o + '/.well-known/mcp/server-card.json' },
   { identifier: 'urn:air:lifemovie.co.il:openapi:agents-v1', type: 'application/openapi+json', url: o + '/openapi.json' },
@@ -224,7 +238,7 @@ const WEBMCP = `// LifeMovie: WebMCP tools for browser AI agents (read-only). No
 const webmcpJs = () => WEBMCP.replace('__TOOLS__', JSON.stringify(TOOLS.map((x) => ({ name: x.name, title: x.title, description: x.description, inputSchema: x.inputSchema, path: x.path }))));
 
 /* ---------- the home page, with the hints added (nothing a person sees changes) ---------- */
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id', 'access-control-expose-headers': 'mcp-protocol-version, mcp-session-id' };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id, poppy-session', 'access-control-expose-headers': 'mcp-protocol-version, mcp-session-id' };
 const SEC = { 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000; includeSubDomains' };
 const json = (b, s = 200, h = {}) => new Response(JSON.stringify(b, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...CORS, ...h } });
 const text = (b, type = 'text/markdown', s = 200, h = {}) => new Response(b, { status: s, headers: { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...CORS, ...h } });
@@ -259,7 +273,7 @@ export const AI_UA = /(ChatGPT-User|OAI-SearchBot|GPTBot|Claude-User|Claude-Sear
 async function home(req, env, url, deps) {
   const o = url.origin; const t = deps.now();
   const cfg = await cfgOf(env, deps.getDoc).catch(() => null);
-  if (cfg && (prefersMarkdown(req.headers.get('accept')) || AI_UA.test(req.headers.get('user-agent') || ''))) return text(homeMd(cfg, o, t), 'text/markdown', 200, { vary: 'Accept, User-Agent', link: linkHeader() });
+  if (cfg && (prefersMarkdown(req.headers.get('accept')) || AI_UA.test(req.headers.get('user-agent') || '') || req.headers.has('x-personal-agent-id') || req.headers.has('poppy-session'))) return text(homeMd(cfg, o, t), 'text/markdown', 200, { vary: 'Accept, User-Agent', link: linkHeader() });
   const res = await env.ASSETS.fetch(req);
   if (!res.ok || !(res.headers.get('content-type') || '').includes('text/html') || typeof HTMLRewriter === 'undefined' || !cfg) return res;
   const h = new Headers(res.headers); h.set('link', linkHeader()); h.append('vary', 'Accept, User-Agent'); h.delete('content-length'); h.delete('etag');
@@ -289,6 +303,7 @@ export async function agentsRoute(req, env, url, deps) {
   const o = url.origin; const t = deps.now();
   if (p === '/' || p === '/index.html') return home(req, env, url, deps);
   if (p === '/mcp/server-card' || p === '/.well-known/mcp/server-card.json' || p === '/.well-known/mcp' || p === '/.well-known/mcp.json') return json(serverCard(o), 200, { 'content-type': 'application/mcp-server-card+json', 'cache-control': 'public, max-age=300' });
+  if (p === '/.well-known/poppy.json') return json(poppy(url), 200, { 'cache-control': 'public, max-age=300' });
   if (p === '/.well-known/ai-catalog.json') return json(aiCatalog(o), 200, { 'content-type': 'application/ai-catalog+json', 'cache-control': 'public, max-age=300' });
   if (p === '/.well-known/api-catalog') return json(apiCatalog(o), 200, { 'content-type': 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"' });
   if (p === '/openapi.json' || p === '/.well-known/openapi.json') return json(openapi(o), 200, { 'content-type': 'application/openapi+json' });

@@ -1,0 +1,11 @@
+// The prototype of the agent interface (round 2). Deployed by Workers Builds from branch claude/project-thread-j6yalf, folder
+// lifemovie-agents. dist/proto.js is built from proto.js with tools/build-proto.mjs (it bundles lifemovie/worker/agents.js, the
+// module the live site runs). No bindings: it reads the live site over HTTPS and can only read.
+{
+  "name": "lifemovie-agents-lab",
+  "main": "dist/proto.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true } }
+}

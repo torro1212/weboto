@@ -32,6 +32,22 @@ sql.prepare('INSERT INTO docs(path,parent,data,updated) VALUES(?,?,?,?)').run('c
 const before = rows();
 
 // prices: every combination, before / during / after the launch window, equal to what the payment page charges (pricing.js + launchOff)
+await ok('Personal Agent Protocol file: version 1.0, domain = the host that served it, read-only ways in only', async () => {
+  for (const host of ['lifemovie.co.il', 'www.lifemovie.co.il']) {
+    const r = await W.fetch(new Request('https://' + host + '/.well-known/poppy.json', { headers: { 'user-agent': 'Muse-PersonalAgent/0.3', accept: 'application/json', 'x-personal-agent-id': 'muse-poppy' } }), env);
+    assert.equal(r.status, 200); const j = await r.json();
+    assert.equal(j.protocol_version, '1.0'); assert.equal(j.organization.domain, host); assert.equal(j.organization.name, 'LifeMovie');
+    assert.equal(j.auth, undefined); // no sign-in for agents
+    assert.deepEqual(j.apis.map((x) => x.type).sort(), ['mcp', 'openapi']);
+    for (const x of j.apis) assert.ok(x.url.startsWith('https://' + host + '/'), x.url);
+    assert.deepEqual(j.web, {}); // the website, as an ordinary signed-out visitor
+    const all = JSON.stringify(j); assert.ok(!/http:\/\//.test(all)); // every URL is HTTPS (spec section 3)
+  }
+  const m = await go('GET', '/', { headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/156', 'x-personal-agent-id': 'muse-poppy', accept: 'text/html' } });
+  assert.ok(m.h.get('content-type').startsWith('text/markdown')); // a personal agent that names itself gets the Markdown home
+  const mc = await go('POST', '/mcp', { headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'poppy-session': 'x.y.z' }, body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'muse', version: '0' } } } });
+  assert.equal(mc.status, 200); assert.equal(mc.j.result.protocolVersion, '2025-06-18'); // takes the Session header, signed out
+});
 await ok('quote = payment-page price for every package and extra, in and out of the launch window', async () => {
   const L = C.launch; const times = [L.start - 1000, L.start, L.start + 3600e3, L.end - 1000, L.end, L.end + 86400e3];
   for (const t of times) for (const p of C.packages) for (const m of [0, 1, 3, 10, 11]) for (const s of [0, 1]) for (const d of [0, 1, 7, 30, 31]) {
@@ -84,7 +100,7 @@ await ok('well-known documents and llms.txt', async () => {
   const ac = await go('GET', '/.well-known/ai-catalog.json'); assert.equal(ac.j.entries[0].type, 'application/mcp-server-card+json');
   const ap = await go('GET', '/.well-known/api-catalog'); assert.ok(ap.j.linkset.length >= 1);
   const oa = await go('GET', '/openapi.json'); assert.equal(oa.j.openapi, '3.1.0');
-  assert.equal((await go('GET', '/.well-known/poppy.json')).status, 404); // unknown well-known paths: 404, never the app's page
+  assert.equal((await go('GET', '/.well-known/nothing-here.json')).status, 404); // unknown well-known paths: 404, never the app's page
   const wm = await go('GET', '/agents/webmcp.js'); assert.match(wm.t, /registerTool/);
 });
 
