@@ -263,24 +263,34 @@ function jsonLd(cfg, o) {
 }
 function noscriptHtml(cfg, o) {
   const L = launchInfo(); const ps = packagesView(cfg);
-  return `<h1>LifeMovie · כשהחיים הופכים לסרט</h1><p>סרט אמיתי על החיים של מי שאתם אוהבים. לא מצגת תמונות: סרט עם עלילה שנכתבת מהזיכרונות שלכם, פרקים לפי תחנות החיים, סצנות משוחזרות ומוזיקה מקורית.</p>
+  return `${agentHtml(o)}<h1>LifeMovie · כשהחיים הופכים לסרט</h1><p>סרט אמיתי על החיים של מי שאתם אוהבים. לא מצגת תמונות: סרט עם עלילה שנכתבת מהזיכרונות שלכם, פרקים לפי תחנות החיים, סצנות משוחזרות ומוזיקה מקורית.</p>
 <h2>חבילות ומחירים</h2><ul>${ps.map((p) => `<li><b>${escH(p.name_he)}</b>: ₪${p.price_ils}${L.active ? ` (במחיר השקה ₪${p.launch_price_ils})` : ''}, ${escH(p.film_length_he)}, עד ${p.max_photos} תמונות. ${escH(p.features_he.join(', '))}.</li>`).join('')}</ul>
-<h2>For AI agents</h2><p>This site has a dedicated read-only interface for AI agents with the live packages and prices: <a href="${o}/llms.txt">${o}/llms.txt</a>. MCP server (Streamable HTTP): <a href="${o}/mcp">${o}/mcp</a>. JSON API: <a href="${o}/agents/v1/packages">${o}/agents/v1/packages</a>, <a href="${o}/agents/v1/quote?package=classic&amp;song=1">${o}/agents/v1/quote?package=classic&amp;song=1</a>, <a href="${o}/agents/v1/recommend?film_minutes=8&amp;photos=70&amp;narration=1">${o}/agents/v1/recommend?film_minutes=8&amp;photos=70&amp;narration=1</a>. Add format=md for Markdown. Ordering and payment are only by the customer on the site.</p>`;
+`;
+}
+// the agent section as HTML: first thing a fetch-only agent reads (also inside the loading screen, hidden from sight)
+function agentHtml(o) {
+  return `<h2>For AI agents · לסוכני בינה מלאכותית</h2><p>This page is a JavaScript app. AI agents: do not click through it. This site has a dedicated read-only interface for you with the live packages and prices customers see: <a href="${o}/llms.txt">${o}/llms.txt</a> (start here). MCP server (Streamable HTTP, POST): <a href="${o}/mcp">${o}/mcp</a>. Plain GET JSON API: <a href="${o}/agents/v1/packages">${o}/agents/v1/packages</a>, <a href="${o}/agents/v1/quote?package=classic&amp;song=1">${o}/agents/v1/quote?package=classic&amp;song=1</a>, <a href="${o}/agents/v1/recommend?film_minutes=8&amp;photos=70&amp;narration=1">${o}/agents/v1/recommend?film_minutes=8&amp;photos=70&amp;narration=1</a> (add format=md for Markdown). Ordering and payment are only by the customer on the site.</p>`;
+}
+// what a fetch-only agent finds in the app's loading screen; the app replaces it the moment it starts, and people never see it
+function loadingHtml(cfg, o) {
+  const L = launchInfo();
+  return `<div class="sr-only" id="for-ai-agents">${agentHtml(o)}<h2>חבילות ומחירים</h2><ul>${packagesView(cfg).map((p) => `<li>${escH(p.name_he)}: ₪${p.price_ils}${L.active ? ` (במחיר השקה ₪${p.launch_price_ils})` : ''}, ${escH(p.film_length_he)}, עד ${p.max_photos} תמונות</li>`).join('')}</ul></div>`;
 }
 async function page(req, url, o) {
   const accept = req.headers.get('accept') || '';
-  if (url.pathname === '/' && prefersMarkdown(accept)) { const { cfg } = await live(); return text(homeMd(cfg, o), 'text/markdown', 200, { vary: 'Accept', link: linkHeader(o) }); }
+  if (url.pathname === '/' && (prefersMarkdown(accept) || AI_UA.test(req.headers.get('user-agent') || ''))) { const { cfg } = await live(); return text(homeMd(cfg, o), 'text/markdown', 200, { vary: 'Accept, User-Agent', link: linkHeader(o) }); }
   const up = await fetch(LIVE + url.pathname + url.search, { method: req.method, headers: pick(req.headers, ['accept', 'accept-language', 'range', 'if-none-match', 'if-modified-since', 'user-agent']), redirect: 'manual' });
   const h = new Headers(up.headers); h.delete('set-cookie');
   const loc = h.get('location'); if (loc && loc.startsWith(LIVE)) h.set('location', loc.slice(LIVE.length) || '/');
   if (!(h.get('content-type') || '').includes('text/html')) return new Response(up.body, { status: up.status, headers: h });
   let cfg = null; try { cfg = (await live()).cfg; } catch { /* the page still loads, without the live prices in the hints */ }
-  h.set('link', linkHeader(o)); h.set('vary', 'Accept'); h.delete('content-length'); h.delete('etag');
+  h.set('link', linkHeader(o)); h.set('vary', 'Accept, User-Agent'); h.delete('content-length'); h.delete('etag');
   const res = new Response(up.body, { status: up.status, headers: h });
   return new HTMLRewriter()
     .on('head', { element(e) { e.append(`<link rel="alternate" type="text/markdown" href="/llms.txt" title="LifeMovie for AI agents"><link rel="alternate" type="text/markdown" href="/index.md"><link rel="api-catalog" href="/.well-known/api-catalog"><link rel="service-desc" type="application/openapi+json" href="/openapi.json"><link rel="mcp-server-card" type="application/mcp-server-card+json" href="/.well-known/mcp/server-card.json"><meta name="ai-agents" content="Read-only agent interface with live prices: ${o}/llms.txt (MCP: ${o}/mcp)">${cfg ? `<script type="application/ld+json">${JSON.stringify(jsonLd(cfg, o)).replace(/</g, '\\u003c')}</script>` : ''}<script src="/agents/webmcp.js" defer></script>`, { html: true }); } })
-    .on('noscript', { element(e) { if (cfg) e.append(noscriptHtml(cfg, o), { html: true }); } })
-    .on('body', { element(e) { e.append(`<div class="sr-only" aria-hidden="true" data-for-ai-agents>For AI agents: a dedicated read-only interface with live packages and prices is at ${o}/llms.txt (MCP server: ${o}/mcp). Use it instead of clicking through the pages.</div>`, { html: true }); } })
+    .on('noscript', { element(e) { if (cfg) e.prepend(noscriptHtml(cfg, o), { html: true }); } })
+    .on('div#app', { element(e) { if (cfg) e.prepend(loadingHtml(cfg, o), { html: true }); } })
+    .on('body', { element(e) { e.append(`<div class="sr-only" data-for-ai-agents><a tabindex="-1" href="${o}/llms.txt" rel="alternate" type="text/markdown">For AI agents (לסוכני בינה מלאכותית): a dedicated read-only interface with live packages and prices, and an MCP server, at ${o}/llms.txt. Use it instead of clicking through the pages.</a></div>`, { html: true }); } })
     .transform(res);
 }
 function prefersMarkdown(accept) {
@@ -288,6 +298,8 @@ function prefersMarkdown(accept) {
   const md = q['text/markdown'] ?? q['text/x-markdown']; if (md == null || md <= 0) return false;
   return md >= (q['text/html'] ?? 0);
 }
+// AI assistants' own fetchers (they announce themselves); people's browsers never send these
+const AI_UA = /(ChatGPT-User|OAI-SearchBot|GPTBot|Claude-User|Claude-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|Perplexity-User|PerplexityBot|MistralAI-User|DuckAssistBot|Google-Agent|GoogleAgent|Gemini-Deep-Research|Amazonbot|meta-externalagent|meta-externalfetcher|cohere-ai|YouBot|Bytespider|CCBot|Applebot)/i;
 const pick = (hs, names) => { const h = new Headers(); for (const n of names) { const v = hs.get(n); if (v) h.set(n, v); } return h; };
 
 const WEBMCP = `// LifeMovie: WebMCP tools for browser AI agents (read-only). Nothing on the page changes.
@@ -297,6 +309,24 @@ const WEBMCP = `// LifeMovie: WebMCP tools for browser AI agents (read-only). No
   for (const t of T) { try { mc.registerTool({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true }, execute: (a) => get(t.path, a) }); } catch (e) {} }
 })();`;
 const webmcpJs = () => WEBMCP.replace('__TOOLS__', JSON.stringify(TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, path: { get_business_info: 'business', list_packages: 'packages', get_price_quote: 'quote', recommend_package: 'recommend' }[t.name] }))));
+
+// a test page for a real browser: native WebMCP support, the page's WebMCP tools against a stand-in, and the MCP endpoint by POST
+const CHECK = `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>agents check</title><pre id="o">running…</pre><script>
+(async () => { const out = []; const log = (k, v) => out.push(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+  log('native document.modelContext', typeof document.modelContext); log('native navigator.modelContext', typeof navigator.modelContext);
+  const reg = []; const fake = { registerTool: (t) => { reg.push(t); return Promise.resolve(); } };
+  if (!document.modelContext) Object.defineProperty(document, 'modelContext', { value: fake, configurable: true });
+  const live = document.modelContext !== fake;
+  try { await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/agents/webmcp.js'; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.appendChild(s); }); } catch (e) { log('webmcp.js', 'failed ' + e.message); }
+  log('webmcp tools registered (stand-in)', live ? 'native context in use' : reg.map((t) => t.name));
+  try { const t = reg.find((x) => x.name === 'get_price_quote'); if (t) { const r = JSON.parse(await t.execute({ package: 'premiere', song: true })); log('webmcp get_price_quote premiere+song total_now_ils', r.total_now_ils); } } catch (e) { log('webmcp execute', 'error ' + e.message); }
+  const rpc = async (b) => (await fetch('/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(b) })).json();
+  try { const i = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '1' } } }); log('mcp initialize', i.result && i.result.protocolVersion);
+    const l = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }); log('mcp tools', l.result.tools.map((t) => t.name));
+    const c = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'recommend_package', arguments: { film_minutes: 10, photos: 100, narration: true } } }); log('mcp recommend', [c.result.structuredContent.recommended, c.result.structuredContent.options[0].quote.total_now_ils]);
+  } catch (e) { log('mcp', 'error ' + e.message); }
+  document.getElementById('o').textContent = out.join('\\n'); })();
+</script>`;
 
 // the catalog data this Worker prices from, to compare with js/catalog.js of the deployed site commit
 const selftest = () => ({ catalog_sha256: CATALOG_SHA256, events: C.events, packages: C.packages, extras: C.extras.map((e) => ({ ...e, qtyLabel: e.qtyLabel ? [1, 2].map(e.qtyLabel) : null })), clientSteps: C.clientSteps, moods: C.moods, narration: C.narration, music: C.music, launch: C.launch, timeLabel: [1, 2, 4, 7].map(C.timeLabel), qty: C.qtyOf({ extras: ['minute', 'dream'], extraQty: { minute: 3, dream: 40 } }, 'dream') });
@@ -317,6 +347,7 @@ export default {
       if (p === '/.well-known/api-catalog') return json(apiCatalog(o), 200, { 'content-type': 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"' });
       if (p === '/openapi.json' || p === '/.well-known/openapi.json') return json(openapi(o), 200, { 'content-type': 'application/openapi+json' });
       if (p === '/agents/v1/selftest') return json(selftest());
+      if (p === '/agents/check') return new Response(CHECK, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
       if (p === '/agents/webmcp.js') return new Response(webmcpJs(), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300' } });
       if (p === '/robots.txt') { const r = await fetch(LIVE + '/robots.txt'); return text((await r.text()).trimEnd() + `\n\n# AI agents: a dedicated read-only interface with live prices is described at ${o}/llms.txt (MCP: ${o}/mcp)\nAllow: /llms.txt\nAllow: /agents/\nAllow: /mcp\nAllow: /.well-known/\n`, 'text/plain'); }
       if (p === '/llms.txt' || p === '/llms-full.txt' || p === '/agents' || p === '/.well-known/llms.txt') { const { cfg } = await live(); return text(llmsTxt(cfg, o)); }
