@@ -105,9 +105,11 @@ window.LM = window.LM || {};
     [8, 'תחנה 8', 'חופש בים', '1999', 112.4, 'בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה. כל הקיץ.'],
     [13, 'תחנה אחרונה', 'שבעים', '2026', 162, 'ובתחנה השבעים, כל הנוסעים שלו חיכו לו. מזל טוב, יוסי.'],
   ];
+  // his short vertical clips (Dec 22), with sound on tap: [file in media/promo, caption, length]
+  const PROMO = [['slideshow', 'אחרי כל מה שעברו בחיים, עכשיו גם מצגת?', '0:21'], ['old-photos', 'מהתמונות הישנות לסרט אמיתי', '0:21'], ['grandpa', 'מה עוד לא סיפרת לי, סבא?', '0:26'], ['birthday', 'סרט יום הולדת אישי', '0:25']];
   // the silent trailer on the home page shows which chapter it is in and a line of the narration, so it reads as a film with a story
   const TRAILER_SUBS = [
-    [0, 'פתיחה · 2026', 'תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.'],
+    [0, 'פתיחה', 'תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.'],
     [3.1, 'חיפה · 1963', 'בגיל שבע הוא כבר שלט בכל רחוב בשכונה.'],
     [7.2, 'הדייט הראשון · 1978', 'בדייט הראשון עם רונית הוא שפך קפה על כל השולחן.'],
     [11.3, 'החתונה · 1980', 'הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו.'],
@@ -118,6 +120,17 @@ window.LM = window.LM || {};
     [26.4, 'רגע של שקט · 2025', 'הנסיעה הכי יפה הייתה ביחד.'],
     [29.3, 'שבעים · 2026', 'ובתחנה השבעים, כל הנוסעים שלו חיכו לו.'],
   ];
+  // the create-film button stays at the bottom of the screen once the first screen's button has scrolled away, down to the end of the page
+  function dock() {
+    const d = ui.$('[data-dock]'), cta = ui.$('.fh-cta'); if (!d || !cta || !('IntersectionObserver' in window)) return;
+    const a = d.querySelector('a');
+    const io = new IntersectionObserver(([en]) => {
+      if (!document.body.contains(d)) return io.disconnect();
+      const on = !en.isIntersecting && en.boundingClientRect.top < 0;
+      d.classList.toggle('on', on); d.setAttribute('aria-hidden', String(!on)); a.tabIndex = on ? 0 : -1; document.body.classList.toggle('has-dock', on);
+    }, { threshold: 0 });
+    io.observe(cta);
+  }
   function trailerSubs() {
     const v = ui.$('video.trailer'), ch = ui.$('[data-fhch]'), ln = ui.$('[data-fhline]'), box = ui.$('[data-fhsub]'); if (!v || !ch || !ln) return;
     let cur = 0;
@@ -151,7 +164,7 @@ window.LM = window.LM || {};
           <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון סרט לדוגמה: יוסי, הנהג של החיים, 4:10</span>
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
             <span class="fh-tag" aria-hidden="true">סרט לדוגמה · יוסי, יום הולדת 70</span>
-            <div class="fh-sub" aria-hidden="true" data-fhsub><span class="fh-ch" data-fhch>פתיחה · 2026</span><span class="fh-line" data-fhline>תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.</span></div>
+            <div class="fh-sub" aria-hidden="true" data-fhsub><span class="fh-ch" data-fhch>פתיחה</span><span class="fh-line" data-fhline>תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.</span></div>
           </div>
           <button type="button" class="tr-pause" data-trpause aria-pressed="false" aria-label="עצירת הווידאו המתנגן ברקע">${ic('pause', 's')}</button></div>
         </div>
@@ -167,6 +180,14 @@ window.LM = window.LM || {};
         <div class="vs" role="table" aria-label="מצגת תמונות מול סרט של LifeMovie">
           <div class="vs-row vs-head" role="row"><span role="columnheader">מצגת תמונות</span><span role="columnheader">סרט של LifeMovie</span></div>
           ${[['תמונות אחת אחרי השנייה', 'סיפור עם התחלה, אמצע וסוף, בפרקים לפי תחנות החיים'], ['שיר ברקע', 'קריינות או כתוביות שמספרות את הסיפור, עם הרגעים המצחיקים והמרגשים'], ['רק מה שצולם', 'גם רגעים שאין להם תמונה, משוחזרים כסצנה מהסיפור'], ['אותה תבנית לכולם', 'תסריט אישי, עם הבדיחות והכינויים של המשפחה']].map(([a, b]) => `<div class="vs-row" role="row"><span role="cell" class="vs-no">${ic('x', 's')}<span>${a}</span></span><span role="cell" class="vs-yes">${ic('check', 's')}<span>${b}</span></span></div>`).join('')}
+        </div>
+      </div></section>
+
+      <section class="band promo-band" id="clips"><div class="wrap">
+        <div class="sec-head center"><h2>צפו בפחות מחצי דקה</h2><p>ארבעה סרטונים קצרים שמראים מה מקבלים. לחצו לצפייה עם קול.</p></div>
+        <div class="clips">${PROMO.map(([id, t, len]) => `
+          <figure class="clip" data-clip="${id}"><div class="clip-v" role="button" tabindex="0"><span class="sr-only">ניגון: ${t}, </span><img src="media/promo/${id}.jpg" alt="" loading="lazy" width="432" height="768"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span></div>
+            <figcaption>${t}</figcaption></figure>`).join('')}
         </div>
       </div></section>
 
@@ -230,7 +251,7 @@ window.LM = window.LM || {};
         <p>מתחילים עכשיו, הכול נשמר תוך כדי, ואחרי אימות הנייד ממשיכים גם ממכשיר אחר.</p>
         <a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a>
       </div></section>
-    </main>` + footer();
+    </main>` + footer() + `<div class="cta-dock" data-dock aria-hidden="true"><a class="btn lg" href="#start" tabindex="-1">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>`;
     // behaviour
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     // films play in place: the card turns into a player; any other playing video pauses
@@ -245,7 +266,18 @@ window.LM = window.LM || {};
       v.play().catch(() => {});
     };
     ui.$$('.film .th').forEach((th) => { th.addEventListener('click', () => { if (!th.classList.contains('playing')) playFilm(th.closest('.film')); }); th.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !th.classList.contains('playing')) { e.preventDefault(); playFilm(th.closest('.film')); } }); });
-    trailer(); trailerSubs();
+    trailer(); trailerSubs(); dock();
+    // the short clips play in place, with sound; one video at a time
+    const playClip = (fig) => {
+      const box = fig.querySelector('.clip-v'); let v = box.querySelector('video');
+      if (!v) {
+        v = document.createElement('video'); v.controls = true; v.playsInline = true; v.preload = 'auto'; v.poster = box.querySelector('img').src; v.src = 'media/promo/' + fig.dataset.clip + '.mp4';
+        box.classList.add('playing'); box.removeAttribute('role'); box.removeAttribute('tabindex'); box.innerHTML = ''; box.appendChild(v); v.setAttribute('aria-label', 'נגן: ' + fig.querySelector('figcaption').textContent); v.focus({ preventScroll: true });
+        v.addEventListener('play', () => ui.$$('video').forEach((o) => { if (o !== v && !o.paused) { if (o.classList.contains('trailer') && !o.dataset.full) o.dataset.hold = '1'; o.pause(); } }));
+      }
+      v.play().catch(() => {});
+    };
+    ui.$$('.clip-v').forEach((b) => { b.addEventListener('click', () => { if (!b.classList.contains('playing')) playClip(b.closest('.clip')); }); b.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !b.classList.contains('playing')) { e.preventDefault(); playClip(b.closest('.clip')); } }); });
     ui.$$('.ch[data-at]').forEach((b) => b.addEventListener('click', () => playYossi(+b.dataset.at)));
     // text transcript of each film (narration + on-screen titles) for people who can't hear or see the video
     ui.$$('details[data-tr]').forEach((d) => d.addEventListener('toggle', async () => {

@@ -806,9 +806,9 @@ s.was{font-size:.6em;opacity:.65;font-weight:400;margin-inline-end:4px}
 .fh-ch{font-size:12px;font-weight:700;color:var(--navy);background:var(--gold2);padding:1px 9px;border-radius:999px}
 .fh-line{font-size:15px;font-weight:600;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.6);max-width:30em}
 @media(max-width:520px){.fh-line{font-size:14px}.fh-sub{padding:22px 10px 9px}}
-.fh-sub.in{animation:fhIn .45s ease-out}
-@keyframes fhIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.fh-sub.in{animation:none}}
+.fh-sub.in>span{animation:fhIn .45s ease-out}
+@keyframes fhIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.fh-sub.in>span{animation:none}}
 .screen.playing .fh-sub,.screen.playing .fh-tag{display:none}
 /* slideshow vs. film */
 .vs{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
@@ -836,3 +836,20 @@ s.was{font-size:.6em;opacity:.65;font-weight:400;margin-inline-end:4px}
 /* wizard: what every package is */
 .pk-what{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;font-size:14.5px;line-height:1.45;color:var(--ink2)}
 .pk-what svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--goldT)}
+/* his short vertical clips */
+.clips{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(170px,46%);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+@media(min-width:900px){.clips{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}}
+.clip{margin:0;scroll-snap-align:start}
+.clip-v{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000;cursor:pointer}
+.clip-v img,.clip-v video{width:100%;height:100%;object-fit:cover;display:block}
+.clip-v.playing{cursor:auto}.clip-v.playing video{object-fit:contain}
+.clip-v .pl{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.35))}
+.clip-v .pl span{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;color:var(--navy);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.clip-v .t{position:absolute;bottom:8px;inset-inline-end:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12.5px;padding:1px 7px;border-radius:6px}
+.clip figcaption{margin-top:8px;font-size:15px;font-weight:600;line-height:1.35;color:var(--ink)}
+/* the create-film button that follows the visitor down the home page */
+.cta-dock{position:fixed;inset-inline:0;bottom:0;z-index:40;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line2);box-shadow:0 -6px 20px rgba(14,27,61,.08);transform:translateY(110%);transition:transform .25s ease;display:flex;justify-content:center}
+.cta-dock.on{transform:none}
+.cta-dock .btn{width:100%;max-width:460px}
+@media(prefers-reduced-motion:reduce){.cta-dock{transition:none}}
+body.has-dock .site-foot,body.has-dock footer{padding-bottom:84px}
