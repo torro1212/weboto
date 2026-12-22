@@ -790,3 +790,49 @@ s.was{font-size:.6em;opacity:.65;font-weight:400;margin-inline-end:4px}
 .launch-bar::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-45%;width:35%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.6) 50%,rgba(255,255,255,0));transform:skewX(-24deg);animation:lb-shine 4.5s ease-in-out infinite;pointer-events:none}
 @keyframes lb-shine{0%{left:-45%}40%,100%{left:125%}}
 @media(prefers-reduced-motion:reduce){.launch-bar::after{animation:none;display:none}}
+
+/* home, first screen: says at once that it is a real film about a life (story, chapters, narration), not a photo slideshow */
+.film-hero .wrap:first-child{gap:18px;padding-block:clamp(22px,5vw,64px) clamp(24px,4vw,44px)}
+@media(min-width:900px){.film-hero .wrap:first-child{grid-template-columns:1.05fr .95fr;grid-template-areas:"t m" "c m";column-gap:48px;row-gap:22px}.film-hero .wrap:first-child>div:first-child{grid-area:t;align-self:end}.film-hero .hero-media{grid-area:m}.fh-cta{grid-area:c;align-self:start}}
+.fh-kicker{color:var(--goldT);font-weight:700;font-size:14.5px;margin-bottom:8px}
+.home-hero h1.fh-title{font-family:var(--display);font-weight:700;font-size:clamp(31px,5.6vw,56px);line-height:1.14;color:var(--navy)}
+.film-hero .lead{margin-top:12px}
+.fh-cta{display:flex;flex-wrap:wrap;gap:10px}
+.fh-cta .btn{flex:1 1 220px}
+.fh-cta .btn.ghost svg{width:14px;height:14px}
+.fh-cta .resume{flex-basis:100%;margin-top:4px}
+.fh-tag{position:absolute;top:10px;inset-inline-end:10px;z-index:2;background:rgba(255,255,255,.94);color:var(--navy);font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;pointer-events:none}
+.fh-sub{position:absolute;inset-inline:0;bottom:0;z-index:2;padding:26px 14px 12px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.72));color:#fff;text-align:center;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px}
+.fh-ch{font-size:12px;font-weight:700;color:var(--navy);background:var(--gold2);padding:1px 9px;border-radius:999px}
+.fh-line{font-size:15px;font-weight:600;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.6);max-width:30em}
+@media(max-width:520px){.fh-line{font-size:14px}.fh-sub{padding:22px 10px 9px}}
+.fh-sub.in{animation:fhIn .45s ease-out}
+@keyframes fhIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.fh-sub.in{animation:none}}
+.screen.playing .fh-sub,.screen.playing .fh-tag{display:none}
+/* slideshow vs. film */
+.vs{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.vs-row{display:grid;grid-template-columns:.8fr 1.2fr}
+.vs-row>span{padding:12px 14px;font-size:15.5px;line-height:1.45;display:flex;gap:8px;align-items:flex-start}
+.vs-row+.vs-row{border-top:1px solid var(--line2)}
+.vs-head>span{font-weight:700;font-size:15px;padding-block:10px}
+.vs-head>span:first-child{color:var(--mute)}.vs-head>span:last-child{color:var(--navy)}
+.vs-row>span:last-child{background:#FBF6EA}
+.vs-no{color:var(--mute)}.vs-no svg{color:#b9b2a3;flex:none;width:14px;height:14px;margin-top:4px}
+.vs-yes{color:var(--ink);font-weight:600}.vs-yes svg{color:var(--goldT);flex:none;width:15px;height:15px;margin-top:4px}
+/* the sample film, chapter by chapter */
+.chs{list-style:none;margin:0;padding:0 0 6px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,72%);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+@media(min-width:900px){.chs{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}
+.chs li{scroll-snap-align:start}
+.ch{display:flex;flex-direction:column;align-items:stretch;text-align:start;width:100%;height:100%;padding:0;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;cursor:pointer;font:inherit;color:inherit}
+.ch:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ch-img{position:relative;display:block;aspect-ratio:16/9;background:#000}
+.ch-img img{width:100%;height:100%;object-fit:cover}
+.ch-pl{position:absolute;inset-inline-start:10px;bottom:10px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.95);color:var(--navy);display:grid;place-items:center}
+.ch-pl svg{width:13px;height:13px}
+.ch-no{display:block;margin:12px 14px 0;font-size:13px;font-weight:700;color:var(--goldT)}
+.ch-h{display:block;margin:2px 14px 0;font-family:var(--display);font-size:20px;font-weight:700;color:var(--navy)}
+.ch-say{display:block;margin:6px 14px 14px;font-size:15px;line-height:1.5;color:var(--ink2)}
+/* wizard: what every package is */
+.pk-what{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;font-size:14.5px;line-height:1.45;color:var(--ink2)}
+.pk-what svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--goldT)}

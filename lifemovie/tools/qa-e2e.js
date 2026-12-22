@@ -18,7 +18,7 @@ const f = (n) => path.join(FIX, n);
 
   // fresh store
   await A.goto(BASE + '#home'); await A.evaluate(() => { localStorage.clear(); }); await A.reload(); await A.waitForTimeout(500); await B.goto(BASE + '#studio'); await B.waitForTimeout(300);
-  ok('landing renders hero', !!(await A.$('.title-img img[alt*="כשהחיים"]')));
+  ok('landing renders hero', !!(await A.$('h1.fh-title')));
   // every button/link on landing does something
   ok('hero trailer is muted video with poster', await A.$eval('.screen video.trailer', (v) => v.muted && !!v.poster));
   await A.click('.screen[data-play]'); await A.waitForTimeout(1200);
@@ -33,7 +33,7 @@ const f = (n) => path.join(FIX, n);
   ok('Daphna film plays in place (no popup)', !(await A.$('.modal')) && /daphna-(720|1080)/.test(dd[1]) && dd[0] > 200, 'dur ' + dd[0]);
   ok('no demo/fiction labels on landing', !/דמו|בדיוני|פיקטיבי|הדגמה/.test(await txt(A)));
   await A.$eval('.film[data-film="daphna"] video', (v) => v.pause());
-  ok('hero title image loaded', await A.$eval('.title-img img', (i) => i.complete && i.naturalWidth > 0));
+  ok('hero trailer captions', !!(await A.$('[data-fhsub] .fh-line')));
   ok('no Moshe/Rachel story, no stations link', !/משה|רחל/.test(await txt(A)) && !(await A.$('.compare')) && !(await A.$('a[href="#yossi"]')));
 
   // ---------- wizard: 1 package+details → 2 story → 3 photos → 4 payment ----------

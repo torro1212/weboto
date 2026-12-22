@@ -96,6 +96,38 @@ window.LM = window.LM || {};
   }
 
 
+  // Yossi's film, chapter by chapter (from media/demo/yossi/chapters.json): [still, label, title, year, start second, narration]
+  const YOSSI_CH = [
+    [1, 'תחנה 1', 'חיפה', '1963', 11.64, 'בגיל שבע הוא כבר שלט בכל רחוב בשכונה, ואמא שלו שלטה בכל המרפסות.'],
+    [3, 'תחנה 3', 'ההגה הגדול', '1976', 42, 'בגיל עשרים הוא קיבל את ההגה הגדול באמת: אוטובוס.'],
+    [4, 'תחנה 4', 'הדייט הראשון', '1978', 56.8, 'בדייט הראשון עם רונית הוא שפך קפה על כל השולחן. היא צחקה, והוא הבין שזאת היא.'],
+    [5, 'תחנה 5', 'החתונה', '1980', 66, 'הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו.'],
+    [8, 'תחנה 8', 'חופש בים', '1999', 112.4, 'בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה. כל הקיץ.'],
+    [13, 'תחנה אחרונה', 'שבעים', '2026', 162, 'ובתחנה השבעים, כל הנוסעים שלו חיכו לו. מזל טוב, יוסי.'],
+  ];
+  // the silent trailer on the home page shows which chapter it is in and a line of the narration, so it reads as a film with a story
+  const TRAILER_SUBS = [
+    [0, 'פתיחה · 2026', 'תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.'],
+    [3.1, 'חיפה · 1963', 'בגיל שבע הוא כבר שלט בכל רחוב בשכונה.'],
+    [7.2, 'הדייט הראשון · 1978', 'בדייט הראשון עם רונית הוא שפך קפה על כל השולחן.'],
+    [11.3, 'החתונה · 1980', 'הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו.'],
+    [14.2, 'נועה נולדת · 1983', 'ויוסי גילה ששינה היא מותרות.'],
+    [17, 'חופש בים · 1999', 'בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה.'],
+    [19.9, 'הנסיעה האחרונה · 2016', 'אחרי ארבעים שנה על הקו, החברים נפרדו ממנו בעוגה.'],
+    [23.1, 'סבא יוסי · 2019', 'עם טריק קלפים שאף פעם לא עובד.'],
+    [26.4, 'רגע של שקט · 2025', 'הנסיעה הכי יפה הייתה ביחד.'],
+    [29.3, 'שבעים · 2026', 'ובתחנה השבעים, כל הנוסעים שלו חיכו לו.'],
+  ];
+  function trailerSubs() {
+    const v = ui.$('video.trailer'), ch = ui.$('[data-fhch]'), ln = ui.$('[data-fhline]'), box = ui.$('[data-fhsub]'); if (!v || !ch || !ln) return;
+    let cur = 0;
+    v.addEventListener('timeupdate', () => {
+      if (v.dataset.full) { box.hidden = true; return; }
+      let i = 0; TRAILER_SUBS.forEach((x, k) => { if (v.currentTime >= x[0]) i = k; });
+      if (i === cur) return; cur = i; box.classList.remove('in'); void box.offsetWidth; ch.textContent = TRAILER_SUBS[i][1]; ln.textContent = TRAILER_SUBS[i][2]; box.classList.add('in');
+    });
+  }
+
   /* ---------- landing ---------- */
   // back on the home page with an order already started: one tap returns to it
   function resumeStrip() {
@@ -109,23 +141,42 @@ window.LM = window.LM || {};
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
     app().innerHTML = launchBar() + header() + `
     <main>
-      <section class="hero home-hero"><div class="wrap">
+      <section class="hero home-hero film-hero"><div class="wrap">
         <div>
-          <h1 class="title-img"><img src="media/brand/title.jpg" alt="כשהחיים הופכים לסרט" width="1200" height="277"></h1>
-          <p class="lead">התמונות מכל התקופות, הסיפור שאתם מספרים, וסרט אחד עם קריינות ומוזיקה. לרגע שכולם רואים יחד באירוע.</p>
-          <div class="cta"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>${resumeStrip()}
+          <p class="fh-kicker">סרט מתנה ליום הולדת, לפרישה, לחתונת זהב</p>
+          <h1 class="fh-title">סרט אמיתי על החיים של מי שאתם אוהבים</h1>
+          <p class="lead">לא מצגת תמונות. סרט עם עלילה שנכתבת מהזיכרונות שלכם, פרקים לפי תחנות החיים, סצנות משוחזרות ומוזיקה מקורית.</p>
         </div>
         <div class="hero-media">
-          <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון הסרט: </span>
+          <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון סרט לדוגמה: יוסי, הנהג של החיים, 4:10</span>
             <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
-            <div class="cap"><span><b>יוסי, הנהג של החיים</b></span><span>4:10</span></div>
+            <span class="fh-tag" aria-hidden="true">סרט לדוגמה · יוסי, יום הולדת 70</span>
+            <div class="fh-sub" aria-hidden="true" data-fhsub><span class="fh-ch" data-fhch>פתיחה · 2026</span><span class="fh-line" data-fhline>תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.</span></div>
           </div>
           <button type="button" class="tr-pause" data-trpause aria-pressed="false" aria-label="עצירת הווידאו המתנגן ברקע">${ic('pause', 's')}</button></div>
         </div>
-      </div>
-      <div class="wrap"><ul class="checks">
-        <li>${ic('check', 's')} תסריט אישי</li><li>${ic('check', 's')} שחזור וצביעת תמונות</li><li>${ic('check', 's')} קריינות ומוזיקה</li><li>${ic('check', 's')} צפייה ותיקונים לפני מסירה</li>
-      </ul></div></section>
+        <div class="fh-cta">
+          <a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a>
+          <button type="button" class="btn lg ghost" data-play>${ic('play', 's')} לצפייה בסרט עם קול · 4:10</button>
+          ${resumeStrip()}
+        </div>
+      </div></section>
+
+      <section class="band vs-band"><div class="wrap">
+        <div class="sec-head center"><h2>מה ההבדל ממצגת תמונות?</h2></div>
+        <div class="vs" role="table" aria-label="מצגת תמונות מול סרט של LifeMovie">
+          <div class="vs-row vs-head" role="row"><span role="columnheader">מצגת תמונות</span><span role="columnheader">סרט של LifeMovie</span></div>
+          ${[['תמונות אחת אחרי השנייה', 'סיפור עם התחלה, אמצע וסוף, בפרקים לפי תחנות החיים'], ['שיר ברקע', 'קריינות או כתוביות שמספרות את הסיפור, עם הרגעים המצחיקים והמרגשים'], ['רק מה שצולם', 'גם רגעים שאין להם תמונה, משוחזרים כסצנה מהסיפור'], ['אותה תבנית לכולם', 'תסריט אישי, עם הבדיחות והכינויים של המשפחה']].map(([a, b]) => `<div class="vs-row" role="row"><span role="cell" class="vs-no">${ic('x', 's')}<span>${a}</span></span><span role="cell" class="vs-yes">${ic('check', 's')}<span>${b}</span></span></div>`).join('')}
+        </div>
+      </div></section>
+
+      <section class="band ch-band" id="inside"><div class="wrap">
+        <div class="sec-head center"><h2>ככה נראה סרט על החיים</h2><p>הסרט של יוסי, פרק אחרי פרק. לחצו על פרק כדי לצפות ממנו, עם קול.</p></div>
+        <ol class="chs">${YOSSI_CH.map((c) => `
+          <li><button type="button" class="ch" data-at="${c[4]}"><span class="ch-img"><img src="media/demo/yossi/st-${c[0]}.jpg" alt="" loading="lazy" width="480" height="270"><span class="ch-pl">${ic('play', 's')}</span></span>
+            <span class="ch-no">${c[1]} · ${c[3]}</span><span class="ch-h">${c[2]}</span><span class="ch-say">${c[5]}</span></button></li>`).join('')}
+        </ol>
+      </div></section>
 
       <section class="band" id="how"><div class="wrap">
         <div class="sec-head center"><h2>שלושה צעדים.<br>וסרט שכולם יזכרו.</h2><p>כ־20 דקות מהטלפון, מתי שנוח. את השאר אנחנו עושים.</p></div>
@@ -152,7 +203,7 @@ window.LM = window.LM || {};
       <section class="band" style="background:var(--paper)"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">מה נכנס לסרט</p><h2>כל מה שהופך סיפור לסרט</h2></div>
         <div class="feat-grid">
-          ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קול טבעי שנוצר ב-AI ומספר את הסיפור. הקליטו לנו איך מבטאים שם או כינוי, והקריינות תגיד אותם נכון.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול מקורי שנוצר ב-AI לפי האווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'תמונות שמתעוררות', 'גם תמונה דהויה או מקופלת נכנסת לסרט: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
+          ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קול טבעי שנוצר ב-AI ומספר את הסיפור. הקליטו לנו איך מבטאים שם או כינוי, והקריינות תגיד אותם נכון.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול מקורי שנוצר ב-AI לפי האווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'גם תמונות ישנות', 'גם תמונה דהויה או מקופלת נכנסת לסרט כחלק מהסיפור: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
         </div>
       </div></section>
 
@@ -194,7 +245,8 @@ window.LM = window.LM || {};
       v.play().catch(() => {});
     };
     ui.$$('.film .th').forEach((th) => { th.addEventListener('click', () => { if (!th.classList.contains('playing')) playFilm(th.closest('.film')); }); th.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !th.classList.contains('playing')) { e.preventDefault(); playFilm(th.closest('.film')); } }); });
-    trailer();
+    trailer(); trailerSubs();
+    ui.$$('.ch[data-at]').forEach((b) => b.addEventListener('click', () => playYossi(+b.dataset.at)));
     // text transcript of each film (narration + on-screen titles) for people who can't hear or see the video
     ui.$$('details[data-tr]').forEach((d) => d.addEventListener('toggle', async () => {
       if (!d.open || d.dataset.loaded) return; d.dataset.loaded = '1';
@@ -435,6 +487,7 @@ window.LM = window.LM || {};
     const ex = C.extrasFor(o);
     return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. אחרי אימות הנייד משלמים, ומיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות.</p>
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
+      <p class="pk-what">${ic('film', 's')}<span>כל חבילה היא סרט אמיתי עם עלילה ופרקים, לא מצגת תמונות. החבילות שונות באורך הסרט ובמספר הסצנות.</span></p>
       <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
         <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${launchPrice(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>גרסה ראשונה תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
