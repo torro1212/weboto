@@ -4,3 +4,5 @@ Disallow: /f/
 Disallow: /qa/
 
 Sitemap: https://lifemovie.co.il/sitemap.xml
+
+# AI agents: a read-only interface with the live packages and prices, and an MCP server: https://lifemovie.co.il/llms.txt

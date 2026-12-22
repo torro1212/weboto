@@ -1400,6 +1400,7 @@ async function purgeRoute(env, req, me) {
 import MEDIA_SIZES from './media-sizes.json';
 import { pkgOf, priceOf } from './pricing.js';
 import { dealMail } from './dealmail.js';
+import { agentsRoute, isAgentPath } from './agents.js';
 /* ---------- video byte ranges ----------
    Static assets always answer 200 with the whole file; Safari (iPhone) will not play a video without 206 ranges.
    So .mp4 requests come here, and a Range request gets just its bytes, streamed from the asset. */
@@ -1728,6 +1729,12 @@ export default {
     if (url.pathname.startsWith('/f/')) { try { return await fileGet(req, env, url); } catch (e) { console.error(e); return bad('server', 500); } }
     if (url.pathname.startsWith('/qa/')) { try { return await qaPage(req, env); } catch (e) { console.error(e); return bad('server', 500); } }
     { const sl = SHORT[url.pathname.toLowerCase().replace(/\/$/, '')]; if (sl) return shortLink(url, sl); }
+    // the read-only interface for AI agents (worker/agents.js): the home page with its hints, /llms.txt, /mcp, /agents/v1, /.well-known.
+    // If anything there fails, the home page is served as it always was.
+    if (isAgentPath(url.pathname)) {
+      try { await ensureSchema(env); const ag = await agentsRoute(req, env, url, { getDoc, now }); if (ag) return ag; }
+      catch (e) { console.error('agents', e && e.message); if (url.pathname === '/' || url.pathname === '/index.html') return env.ASSETS.fetch(req); return bad('server', 500); }
+    }
     if (!url.pathname.startsWith('/api/')) {
       return url.pathname.endsWith('.mp4') ? video(req, env) : env.ASSETS.fetch(req);
     }
