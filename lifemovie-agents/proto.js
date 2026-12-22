@@ -30,10 +30,32 @@ const ASSETS = { fetch: async () => new Response(await rawHome(), { headers: { '
 const PRICE_PATHS = (p) => p === '/' || p === '/index.html' || p === '/index.md' || p.startsWith('/llms') || p === '/agents' || p.startsWith('/agents/v1/') || p === '/mcp' || p === '/.well-known/llms.txt';
 const pick = (hs, names) => { const h = new Headers(); for (const n of names) { const v = hs.get(n); if (v) h.set(n, v); } return h; };
 
+// a test page for a real browser, prototype only: walks the way a personal agent does (the Poppy file, then its MCP server) and
+// compares the prices with the live site's own interface
+const CHECK = `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>agents check</title><pre id="o">running…</pre><script>
+(async () => { const out = []; const log = (k, v) => out.push(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+  try { const pp = await (await fetch('/.well-known/poppy.json')).json(); log('poppy version', pp.protocol_version); log('poppy domain = host', pp.organization.domain === location.host); log('poppy apis', pp.apis.map((a) => a.type + ' ' + a.url));
+    const mcpUrl = pp.apis.find((a) => a.type === 'mcp').url;
+    const rpc = async (b) => { const r = await fetch(mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'poppy-session': 'test.session.token' }, body: JSON.stringify(b) }); return [r.status, r.status === 202 ? null : await r.json()]; };
+    const [s1, i] = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '1' } } }); log('mcp initialize', [s1, i.result.protocolVersion, i.result.serverInfo.name]);
+    const [s2] = await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' }); log('mcp notification status', s2);
+    const [, l] = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }); log('mcp tools', l.result.tools.map((t) => t.name));
+    const [, c] = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_price_quote', arguments: { package: 'classic', song: true } } }); log('mcp quote classic+song', [c.result.structuredContent.list_total_ils, c.result.structuredContent.total_now_ils]);
+    const [, rr] = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'recommend_package', arguments: { film_minutes: 8, photos: 70, narration: true, personal_song: true } } }); log('mcp recommend 8min 70 photos narration song', [rr.result.structuredContent.recommended, rr.result.structuredContent.options[0].quote.total_now_ils]);
+    const mine = await (await fetch('/agents/v1/packages')).json(); const live = await (await fetch('https://lifemovie.co.il/agents/v1/packages')).json();
+    const strip = (j) => JSON.stringify({ p: j.packages, e: j.extras, d: { ...j.launch_discount } });
+    log('packages, extras and discount identical to the live site', strip(mine) === strip(live)); log('prices now', mine.packages.map((p) => p.id + ' ' + p.price_ils + '/' + p.launch_price_ils));
+    const [s5] = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'create_order', arguments: {} } }); log('unknown tool (no ordering tool exists)', s5);
+    const w = await fetch('/agents/v1/quote?package=classic', { method: 'POST' }); log('POST to the interface', w.status);
+  } catch (e) { log('error', e.message); }
+  document.getElementById('o').textContent = out.join('\\n'); })();
+</script>`;
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url); const p = url.pathname.replace(/\/+$/, '') || '/';
     try {
+      if (p === '/agents/check') return new Response(CHECK, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
       if (isAgentPath(url.pathname) || isAgentPath(p)) {
         if (PRICE_PATHS(p) && !(await catalogSame())) {
           if (p === '/' || p === '/index.html') return fetch(LIVE + '/', { headers: pick(req.headers, ['accept', 'accept-language', 'user-agent']) });
