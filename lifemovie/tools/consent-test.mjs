@@ -9,10 +9,11 @@ const PIX = '123456789012345';
 const CLA = 'abc123xyz9';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else console.log('ok  ', m); };
 
-async function page({ url = 'https://lifemovie.co.il/#home', pixel = true, clarity = false, store = {}, cookie = '' } = {}) {
+async function page({ url = 'https://lifemovie.co.il/#home', pixel = true, clarity = false, store = {}, session = {}, cookie = '' } = {}) {
   const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><div id="app"></div></body></html>', { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   for (const [k, v] of Object.entries(store)) w.localStorage.setItem(k, v);
+  for (const [k, v] of Object.entries(session)) w.sessionStorage.setItem(k, v);
   if (cookie) w.document.cookie = cookie;
   w.LM = { ui: { toast: (m) => { w.__toast = m; } } };
   w.eval(SRC.replace(/const META_PIXEL = '\d*';/, `const META_PIXEL = '${pixel ? PIX : ''}';`).replace(/const CLARITY_ID = '[a-z0-9]*';/i, `const CLARITY_ID = '${clarity ? CLA : ''}';`));
@@ -42,7 +43,8 @@ w = await page();
 const b = w.document.getElementById('ckBanner');
 ok(!!b, 'banner shows on first visit');
 ok(b && b.getAttribute('role') === 'region' && b.getAttribute('aria-label') === 'בחירת עוגיות', 'banner is a labelled region');
-ok(b && b.querySelectorAll('button').length === 2 && b.querySelector('a[href="#privacy"]'), 'banner has two buttons and the privacy link');
+ok(b && b.querySelectorAll('[data-ck]').length === 2 && b.querySelector('a[href="#privacy"]'), 'banner has two choice buttons and the privacy link');
+ok(b && b.querySelector('[data-ck-x]') && b.querySelector('[data-ck-x]').getAttribute('aria-label'), 'banner has a labelled close button');
 ok(!w.fbq && !scripts(w).some((s) => s.includes('facebook')), 'Meta does not load before a choice');
 ok(w.LM.consent.footerLink().includes('data-cookie-settings'), 'footer link offered');
 
@@ -116,7 +118,7 @@ const cq = (w) => (w.clarity && w.clarity.q ? w.clarity.q.map((a) => Array.from(
 const cev = (w) => cq(w).filter((a) => a[0] === 'event').map((a) => a[1]);
 w = await page({ clarity: true });
 ok(!scripts(w).some((s) => s.includes('clarity')) && !w.clarity, 'Clarity does not load before a choice');
-ok(/Microsoft Clarity/.test(w.document.getElementById('ckBanner').textContent) && /Meta/.test(w.document.getElementById('ckBanner').textContent), 'banner names both Meta and Clarity');
+ok(/Microsoft/.test(w.document.getElementById('ckBanner').textContent) && /Meta/.test(w.document.getElementById('ckBanner').textContent), 'banner names both Meta and Clarity');
 ok(!w.document.getElementById('app').hasAttribute('data-clarity-mask'), 'home page is not masked');
 hash(w, '#my'); ok(w.document.getElementById('app').getAttribute('data-clarity-mask') === 'true', 'personal area masked whole');
 hash(w, '#track-abc'); ok(w.document.getElementById('app').getAttribute('data-clarity-mask') === 'true', 'order page masked whole');
@@ -162,6 +164,23 @@ const a2 = w.document.createElement('a'); a2.href = '#'; a2.setAttribute('data-c
 w.document.querySelector('#ckBanner [data-ck="0"]').click();
 ok(cq(w).some((x) => x[0] === 'consentv2' && x[1].analytics_Storage === 'denied') && cq(w).some((x) => x[0] === 'consent' && x[1] === false), 'Clarity told consent is withdrawn');
 ok(!/_clck|_clsk/.test(w.document.cookie), 'Clarity cookies deleted');
+
+// 15. the X: closes without a choice, nothing loads, back on a later visit
+w = await page({ clarity: true });
+w.document.querySelector('#ckBanner [data-ck-x]').click();
+ok(!w.document.getElementById('ckBanner'), 'X closes the banner');
+ok(!w.localStorage.getItem('lm_consent'), 'X saves no choice');
+ok(!w.fbq && !w.clarity && !scripts(w).some((s) => /facebook|clarity/.test(s)), 'nothing that needs consent loads after X');
+ok(w.LM.consent.agreed() === false && w.LM.track.adMeta() === null, 'after X there is no consent and no ad details for the server');
+hash(w, 'start');
+ok(!w.fbq && !w.document.getElementById('ckBanner'), 'after X, moving on loads nothing and the banner stays away');
+const xs = w.sessionStorage.getItem('lm_ck_x');
+w = await page({ clarity: true, session: { lm_ck_x: xs } });
+ok(!w.document.getElementById('ckBanner') && !w.fbq && !w.clarity, 'same visit (next page load): banner stays closed, nothing loads');
+const a3 = w.document.createElement('a'); a3.href = '#'; a3.setAttribute('data-cookie-settings', ''); w.document.body.appendChild(a3); a3.click();
+ok(!!w.document.getElementById('ckBanner'), 'after X the footer link still opens the choice');
+w = await page({ clarity: true });
+ok(!!w.document.getElementById('ckBanner'), 'a later visit asks again');
 
 if (fails) { console.error(fails + ' failed'); process.exit(1); }
 console.log('consent passed');

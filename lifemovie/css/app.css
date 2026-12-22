@@ -328,6 +328,11 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-siz
 .ck-in{pointer-events:auto;max-width:760px;margin:0 auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgba(14,27,61,.18);padding:8px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .ck-p{margin:0;flex:1 1 260px;font-size:13.5px;line-height:1.45;color:var(--ink2)}.ck-p a{color:var(--goldT);font-weight:600}
 .ck-btns{display:flex;gap:6px;flex:1 1 220px}.ck-btns .btn{flex:1 1 0;min-height:40px;padding:6px 10px;font-size:14px}
+/* a small X in the corner closes the bar without a choice (= no); the visible circle is small, the tap area is 44px */
+.ck-in{position:relative;padding-inline-end:38px}
+.ck-x{position:absolute;top:4px;inset-inline-end:4px;width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--ink2);cursor:pointer;padding:0}
+.ck-x::after{content:"";position:absolute;inset:-7px}
+.ck-x:hover{background:var(--line)}.ck-x:focus-visible{outline:2px solid var(--goldT);outline-offset:1px}
 /* it never hides the order form's next/pay bar or the bottom tabs */
 body:has(.wz-bar) .ck-banner{bottom:calc(72px + env(safe-area-inset-bottom))}
 body:has(.tabbar) .ck-banner{bottom:calc(58px + env(safe-area-inset-bottom))}

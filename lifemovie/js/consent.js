@@ -148,16 +148,23 @@ window.LM = window.LM || {};
     return `נשמח להשתמש בעוגיות של ${who} ${why}, רק אם תאשרו.`;
   }
   function hideBanner() { document.getElementById('ckBanner')?.remove(); }
+  /* the X closes the bar without a choice: that is a no, so nothing that needs consent loads. Nothing is saved as a choice;
+     the bar stays away for this visit (sessionStorage, ends when the tab closes) and asks again on a later visit. */
+  const X_KEY = 'lm_ck_x';
+  const closedNow = () => { try { return sessionStorage.getItem(X_KEY) === '1'; } catch (e) { return false; } };
+  const closeNow = () => { try { sessionStorage.setItem(X_KEY, '1'); } catch (e) { /* private mode: closed until the next page load */ } };
   function showBanner() {
     if (!askOn) return;
     hideBanner();
     const b = document.createElement('section');
     b.id = 'ckBanner'; b.className = 'ck-banner'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'בחירת עוגיות');
     b.innerHTML = `<div class="ck-in">
+      <button type="button" class="ck-x" data-ck-x aria-label="סגירה בלי לבחור. שום דבר לא נטען"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
       <p class="ck-p">${bannerText()} <a href="#privacy">פרטים</a></p>
       <div class="ck-btns"><button type="button" class="btn" data-ck="1">מאשר/ת</button><button type="button" class="btn" data-ck="0">רק עוגיות הכרחיות</button></div>
     </div>`;
     b.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ck-x]')) { closeNow(); hideBanner(); return; }
       const btn = e.target.closest('[data-ck]'); if (!btn) return;
       const ads = btn.dataset.ck === '1';
       const was = agreed();
@@ -189,7 +196,7 @@ window.LM = window.LM || {};
   if (agreed()) { loadPixel(); loadClarity(); }
   else if (askOn && !choice) {
     // the studio (owners and editors) is not asked
-    const ask = () => { if (!route().startsWith('studio')) showBanner(); };
+    const ask = () => { if (!route().startsWith('studio') && !closedNow()) showBanner(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ask); else ask();
   }
 })();
