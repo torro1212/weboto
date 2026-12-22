@@ -1,0 +1,15 @@
+worker
+tools
+wrangler.jsonc
+.assetsignore
+README.md
+PROMPTS.md
+node_modules
+.wrangler
+package.json
+package-lock.json
+CLOUDFLARE.md
+.gitignore
+.dev.vars
+a11y_audit
+_worker.js
