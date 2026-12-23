@@ -232,7 +232,7 @@ function roundsOf(o, cfg) {
 // the price of an extra round is per package (catalog, with the studio's override); 0 means none is sold
 function roundPrice(o, cfg) { const pk = pkgOf(o && o.pkg, cfg); const v = Math.round(+(pk && pk.roundPrice) || 0); return v > 0 && v <= 100000 ? v : 0; }
 
-// The song for the film (orders with "in the style of a song we love" or the paid original song): the studio uploads and sends it.
+// The song for the film (orders with the paid "personal song" extra): the studio uploads and sends it.
 // The customer may only approve the version they hear (the server writes when) or ask for one change per version, SONG_NOTES in all.
 const SONG_NOTES = 3;
 const NOTE_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -858,7 +858,7 @@ function launchLines(lines, total) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '3.2';
+const LEGAL_VER = '3.3';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);

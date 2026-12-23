@@ -37,4 +37,9 @@ assert(list.includes('upd t-warn new') && list.includes('עוד עדכון אח�
   rm = F.removeVersion(ord, v1); const msg = ord.delivery.versions[v1].msg; ord = U.merge(ord, rm);
   assert(ord.delivery.current === null && ord.status === 'production' && ord.outbox[msg] === null && U.vals(ord.outbox).every((m) => m.id !== msg), 'delete last: back to production, update gone');
   const up3 = F.addVersion(ord, { url: '/f/3' }); assert(Object.values(up3.delivery.versions)[0].n === 3, 'numbering continues'); }
+// the personal song is a paid extra: "in the style of a song we love" is background music, for a tribute film too
+{ const F = LM.flow; const st = { music: 'special', song: 'שיר כלשהו' };
+  assert(!F.hasSong({ extras: [], style: st }) && !F.hasSong({ style: st, event: { type: 'tribute' } }) && !F.hasSong(null), 'a style is not a song');
+  assert(F.hasSong({ extras: ['song'], style: st }) && F.hasSong({ extras: ['song'] }), 'the extra is a song');
+  assert(!JSON.stringify(F.songBrief({ extras: ['song'], style: st }).lines).includes('שיר כלשהו'), 'the background style stays out of the song brief'); }
 console.log('client helpers passed');

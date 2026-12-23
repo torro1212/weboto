@@ -136,11 +136,11 @@ window.LM = window.LM || {};
   };
 
   /* ---- the song for the film: the studio sends it to the personal area first, and the customer approves it or asks for a change ----
-     Orders with a song: music "in the style of a song we love", or the paid original song. The server keeps song.* as the studio wrote it;
+     Only orders with the paid "personal song" extra. Music "in the style of a song we love" is background music, like every other choice there. The server keeps song.* as the studio wrote it;
      the customer may only approve the version they hear (the server writes when) or ask for one change per version, SONG_NOTES in all. */
   const SONG_NOTES = 3;
   flow.SONG_NOTES = SONG_NOTES;
-  flow.hasSong = (o) => !!(o && ((o.style && o.style.music === 'special') || (o.extras || []).includes('song')));
+  flow.hasSong = (o) => !!(o && (o.extras || []).includes('song'));
   flow.song = (o) => {
     const s = o && o.song && typeof o.song === 'object' ? o.song : {};
     const versions = U.sortBy(U.vals(s.versions).filter((v) => v && typeof v === 'object'), 'n', -1);
@@ -185,7 +185,6 @@ window.LM = window.LM || {};
     const g = g0 && g0[0] === 'other' ? (gOther ? ['other', 'אחר: ' + gOther, gOther] : null) : g0;
     const T = inst ? {} : { story: String(st.songStories || '').trim(), words: String(st.songBrief || '').trim(), avoid: String(st.songAvoid || '').trim() };
     const lines = [];
-    if (st.music === 'special' && st.song) lines.push(['השראה (לא השיר עצמו)', st.song]);
     for (const [k, x] of [['songGenre', g], ['songVoice', v], ['songMood', m]]) if (x) lines.push([B[k].label, x[1]]);
     for (const [k, lab] of [['story', 'למי ועל מה'], ['words', 'שמות ומילים'], ['avoid', 'מה לא להכניס']]) if (T[k]) lines.push([lab, T[k]]);
     const shape = m ? C.songMoodShape[m[0]] : null;

@@ -703,7 +703,7 @@ ${JSON.stringify(brief)}`;
     });
     const nar = o.style && o.style.narration;
     if (nar && nar !== 'none') add('סאונד', nar === 'family' ? 'קבלת הקלטת קריינות מבן המשפחה וניקוי סאונד' : 'הפקת קריינות');
-    add('סאונד', o.style && o.style.music === 'special' ? 'מוזיקה מקורית ב-Suno בסגנון' + (o.style.song ? ': ' + o.style.song.slice(0, 80) : ' שהלקוח אוהב') + ' (לא השיר עצמו)' : 'בחירת מוזיקה וסנכרון לקצב');
+    add('סאונד', o.style && o.style.music === 'special' ? 'מוזיקת רקע מקורית ב-Suno בסגנון' + (o.style.song ? ': ' + o.style.song.slice(0, 80) : ' שהלקוח אוהב') + ' (לא השיר עצמו)' : 'בחירת מוזיקה וסנכרון לקצב');
     add('עריכה', 'עריכה ראשית ותזמון כתוביות');
     if ((o.extras || []).includes('minute') && C.extraMinutes(o)) add('עריכה', `הארכת הסרט: ${C.minutesLabel(C.extraMinutes(o))}`);
     if ((o.extras || []).includes('song')) add('סאונד', 'כתיבה והלחנה של שיר מקורי' + (o.style && o.style.songBrief ? ': ' + o.style.songBrief.slice(0, 80) : ''));

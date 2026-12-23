@@ -71,8 +71,8 @@ window.LM = window.LM || {};
   /* ---------------- the song for the film (delivery tab) ---------------- */
   function songCard(o) {
     if (!LM.flow.hasSong(o)) return '';
-    const sg = LM.flow.song(o); const st = o.style || {}; const extra = (o.extras || []).includes('song');
-    const asked = [st.music === 'special' ? `בסגנון של: ${st.song ? esc(st.song) : '<span class="muted">(הלקוח לא כתב שיר)</span>'} · מקורי ב-Suno, לא השיר עצמו` : '', extra ? `שיר מקורי בתשלום${st.songBrief ? ': ' + esc(st.songBrief) : ''}` : ''].filter(Boolean).join('<br>');
+    const sg = LM.flow.song(o); const st = o.style || {};
+    const asked = `שיר מקורי בתשלום${st.songBrief ? ': ' + esc(st.songBrief) : ''}`;
     const badge = { approved: ['ok', 'הלקוח אישר'], changes: ['bad', 'הלקוח ביקש שינוי'], review: ['gold', 'אצל הלקוח לשמיעה'], waiting: ['mute', 'עוד לא נשלח'] }[sg.state];
     return `<section class="card" style="margin-bottom:16px"><div class="row between" style="margin-bottom:6px"><h2 class="as-h3">${ic('music')} השיר לסרט</h2><span class="badge ${badge[0]}">${badge[1]}</span></div>
       <p class="small" style="margin-bottom:12px">${asked}</p>

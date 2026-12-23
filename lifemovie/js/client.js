@@ -648,7 +648,7 @@ window.LM = window.LM || {};
     const o = W.o; const music = C.musicFor(o);
     return `${LM.flow.hasSong(o) ? songBriefForm(o) : ''}
       <div class="st-sec"><h4>${o.extras.includes('song') ? 'מוזיקת הרקע' : 'מוזיקה'}</h4><div class="pick-grid">${music.map((n) => `<button type="button" class="pick" data-music="${n.id}" aria-pressed="${o.style.music === n.id}">${esc(n.label)}</button>`).join('')}</div>
-        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="איזה שיר או אמן? (שם השיר והאמן)" value="${esc(o.style.song)}" placeholder="שם השיר והאמן"><p class="f-help">נלחין לסרט מוזיקה מקורית בסגנון הזה. בשיר עצמו לא נשתמש, בגלל זכויות יוצרים.</p>` : ''}
+        ${o.style.music === 'special' ? `<input class="in sm" data-bind="style.song" aria-label="איזה שיר או אמן? (שם השיר והאמן)" value="${esc(o.style.song)}" placeholder="שם השיר והאמן"><p class="f-help">נלחין לסרט מוזיקת רקע מקורית בסגנון הזה. בשיר עצמו לא נשתמש, בגלל זכויות יוצרים.</p>` : ''}
       </div>
     `;
   }
@@ -1260,7 +1260,7 @@ window.LM = window.LM || {};
     const B = C.songBrief; const st = o.style; const inst = st.songVoice === 'none';
     const row = (k, ids) => `<div class="sb-row"><span class="f" id="sbl-${k}">${B[k].label}</span><div class="pick-grid" role="group" aria-labelledby="sbl-${k}">${B[k].opts.filter((x) => !ids || ids.includes(x[0])).map((x) => `<button type="button" class="pick" data-sb="${k}" data-v="${x[0]}" aria-pressed="${st[k] === x[0]}">${x[1]}</button>`).join('')}</div></div>`;
     const field = (k, label, ph, max, area, key) => `${key ? `<div class="f-row" style="margin-top:10px"><label class="f" for="sb-${k}">${label}</label>${mic(key)}</div>` : `<label class="f" for="sb-${k}" style="margin-top:10px">${label}</label>`}${area ? `<textarea class="in" id="sb-${k}" data-bind="style.${k}" rows="3" maxlength="${max}" placeholder="${ph}">${esc(st[k] || '')}</textarea>` : `<input class="in" id="sb-${k}" data-bind="style.${k}" maxlength="${max}" value="${esc(st[k] || '')}" placeholder="${ph}">`}`;
-    return `<div class="st-sec"><h4>${o.extras.includes('song') ? 'השיר המקורי' : 'השיר לסרט'}: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
+    return `<div class="st-sec"><h4>השיר המקורי: עזרו לנו לכתוב אותו <span class="muted small" style="font-weight:400">(הכול לא חובה)</span></h4>
       ${row('songGenre')}${st.songGenre === 'other' ? `<input class="in" id="sb-songGenreOther" data-bind="style.songGenreOther" maxlength="80" aria-label="איזה סגנון" placeholder="איזה סגנון? למשל: ג'אז, רגאיי, כמו שירי ארץ ישראל" value="${esc(st.songGenreOther || '')}" style="margin-top:8px">` : ''}${row('songVoice')}${row('songMood', C.songMoodsFor(o))}
       ${inst ? '' : field('songStories', 'למי השיר, ו-2-3 רגעים שתרצו שיסופרו בו', 'למשל: מהילדים לאמא. הטיול לאילת, הדירה הראשונה, הלידה של הנכדה', 1200, true)
         + field('songBrief', 'שמות ומילים שחייבים להופיע', 'שמות, כינויים, משפט שאומרים תמיד', 800, true, 'song')
@@ -1464,7 +1464,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '3.2', LEGAL_DATE = '23.12.2026';
+  const LEGAL_VER = '3.3', LEGAL_DATE = '23.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');
