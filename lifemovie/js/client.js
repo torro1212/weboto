@@ -1047,6 +1047,7 @@ window.LM = window.LM || {};
     app().querySelector('[data-logout]')?.addEventListener('click', () => { LM.auth.logout(); location.hash = '#home'; });
   };
   // an order belongs to whoever proved the phone or email it was ordered with
+  const ilDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jerusalem' }); };
   const ownedBy = (o) => { const s = LM.auth.session(); if (!s || !o.contact) return false; return s.to === U.normPhone(o.contact.phone) || s.to === String(o.contact.email || '').trim().toLowerCase(); };
   LM.client.ownedBy = ownedBy;
 
@@ -1307,6 +1308,7 @@ window.LM = window.LM || {};
           <div class="row between"><h2 class="as-h3">${esc(C.status[o.status].client)}</h2>${o.deadline && si < 5 ? `<span class="small muted">מסירה משוערת: ${U.fmtShort(o.deadline)}</span>` : ''}</div>
           <div class="stepper" role="list" aria-label="שלבי ההזמנה">${C.clientSteps.map((s, i) => `<div role="listitem" class="${i < si ? 'done' : i === si ? 'cur' : ''}" ${i === si ? 'aria-current="step"' : ''}><i></i><span>${s.label}</span><span class="sr-only">${i < si ? ' (הושלם)' : i === si ? ' (השלב הנוכחי)' : ''}</span></div>`).join('')}</div>
           <p class="muted" style="margin-top:8px">${esc(building ? 'התשלום התקבל. אחרי שתשלימו את הסיפור והתמונות, הסטודיו מתחיל לעבוד.' : explain || '')}</p>
+          ${o.status === 'production' && o.productionAt ? `<p class="small" style="margin-top:6px">הסרט בהפקה מ־${ilDay(o.productionAt)}.</p>` : ''}
         </section>
 
         ${building ? `<section class="card build-cta"><h2 class="as-h3">${ic('film')} ממשיכים לבנות את הסרט</h2><p class="muted" style="margin:6px 0 14px">התשלום התקבל. נשארו הסיפור והתמונות. הכול נשמר אוטומטית, ואפשר לעצור ולהמשיך בכל זמן.</p><a class="btn gold block" href="#edit-${esc(o.id)}-${LM.client.STEP.story}">השלמת הסיפור והתמונות ${ic('left', 's')}</a></section>` : ''}
@@ -1456,7 +1458,7 @@ window.LM = window.LM || {};
       if (d.dl != null) { const cur = o.delivery.versions[o.delivery.current]; b.disabled = true; try { await LM.files.save(`LifeMovie-${o.code}.mp4`, U.safeUrl(cur.url)); if (!o.delivery.downloadedAt) p({ delivery: { downloadedAt: U.now() } }); } catch (err) { ui.toast('ההורדה בוטלה או נחסמה', 'err'); } b.disabled = false; }
       if (d.zipme != null) zipMine(o, b);
       if (d.cancelreq != null) {
-        if (await ui.confirm('לבטל את ההזמנה?', 'לפני תחילת העבודה, תוך 14 יום מהעסקה, ההחזר הוא מלוא הסכום בניכוי דמי ביטול של 5% או 100 ₪, הנמוך מביניהם. אחרי שהעבודה התחילה מנוכה גם החלק שכבר הושלם, לפי סעיף 6 בתקנון. נחזור אליך עם פרטי ההחזר.', 'כן, לבקש ביטול', true)) {
+        if (await ui.confirm('לבטל את ההזמנה?', 'לפני תחילת העבודה, תוך 14 יום מהעסקה, ההחזר הוא מלוא הסכום בניכוי דמי ביטול של 5% או 100 ₪, הנמוך מביניהם. אחרי שהעבודה התחילה מנוכה גם חלק מהמחיר, לפי השלב שהסרט נמצא בו עכשיו (סעיף 6.3 בתקנון). נחזור אליך עם פרטי ההחזר.', 'כן, לבקש ביטול', true)) {
           await p({ cancelRequestedAt: U.now(), timeline: LM.flow.ev('cancel-request', 'הלקוח ביקש לבטל את ההזמנה', 'client') }); ui.toast('בקשת הביטול התקבלה');
         }
       }
@@ -1464,7 +1466,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '3.3', LEGAL_DATE = '23.12.2026';
+  const LEGAL_VER = '3.4', LEGAL_DATE = '23.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

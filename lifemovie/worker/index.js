@@ -185,7 +185,7 @@ const isOrder = (path) => /^clients\/[^/]+\/orders\/[^/]+$/.test(path);
 //   - after payment the package and extras are fixed (the price was paid for them);
 //   - studio entries already on the timeline / outbox / requests / revisions cannot be edited (new ones may be added);
 //   - the status moves only along the customer's own steps: draft, materials → new, review → delivered (approve) or revision.
-const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt', 'extraRounds', 'roundPayments', 'txDoc'];
+const SERVER_KEYS = ['payment', 'paidAt', 'pricing', 'delivery', 'deliveredAt', 'archivedAt', 'materialsDeletedAt', 'filmExpiredAt', 'readySmsAt', 'familyOfferedAt', 'lastReminderAt', 'demo', 'deleteDoneAt', 'extraRounds', 'roundPayments', 'txDoc', 'productionAt'];
 const PRICE_KEYS = ['pkg', 'extras', 'extraMinutes', 'extraQty'];
 const KEEP_ENTRIES = ['timeline', 'outbox', 'requests', 'revisions'];
 const CLIENT_STEPS = { draft: ['draft'], materials: ['new'], review: ['delivered', 'revision'] };
@@ -408,6 +408,14 @@ async function saveDoc(env, req, me, path, body) {
     next = guardOrder(prev && prev.data, next, { uid, oid, to: me.to, cfg: cfgDoc ? cfgDoc.data : {} });
   }
   if (!me.admin) { const q = await docQuota(env, req, me, path, next, !prev); if (q) return q; }
+  // the day the film entered production, by the server's clock: the customer sees it, and the cancellation table rests on it (terms 6.3).
+  // Back at an earlier stage it is cleared, so the date always matches the stage on the page.
+  if (me.admin && isOrder(path) && isObj(next)) {
+    const p = (prev && prev.data) || {}; const early = ['draft', 'new', 'materials', 'script'].includes(next.status);
+    let at = early ? undefined : p.productionAt;
+    if (!at && next.status === 'production' && p.status !== 'production') at = iso();
+    next = { ...next }; if (at) next.productionAt = at; else delete next.productionAt;
+  }
   // the customer sees "a draft is deleted 30 days after the last change" from updatedAt: keep it equal to the row's time
   if (isOrder(path) && next.status === 'draft') next = { ...next, updatedAt: iso() };
   if (!(await putDoc(env, path, next, prev))) return 'retry';
@@ -858,7 +866,7 @@ function launchLines(lines, total) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '3.3';
+const LEGAL_VER = '3.4';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);

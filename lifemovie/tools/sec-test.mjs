@@ -60,7 +60,7 @@ assert.equal(doc(P).payment, undefined); assert.equal(doc(P).status, 'draft'); e
 x = await go('POST', '/api/pay', { tok: tA, body: { order: 'o1', patch: { pricing: { total: 500 }, payment: { amount: 500 }, id: 'victim', delivery: { versions: { a: { n: '<b>' } } }, timeline: { p: { id: 'p', type: 'paid', text: 'paid', by: 'system' } } } } }); assert.equal(doc(P).id, 'o1'); assert.equal(doc(P).delivery, undefined); assert.equal(x.status, 200, JSON.stringify(x.j));
 const paidPkg = doc(P).pkg; const paidTotal = doc(P).pricing.total;
 await put(tA, P, { pkg: 'legacy', extras: ['express', 'music'], pricing: { total: 999999 } }, 'PATCH');
-d = doc(P); assert.equal(d.txDoc.orderNo !== undefined && d.txDoc.ver, '3.3'); assert.equal(d.txDoc.mailAt, undefined); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
+d = doc(P); assert.equal(d.txDoc.orderNo !== undefined && d.txDoc.ver, '3.4'); assert.equal(d.txDoc.mailAt, undefined); assert.equal(d.pkg, paidPkg); assert.deepEqual(d.extras, []); assert.equal(d.pricing.total, paidTotal); assert.equal(d.payment.status, 'paid');
 // 4. the customer's own steps: materials → new allowed
 await put(tA, P, { status: 'new' }, 'PATCH'); assert.equal(doc(P).status, 'new');
 // studio adds a timeline entry and a request, uploads a version, moves to review (admin: unguarded)
@@ -240,4 +240,14 @@ for (const [path, src] of [['/ig', 'instagram'], ['/fb', 'facebook'], ['/tt', 't
 { const r = await W.fetch(new Request('https://lm.test/ig?utm_campaign=xmas&utm_source=evil'), env); const l = new URLSearchParams(r.headers.get('location').slice(2));
   assert.equal(l.get('utm_source'), 'instagram'); assert.equal(l.get('utm_campaign'), 'xmas'); assert.ok(r.headers.get('location').startsWith('/?'), 'stays on the site'); }
 { let hit = false; const env2 = { ...env, ASSETS: { fetch: () => { hit = true; return new Response('page'); } } }; await W.fetch(new Request('https://lm.test/igx'), env2); assert.ok(hit, 'other paths still go to the site'); }
+// the day the film entered production: written by the server when the studio moves the order there, never by the customer,
+// kept through later stages and cleared when the order goes back to an earlier one (terms 6.3)
+{ const PR = `clients/${A.uid}/orders/prod1`; await put(tA, PR, { status: 'draft', pkg: 'story' });
+  await put(ADM.token, PR, { status: 'script', payment: { status: 'paid', amount: 790 }, productionAt: '2020-01-01T00:00:00Z' }, 'PATCH'); assert.equal(doc(PR).productionAt, undefined, 'no date before production');
+  await put(tA, PR, { productionAt: '2020-01-01T00:00:00Z' }, 'PATCH'); assert.equal(doc(PR).productionAt, undefined, 'the customer cannot write it');
+  await put(ADM.token, PR, { status: 'production' }, 'PATCH'); const at = doc(PR).productionAt; assert.ok(Math.abs(Date.parse(at) - Date.now()) < 60000, 'the server writes it');
+  await put(ADM.token, PR, { deadline: '2027-01-01', productionAt: '2020-01-01T00:00:00Z' }, 'PATCH'); assert.equal(doc(PR).productionAt, at, 'later saves keep it');
+  await put(tA, PR, { productionAt: null, cancelRequestedAt: 'x' }, 'PATCH'); assert.equal(doc(PR).productionAt, at, 'the customer cannot clear it'); assert.ok(doc(PR).cancelRequestedAt);
+  await put(ADM.token, PR, { status: 'review' }, 'PATCH'); assert.equal(doc(PR).productionAt, at);
+  await put(ADM.token, PR, { status: 'script' }, 'PATCH'); assert.equal(doc(PR).productionAt, undefined, 'back at an earlier stage: cleared'); }
 console.log('sec passed; sms sends attempted:', sends);
