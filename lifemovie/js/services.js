@@ -526,7 +526,7 @@ window.LM = window.LM || {};
   LM.updates = {
     meta: {
       paid: ['check', 'ההזמנה התקבלה', 'ok'], materials: ['photo', 'בקשת חומרים', 'warn'], reminder: ['clock', 'תזכורת', 'warn'],
-      script: ['wand', 'תסריט', 'blue'], production: ['film', 'בהפקה', 'blue'], review: ['play', 'גרסה לצפייה', 'gold'],
+      started: ['film', 'העבודה התחילה', 'blue'], script: ['wand', 'תסריט', 'blue'], production: ['film', 'בהפקה', 'blue'], review: ['play', 'גרסה לצפייה', 'gold'],
       revision: ['edit', 'תיקונים', 'blue'], delivered: ['star', 'הסרט מוכן', 'gold'], offer: ['spark', 'הצעה מהסטודיו', 'gold'], custom: ['chat', 'הודעה מהסטודיו', 'blue'], song: ['music', 'השיר לסרט', 'gold'],
     },
     item(m, isNew) {

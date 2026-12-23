@@ -272,6 +272,18 @@ function guardConsents(prev, next) {
 }
 const consentsOk = (o) => CONSENT_REQ.every((k) => isObj(o && o.consents) && isObj(o.consents[k]) && o.consents[k].v === true);
 
+// "The work begins" (terms 3.4): one update in the personal area, dated by the server, when the customer sends the materials and nothing
+// is missing (or completes what was missing). It stays there, and it needs no notification setting: the terms promise it.
+const STARTED_TEXT = 'קיבלנו את החומרים, והעבודה מתחילה. נעדכן כאן כשהסרט ייכנס להפקה.';
+function markStarted(prev, out) {
+  const had = isObj(prev && prev.outbox) ? prev.outbox : {}; const box = isObj(out.outbox) ? { ...out.outbox } : {};
+  for (const [id, m] of Object.entries(box)) if (had[id] === undefined && isObj(m) && (m.kind === 'started' || id === 'mstarted')) delete box[id]; // only the server writes it
+  const sent = Object.values(had).some((m) => isObj(m) && m.kind === 'started');
+  const paid = !!(prev && prev.payment && prev.payment.status === 'paid');
+  if (!sent && paid && ['materials', 'new'].includes(prev.status) && out.status === 'new' && out.materialsSubmittedAt && out.materialsSubmittedAt !== prev.materialsSubmittedAt) box.mstarted = { id: 'mstarted', at: iso(), channel: 'site', kind: 'started', text: STARTED_TEXT };
+  if (Object.keys(box).length || isObj(out.outbox)) out.outbox = box;
+}
+
 function guardOrder(prev, next, ids) {
   const out = { ...next, id: ids.oid, clientId: ids.uid };
   for (const k of SERVER_KEYS) { if (prev && prev[k] !== undefined) out[k] = prev[k]; else delete out[k]; }
@@ -306,6 +318,7 @@ function guardOrder(prev, next, ids) {
   // approving the film: the server writes when
   if (prev && ps === 'review' && out.status === 'delivered') { out.deliveredAt = iso(); out.delivery = { ...(isObj(prev.delivery) ? prev.delivery : {}), approvedAt: iso() }; }
   cleanTypes(out);
+  markStarted(prev, out);
   // the customer downloaded the film: only the time, written by the server
   if (prev && isObj(prev.delivery) && !prev.delivery.downloadedAt && isObj(next.delivery) && next.delivery.downloadedAt) out.delivery = { ...out.delivery, downloadedAt: iso() };
   return out;

@@ -250,4 +250,13 @@ for (const [path, src] of [['/ig', 'instagram'], ['/fb', 'facebook'], ['/tt', 't
   await put(tA, PR, { productionAt: null, cancelRequestedAt: 'x' }, 'PATCH'); assert.equal(doc(PR).productionAt, at, 'the customer cannot clear it'); assert.ok(doc(PR).cancelRequestedAt);
   await put(ADM.token, PR, { status: 'review' }, 'PATCH'); assert.equal(doc(PR).productionAt, at);
   await put(ADM.token, PR, { status: 'script' }, 'PATCH'); assert.equal(doc(PR).productionAt, undefined, 'back at an earlier stage: cleared'); }
+// "the work begins" (terms 3.4): written once by the server, when the customer hands over and nothing is missing
+{ const PR = `clients/${A.uid}/orders/start1`; const st = () => Object.values(doc(PR).outbox || {}).filter((m) => m.kind === 'started');
+  await put(tA, PR, { status: 'draft', pkg: 'story' }); await put(tA, PR, { materialsSubmittedAt: 'a', outbox: { f1: { id: 'f1', kind: 'started', text: 'fake' } } }, 'PATCH'); assert.equal(st().length, 0, 'not before payment, not by the page');
+  await put(ADM.token, PR, { status: 'materials', payment: { status: 'paid', amount: 790 }, materialsSubmittedAt: null }, 'PATCH');
+  await put(tA, PR, { status: 'materials', materialsSubmittedAt: '2020-01-01T00:00:00Z', outbox: { q: { id: 'q', kind: 'materials', text: 'missing' } } }, 'PATCH'); assert.equal(st().length, 0, 'details are missing: the work has not begun'); assert.ok(doc(PR).outbox.q);
+  await put(tA, PR, { status: 'new', materialsSubmittedAt: '2020-01-02T00:00:00Z' }, 'PATCH'); assert.equal(st().length, 1);
+  const m = st()[0]; assert.ok(Math.abs(Date.parse(m.at) - Date.now()) < 60000, 'the server dates it'); assert.match(m.text, /העבודה מתחילה/); assert.ok(doc(PR).outbox.q, 'other updates stay');
+  await put(tA, PR, { status: 'new', materialsSubmittedAt: '2020-01-03T00:00:00Z', outbox: { mstarted: { text: 'changed' } } }, 'PATCH'); assert.deepEqual(st(), [m], 'once, and it stays as written');
+  await put(ADM.token, PR, { status: 'script' }, 'PATCH'); assert.deepEqual(st(), [m]); }
 console.log('sec passed; sms sends attempted:', sends);

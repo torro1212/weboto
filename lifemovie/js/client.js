@@ -877,8 +877,9 @@ window.LM = window.LM || {};
   async function finish() {
     const o = W.o; const first = !o.materialsSubmittedAt;
     await save(null, true);
-    if (first) { const ex = S.mine.find((x) => x.id === o.id) || {}; await LM.data.patch(LM.data.uid, o.id, LM.flow.materialsDone({ ...ex, ...U.clone(o) }, S.cfg)); }
-    ui.toast(first ? 'נשלח לסטודיו. מתחילים לעבוד על הסרט' : 'נשמר. הסטודיו קיבל עדכון');
+    let missing = false;
+    if (first) { const ex = S.mine.find((x) => x.id === o.id) || {}; const done = LM.flow.materialsDone({ ...ex, ...U.clone(o) }, S.cfg); missing = done.status === 'materials'; await LM.data.patch(LM.data.uid, o.id, done); }
+    ui.toast(missing ? 'נשלח לסטודיו. חסרים עוד כמה פרטים, והם מחכים בעמוד ההזמנה' : first ? 'נשלח לסטודיו. העבודה מתחילה' : 'נשמר. הסטודיו קיבל עדכון');
     W.o = null; location.hash = '#track-' + o.id;
   }
 
