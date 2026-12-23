@@ -4,6 +4,9 @@
  * cancellation, deletion, the documents in force, and the seller in the footer.
  * Email-safe: tables for layout, inline styles only, no web fonts, no CSS that Gmail or Outlook drop. RTL Hebrew. */
 
+import './catalog-shim.js';
+import '../js/catalog.js';
+const C = globalThis.LM.C;
 const NAVY = '#0E1B3D', GOLD = '#D9A53F', GOLD_T = '#86600F', INK = '#152039', MUTE = '#5a6073', IVORY = '#F7F3EA', LINE = '#E4DDCD';
 const FONT = "Arial,'Helvetica Neue',Helvetica,sans-serif";
 
@@ -127,8 +130,8 @@ export function dealMail(t, host, link) {
           ['אורך הסרט', esc(range(t.minutes || ''))],
           ['מספר תמונות מרבי', esc(t.photos || '')],
           ['סבבי תיקונים', esc(t.revisions || '')],
-          ['קריינות', 'בינה מלאכותית'],
-          ['מוזיקה', 'שיר מקורי'],
+          ['קריינות', esc(C.txNarration(t))],
+          ['מוזיקה', esc(C.txMusic(t))],
           items.length ? null : ['תוספות', 'אין'],
         ]))}
 

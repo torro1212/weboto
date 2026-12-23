@@ -26,8 +26,8 @@ window.LM = window.LM || {};
   const dayOf = (t) => new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
   const draftDel = (o) => nextRun(Math.max(Date.parse(o.updatedAt || '') || 0, Date.parse(o.createdAt || '') || 0) + 30 * DAY);
   const retDays = () => +(S.cfg.retentionDays || 30);
-  // when the materials of a delivered order go: the retention period, and for a tribute 14 days more unless the family was offered a download
-  const matDel = (o) => { const t = Date.parse(o.deliveredAt || ''); if (!t) return null; return nextRun(t + (retDays() + (isTribute(o) && !o.familyOfferedAt ? 14 : 0)) * DAY); };
+  // when the materials of a delivered order go: the retention period, and for a tribute 14 days more, as the terms promise
+  const matDel = (o) => { const t = Date.parse(o.deliveredAt || ''); if (!t) return null; return nextRun(t + (retDays() + (isTribute(o) ? 14 : 0)) * DAY); };
   const tribWarn = (o) => isTribute(o) && !o.familyOfferedAt && !o.materialsDeletedAt && o.deliveredAt && Date.now() >= Date.parse(o.deliveredAt) + (retDays() - 14) * DAY;
   // respectful wording for tribute orders: no congratulations, no exclamation marks
   const TRIB_TPL = {
@@ -196,7 +196,7 @@ window.LM = window.LM || {};
       if (tribWarn(o)) h += `<div class="notice warn" style="margin-top:6px;padding:8px 10px">${ic('bell', 's')}<span class="small">להציע למשפחה להוריד את התמונות</span></div><button class="btn sm ghost" style="margin-top:6px" data-offer="${esc(o.id)}">${ic('check', 's')} סימון: הוצע למשפחה</button>`;
       return h;
     };
-    shell('studio-archive', `<div class="row between" style="margin-bottom:14px"><h1>ארכיון</h1><span class="muted small">החומרים והסרט נמחקים אוטומטית ${ret} יום אחרי מסירה (בהנצחה: אחרי הצעה למשפחה, או 14 יום נוספים)</span></div>
+    shell('studio-archive', `<div class="row between" style="margin-bottom:14px"><h1>ארכיון</h1><span class="muted small">החומרים והסרט נמחקים אוטומטית ${ret} יום אחרי מסירה (בהנצחה: 14 יום נוספים)</span></div>
       <div class="card" style="padding:6px 14px">${list.length ? `<table class="tb stack"><thead><tr><th>גיבור הסרט</th><th>נמסר</th><th>סכום</th><th>חומרים</th><th><span class="sr-only">פעולות</span></th></tr></thead><tbody>
       ${list.map((o) => { const del = !!o.materialsDeletedAt; return `<tr><td><a href="#studio-order-${esc(o.id)}" style="font-weight:700">${esc(heroOf(o))}</a>${tribBadge(o)}<div class="tiny muted">${U.ltr(o.code)} · ${esc(evLabel(o))}</div></td>
         <td>${o.deliveredAt ? U.fmtShort(o.deliveredAt.slice(0, 10)) : '—'} ${ui.status(o.status)}</td><td class="num">${U.money(o.payment && o.payment.amount)}</td>

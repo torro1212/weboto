@@ -1283,7 +1283,7 @@ window.LM = window.LM || {};
     const canEdit = paid && ['new', 'materials', 'script'].includes(o.status);
     const building = canEdit && !o.materialsSubmittedAt;
     const TR = C.isTribute(o); const gh = (t) => U.g(o.hero, t);
-    const photosN = U.vals(o.photos).length; const keepUntil = o.deliveredAt ? U.addDays(String(o.deliveredAt).slice(0, 10), S.cfg.retentionDays || 30) : null;
+    const photosN = U.vals(o.photos).length; const keepDays = (S.cfg.retentionDays || 30) + (C.isTribute(o) ? 14 : 0); const keepUntil = o.deliveredAt ? U.addDays(String(o.deliveredAt).slice(0, 10), keepDays) : null; // a tribute keeps 14 days more (terms 7.4)
     const msgs = U.sortBy(U.vals(o.outbox), 'at', -1);
     // what the customer has not seen yet on this device; the first visit marks only the newest update
     const seenKey = 'lm-seen-' + o.id; let seen = SEEN[o.id];
@@ -1328,7 +1328,7 @@ window.LM = window.LM || {};
           ${cur.note ? `<p class="small muted" style="margin-top:10px">מהסטודיו: ${esc(cur.note)}</p>` : ''}
           ${o.status === 'review' ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-approve>${ic('check', 's')} מאשרים את הסרט</button></div>${revPanel(o, cur, pk)}` : ''}
           ${o.status === 'revision' ? `<div class="notice warn" style="margin-top:12px">${ic('clock', 's')}<span>בקשת התיקון התקבלה. נעדכן כשהגרסה המתוקנת מוכנה.</span></div>` : ''}
-          ${['delivered', 'archived'].includes(o.status) ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-dl>${ic('download', 's')} הורדת הסרט</button></div><p class="small muted" style="margin-top:8px">הקישור פרטי. שמרו את הקובץ אצלכם: החומרים יימחקו ${S.cfg.retentionDays || 30} יום אחרי המסירה.</p>` : ''}
+          ${['delivered', 'archived'].includes(o.status) ? `<div class="row" style="margin-top:14px"><button class="btn gold grow" data-dl>${ic('download', 's')} הורדת הסרט</button></div><p class="small muted" style="margin-top:8px">הקישור פרטי. שמרו את הקובץ אצלכם: החומרים יימחקו ${keepDays} יום אחרי המסירה.</p>` : ''}
         </section>` : ''}
 
         ${songCard(o, paid)}
@@ -1355,7 +1355,7 @@ window.LM = window.LM || {};
           ${paid && !['delivered', 'archived'].includes(o.status) ? (o.cancelRequestedAt ? `<p class="small" style="margin-top:10px;color:var(--ok)">בקשת הביטול התקבלה (${U.fmtShort(String(o.cancelRequestedAt).slice(0, 10))}). נחזור אליך עם פרטי ההחזר, וההחזר יגיע לאמצעי התשלום תוך 14 יום.</p>` : '<button class="link small" style="margin-top:10px" data-cancelreq>ביטול הזמנה</button>') : ''}
         </section>
         ${o.txDoc ? `<section class="card"><h2 class="as-h3" style="margin-bottom:6px">${ic('doc')} מסמך פרטי העסקה</h2><details><summary class="small">הצגת המסמך</summary><div class="txdoc" dir="rtl">${esc(LM.client.txText(o.txDoc))}</div></details></section>` : ''}
-        <section class="card"><h2 class="as-h3" style="margin-bottom:10px">פרטיות</h2><p class="small muted">התמונות והסיפור נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית ${S.cfg.retentionDays || 30} יום אחרי המסירה. לפני כן אפשר להוריד את התמונות המקוריות.</p>
+        <section class="card"><h2 class="as-h3" style="margin-bottom:10px">פרטיות</h2><p class="small muted">התמונות והסיפור נגישים רק לכם ולצוות ההפקה, ונמחקים אוטומטית ${keepDays} יום אחרי המסירה. לפני כן אפשר להוריד את התמונות המקוריות.</p>
           ${o.deleteRequestedAt ? '<p class="small" style="margin-top:8px;color:var(--ok)">בקשת המחיקה התקבלה ותטופל.</p>' : '<button class="link small" style="margin-top:8px" data-delreq>בקשה למחיקת החומרים עכשיו</button>'}</section>
       </aside>
     </div></main>` + footer();
@@ -1464,7 +1464,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '3.1', LEGAL_DATE = '21.12.2026';
+  const LEGAL_VER = '3.2', LEGAL_DATE = '23.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

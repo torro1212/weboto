@@ -177,7 +177,7 @@ const PHONE = '05' + String(Math.floor(10000000 + Math.random() * 89999999));
     ok('delivered: one timeline event', v1 && Object.values(v1.timeline).filter((e) => e.type === 'purge').length === 1);
     ok('delivered inside the period: untouched', H.has('studio/ord-qa-v2') && files(O.newDone).every((f) => H.has(f)) && !get(O.newDone).materialsDeletedAt);
     ok('tribute without the family marker: not purged yet', !get(O.trib).materialsDeletedAt && files(O.trib).every((f) => H.has(f)));
-    ok('tribute offered to the family: purged', !!get(O.tribOffered).materialsDeletedAt && files(O.tribOffered).every((f) => !H.has(f)));
+    ok('tribute offered to the family: still 14 days more, as the terms promise', !get(O.tribOffered).materialsDeletedAt && files(O.tribOffered).every((f) => H.has(f)));
     ok('tribute 14 days past the period: purged', !!get(O.tribLate).materialsDeletedAt && files(O.tribLate).every((f) => !H.has(f)));
     ok('orphan files: old deleted, recent kept', !H.has(img('orphanOld')) && H.has(img('orphanNew')));
     const snap = JSON.stringify(get(O.oldDone));

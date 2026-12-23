@@ -858,7 +858,7 @@ function launchLines(lines, total) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '3.1';
+const LEGAL_VER = '3.2';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -870,6 +870,7 @@ function txDocOf(o, payment, cfg) {
     total: payment.amount, method: payment.method,
     pkgName: asStr(pk.name), minutes: asStr(pk.minutes), photos: +pk.photos || 0, revisions: +pk.revisions || 1,
     days: C && C.timeLabel ? C.timeLabel(pk.days) : asStr(pk.days), extras: pr.extras.map((e) => asStr(e.label)),
+    narration: (pk.features || []).some((f) => f.includes('קריינות')), song: pr.extras.some((e) => e.id === 'song'),
     base: pr.base, items: pr.extras.map((e) => ({ label: asStr(e.label), price: +e.price || 0 })),
     marketing: !!(isObj(cs.marketing) && cs.marketing.v === true),
   };
@@ -1212,8 +1213,8 @@ async function payRound(env, req, me) {
    and the binary files it points to. On this server a file is a doc of its own, clients/<uid>/img/<id>, referenced
    from the order as "lmdb:clients/<uid>/img/<id>". studio/<oid> holds the studio's script/notes made from the story.
      - unpaid drafts, 30 days after the last change: the whole order, its files and its studio doc are deleted;
-     - delivered orders, retentionDays after delivery (tribute: only once the family was offered a download, or 14 days
-       later): files, story, voice, greetings, uploads, studio doc and the film link are deleted; the order record stays
+     - delivered orders, retentionDays after delivery (tribute: always 14 days more, as the terms, the privacy policy and the
+       deal document promise, also when the family was offered a download earlier): files, story, voice, greetings, uploads, studio doc and the film link are deleted; the order record stays
        (code, package, price, payment, dates, contact) for accounting, with materialsDeletedAt and a timeline event;
      - files nobody points to any more (removed from an order), 30 days old: deleted. */
 const DAY = 86400000;
@@ -1326,12 +1327,12 @@ async function runRetention(env, at = now()) {
     if (last >= dCut || d.status !== 'draft' || (d.payment && d.payment.status === 'paid')) continue;
     sum.files += await deleteDraft(env, r.path, d); sum.drafts++;
   }
-  // b, c) delivered orders past the retention period (tribute: offered to the family, or 14 more days)
+  // b, c) delivered orders past the retention period (tribute: 14 more days, whether or not a download was offered)
   const rCut = new Date(at - ret * DAY).toISOString(), tCut = new Date(at - (ret + TRIBUTE_GRACE) * DAY).toISOString();
   const due = (await env.DB.prepare(`SELECT path, data FROM docs WHERE parent LIKE 'clients/%/orders'
       AND json_extract(data,'$.status') IN ('delivered','archived') AND json_extract(data,'$.materialsDeletedAt') IS NULL
       AND json_extract(data,'$.deliveredAt') IS NOT NULL AND json_extract(data,'$.deliveredAt')<?
-      AND (IFNULL(json_extract(data,'$.event.type'),'')<>'tribute' OR json_extract(data,'$.familyOfferedAt') IS NOT NULL OR json_extract(data,'$.deliveredAt')<?) LIMIT ?`).bind(rCut, tCut, PER_RUN).all()).results;
+      AND (IFNULL(json_extract(data,'$.event.type'),'')<>'tribute' OR json_extract(data,'$.deliveredAt')<?) LIMIT ?`).bind(rCut, tCut, PER_RUN).all()).results;
   for (const r of due) { sum.files += await purgeMaterials(env, r.path, JSON.parse(r.data), 'system'); sum.purged++; }
   // files no order points to any more
   const old = (await env.DB.prepare("SELECT path FROM docs WHERE path LIKE 'clients/%/img/%' AND updated<? LIMIT ?").bind(dCut, PER_RUN * 5).all()).results;
