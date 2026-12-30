@@ -28,25 +28,6 @@ window.LM = window.LM || {};
   </div></footer>`;
 
   LM.client = {};
-  /* ---------- the free sample (C.sample): one photo over WhatsApp, a short scene back, before choosing a package or paying ---------- */
-  const waHref = () => {
-    if (!C.sample || !C.sample.on || !LM.client.biz) return '';
-    const d = String(C.sample.tel || LM.client.biz().phone || '').replace(/\D/g, '').replace(/^0/, '972');
-    return /^9725\d{8}$/.test(d) ? `https://wa.me/${d}?text=${encodeURIComponent(C.sample.text)}` : '';
-  };
-  const waBtn = (label, cls) => { const h = waHref(); return h ? `<a class="btn ${cls || ''}" href="${esc(h)}" target="_blank" rel="noopener" data-sample>${ic('chat', 's')} ${label}<span class="sr-only"> (נפתח בוואטסאפ)</span></a>` : ''; };
-  const sampleBand = () => (waHref() ? `
-      <section class="band smp-band" id="sample"><div class="wrap">
-        <div class="sec-head center"><h2>רואים קודם, מחליטים אחר כך</h2><p>שולחים לנו תמונה אחת ומשפט על מי שרואים בה, ומקבלים סצנה קצרה בסגנון של הסרט. בחינם, ובלי להתחייב.</p></div>
-        <ol class="steps3 smp">
-          <li><span class="n">1</span><h3>תמונה ומשפט</h3><p>בוואטסאפ. למשל: "אבא ביום הראשון שלו על האוטובוס, 1976".</p></li>
-          <li><span class="n">2</span><h3>סצנה אחת חוזרת אליכם</h3><p>כמה שניות של סרט, מהתמונה ומהמשפט שלכם.</p></li>
-          <li><span class="n">3</span><h3>אהבתם? ממשיכים לסרט</h3><p>רק אז בוחרים חבילה ומשלמים.</p></li>
-        </ol>
-        <p class="center smp-go">${waBtn('לשליחת תמונה בוואטסאפ', 'lg')}</p>
-        <p class="smp-who">עונים לכם שחר ונועם, שני אחים מנהריה.</p>
-        <p class="small muted center smp-fine">סצנה אחת למשפחה. שולחים רק תמונה שיש לכם רשות להשתמש בה. הסצנה נוצרת בעזרת כלי בינה מלאכותית. אם לא הזמנתם סרט, אנחנו מוחקים את התמונה ואת הסצנה תוך 30 יום. <a href="#privacy">מדיניות הפרטיות</a></p>
-      </div></section>` : '');
   /* ---------- the launch discount: a strip on the home page with a real countdown (C.launch; the server's clock) ---------- */
   const pad2 = (n) => String(n).padStart(2, '0');
   const leftText = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); const d = Math.floor(t / 86400), h = Math.floor((t % 86400) / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return { d, clock: `${pad2(h)}:${pad2(m)}:${pad2(x)}` }; };
@@ -188,14 +169,11 @@ window.LM = window.LM || {};
           <button type="button" class="tr-pause" data-trpause aria-pressed="false" aria-label="עצירת הווידאו המתנגן ברקע">${ic('pause', 's')}</button></div>
         </div>
         <div class="fh-cta">
-          ${waHref() ? waBtn('סצנה לדוגמה מתמונה שלכם, בחינם', 'lg') : `<a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a>`}
+          <a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a>
           <button type="button" class="btn lg ghost" data-play>${ic('play', 's')} לצפייה בסרט עם קול · 4:10</button>
-          ${waHref() ? '<p class="fh-direct">שולחים תמונה אחת בוואטסאפ, בלי תשלום. <a href="#start">כבר החלטתם? לבחירת חבילה</a></p>' : ''}
           ${resumeStrip()}
         </div>
       </div></section>
-
-${sampleBand()}
 
       <section class="band vs-band"><div class="wrap">
         <div class="sec-head center"><h2>מה ההבדל ממצגת תמונות?</h2></div>
@@ -260,7 +238,6 @@ ${sampleBand()}
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>גרסה ראשונה תוך ${C.timeLabel(p.days)}</span></li></ul>
             <a class="btn ${p.featured ? 'gold' : 'ghost'}" href="#start-${p.id}" data-pkg="${p.id}">בחירה בחבילה<span class="sr-only"> ${esc(p.name)}, ${U.money(p.price)}</span></a>
           </div>`).join('')}</div>
-        ${waHref() ? `<p class="pk-sample">לא בטוחים? ${waBtn('קודם סצנה לדוגמה, בחינם', 'ghost')}</p>` : ''}
       </div></section>
 
 
@@ -274,7 +251,7 @@ ${sampleBand()}
         <p>מתחילים עכשיו, הכול נשמר תוך כדי, ואחרי אימות הנייד ממשיכים גם ממכשיר אחר.</p>
         <a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a>
       </div></section>
-    </main>` + footer() + `<div class="cta-dock" data-dock aria-hidden="true">${waHref() ? waBtn('סצנה לדוגמה מתמונה שלכם, בחינם', 'lg').replace('<a ', '<a tabindex="-1" ') : `<a class="btn lg" href="#start" tabindex="-1">ליצירת הסרט שלכם ${ic('left', 's')}</a>`}</div>`;
+    </main>` + footer() + `<div class="cta-dock" data-dock aria-hidden="true"><a class="btn lg" href="#start" tabindex="-1">ליצירת הסרט שלכם ${ic('left', 's')}</a></div>`;
     // behaviour
     ui.$$('[data-play]').forEach((b) => { b.addEventListener('click', (e) => { if (b.classList.contains('screen') && ui.$('.screen video').dataset.full) return; playHero(); }); b.addEventListener('keydown', (e) => { if (b.dataset.full || (b.querySelector('video') || {}).dataset?.full) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); });
     // films play in place: the card turns into a player; any other playing video pauses
@@ -541,7 +518,6 @@ ${sampleBand()}
     if (W.otp) return `<h2>הזינו את הקוד</h2><p class="sub">הקוד שומר את ההזמנה בחשבון שלכם, כדי שתוכלו להמשיך מכל מכשיר.</p>${LM.auth.box({ ...W.otp, alt: W.otp.channel === 'email' && U.isMobile(o.contact.phone) })}`;
     const ex = C.extrasFor(o);
     return `<h2>חבילה ופרטים</h2><p class="sub">בוחרים חבילה ומשאירים פרטים. אחרי אימות הנייד משלמים, ומיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות.</p>
-      ${waHref() ? `<p class="notice smp-note">${ic('chat', 's')}<span>רוצים לראות קודם? <a href="${esc(waHref())}" target="_blank" rel="noopener" data-sample>שלחו תמונה אחת בוואטסאפ<span class="sr-only"> (נפתח בוואטסאפ)</span></a>, ותקבלו סצנה לדוגמה בחינם. גם לשאלה על תאריך קרוב אפשר לכתוב שם.</span></p>` : ''}
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
       <p class="pk-what">${ic('film', 's')}<span>כל חבילה היא סרט אמיתי עם עלילה ופרקים, לא מצגת תמונות. החבילות שונות באורך הסרט ובמספר הסצנות.</span></p>
       <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
@@ -1491,7 +1467,7 @@ ${sampleBand()}
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '3.5', LEGAL_DATE = '30.12.2026';
+  const LEGAL_VER = '3.4', LEGAL_DATE = '23.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

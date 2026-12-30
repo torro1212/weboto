@@ -30,10 +30,6 @@ window.LM = window.LM || {};
     },
   ];
 
-  // the free taste before any payment: one photo and one sentence over WhatsApp, a short scene back (on: false hides it everywhere).
-  // tel: empty = the business phone (LM.client.biz, the number in the terms)
-  C.sample = { on: true, tel: '', text: 'היי, אשמח לקבל סצנה לדוגמה. הנה תמונה אחת, ומשפט על מי שרואים בה:' };
-
   C.extras = [
     { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10, unit: 'לדקה', qtyLabel: (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות') },
     { id: 'song', label: 'שיר אישי', desc: 'שיר עם מילים עליו, שנכתב ומולחן במיוחד בעזרת AI, ומלווה את הסרט', price: 100 },

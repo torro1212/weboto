@@ -879,7 +879,7 @@ function launchLines(lines, total) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '3.5';
+const LEGAL_VER = '3.4';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -1663,7 +1663,7 @@ async function capiRoute(env, req) {
  * only from visitors who tapped "מאשר/ת" in the cookie banner, so their path can be read in order; everyone else is counted only.
  * GET /api/stats?days=N: the studio's statistics page (admins only). Rows older than STATS_DAYS are deleted by the nightly job. */
 const STATS_DAYS = 180;
-const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'cta_sample', 'video_play', 'scroll_50', 'scroll_90',
+const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_50', 'scroll_90',
   'step_1_package_details', 'code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos',
   'step_2_story', 'step_3_photos', 'photos_added', 'saved_for_later', 'step_4_payment', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
 const EV_SRC = new Set(['facebook', 'instagram', 'google', 'whatsapp', 'tiktok', 'email', 'sms', 'other', 'direct']);

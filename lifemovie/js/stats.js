@@ -68,7 +68,6 @@ window.LM = window.LM || {};
   document.addEventListener('click', (e) => {
     const a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
     const h = a.getAttribute('href');
-    if (a.hasAttribute('data-sample')) { add('cta_sample'); return; } // opens WhatsApp for the free sample
     if (h === '#start' || h.startsWith('#start-')) add(a.hasAttribute('data-pkg') ? 'cta_pkg' : 'cta_order');
     if (h === '#my' && PAGE(route()) === 'pv_home') add('cta_my');
   }, true);
