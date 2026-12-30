@@ -210,7 +210,7 @@ window.LM = window.LM || {};
       </div></section>
 
       <section class="band" id="films"><div class="wrap">
-        <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>שלושה סרטים לדוגמה שהפקנו, עם דמויות בדויות. לחצו לצפייה כאן, עם קול.</p></div>
+        <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>צפו בסרטים שהפקנו. לחצו לצפייה כאן, עם קול.</p></div>
         <div class="films">
           ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg'], ['maya', 'מאיה וגדעון, על אותו התדר', 'חתונת זהב', MAYA.len, 'media/demo/maya/poster.jpg']].map(([id, h, ev, len, poster]) => `
           <article class="film" data-film="${id}">
