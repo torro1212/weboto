@@ -44,7 +44,7 @@ window.LM = window.LM || {};
           <li><span class="n">3</span><h3>אהבתם? ממשיכים לסרט</h3><p>רק אז בוחרים חבילה ומשלמים.</p></li>
         </ol>
         <p class="center smp-go">${waBtn('לשליחת תמונה בוואטסאפ', 'lg')}</p>
-        <p class="smp-who">עונים לכם שחר ונועם, שני אחים מנהריה. לא מוקד ולא רובוט.</p>
+        <p class="smp-who">עונים לכם שחר ונועם, שני אחים מנהריה.</p>
         <p class="small muted center smp-fine">סצנה אחת למשפחה. שולחים רק תמונה שיש לכם רשות להשתמש בה. הסצנה נוצרת בעזרת כלי בינה מלאכותית. אם לא הזמנתם סרט, אנחנו מוחקים את התמונה ואת הסצנה תוך 30 יום. <a href="#privacy">מדיניות הפרטיות</a></p>
       </div></section>` : '');
   /* ---------- the launch discount: a strip on the home page with a real countdown (C.launch; the server's clock) ---------- */
@@ -232,7 +232,7 @@ ${sampleBand()}
       </div></section>
 
       <section class="band" id="films"><div class="wrap">
-        <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>שלושה סרטים לדוגמה שהפקנו. הדמויות בדויות, והסגנון הוא מה שמקבלים.</p></div>
+        <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>שלושה סרטים לדוגמה שהפקנו, עם דמויות בדויות. לחצו לצפייה כאן, עם קול.</p></div>
         <div class="films">
           ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg'], ['maya', 'מאיה וגדעון, על אותו התדר', 'חתונת זהב', MAYA.len, 'media/demo/maya/poster.jpg']].map(([id, h, ev, len, poster]) => `
           <article class="film" data-film="${id}">
