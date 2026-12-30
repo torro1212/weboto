@@ -52,7 +52,7 @@ export function packagesView(cfg, t) {
     return { id: p.id, name_he: p.name, price_ils: +p.price, launch_price_ils: +p.price - C.launchOff(+p.price, t),
       film_length_he: p.minutes, film_minutes_min: mn, film_minutes_max: mx, max_photos: p.photos,
       production_business_days: p.days, production_time_he: C.timeLabel(p.days), revision_rounds: p.revisions, extra_revision_round_price_ils: p.roundPrice || 0,
-      tagline_he: p.tagline, features_he: p.features, ai_narration: has(p, 'קריינות'), family_greetings: has(p, 'ברכות'), trailer_30s: has(p, 'טריילר'), most_popular: !!p.featured };
+      tagline_he: p.tagline, features_he: p.features, ai_narration: has(p, 'קריינות'), family_greetings: has(p, 'ברכות'), trailer_30s: has(p, 'טריילר'), recommended: !!p.featured };
   });
 }
 export function extrasView(cfg) {
@@ -133,7 +133,7 @@ const links = (o) => ({ llms_txt: o + '/llms.txt', poppy: o + '/.well-known/popp
 const money = (n) => `₪${Number(n).toLocaleString('en-US')}`;
 function pkgLines(cfg, t) {
   const L = launchInfo(t);
-  return packagesView(cfg, t).map((p) => `- **${p.name_he}** (\`${p.id}\`): ${money(p.price_ils)}${L.active ? ` (launch price now ${money(p.launch_price_ils)})` : ''} · ${p.film_length_he} · up to ${p.max_photos} photos · first version ${p.production_time_he} after materials · ${p.revision_rounds} revision round(s), an extra round ${money(p.extra_revision_round_price_ils)}${p.most_popular ? ' · most popular' : ''}\n  - ${p.features_he.join(' · ')}`).join('\n');
+  return packagesView(cfg, t).map((p) => `- **${p.name_he}** (\`${p.id}\`): ${money(p.price_ils)}${L.active ? ` (launch price now ${money(p.launch_price_ils)})` : ''} · ${p.film_length_he} · up to ${p.max_photos} photos · first version ${p.production_time_he} after materials · ${p.revision_rounds} revision round(s), an extra round ${money(p.extra_revision_round_price_ils)}${p.recommended ? ' · recommended' : ''}\n  - ${p.features_he.join(' · ')}`).join('\n');
 }
 const extraLines = (cfg) => extrasView(cfg).map((e) => `- **${e.name_he}** (\`${e.id}\`): ${money(e.price_ils)}${e.per_unit_he ? ' ' + e.per_unit_he : ''}${e.counted ? `, up to ${e.max_quantity}` : ''}. ${e.description_he}`).join('\n');
 const launchLine = (t) => { const L = launchInfo(t); return L.active ? `## Launch discount\n\n${L.percent}% off the package and extras, for a payment page opened until ${L.ends_israel_time} Israel time (terms 2.6). Not on an extra revision round, and never added to another discount.\n\n` : ''; };

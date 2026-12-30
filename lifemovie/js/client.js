@@ -232,7 +232,7 @@ window.LM = window.LM || {};
         <div class="sec-head"><p class="eyebrow">חבילות</p><h2>בוחרים את אורך הסיפור</h2><p>כל החבילות כוללות תסריט אישי, עריכה מקצועית ומסירה דיגיטלית פרטית.</p></div>
         <div class="pk-grid">${pk.map((p) => `
           <div class="card pk ${p.featured ? 'feat' : ''}">
-            <div class="row between"><h3 style="font-size:22px">${esc(p.name)}</h3>${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}</div>
+            <div class="row between"><h3 style="font-size:22px">${esc(p.name)}</h3>${p.featured ? '<span class="badge gold">הכי מומלץ</span>' : ''}</div>
             <p class="muted">${esc(p.tagline)} · ${esc(p.minutes)}</p>
             <div class="price">${launchPrice(p.price)} <small>${LM.launchOff && LM.launchOff(p.price) ? 'מחיר השקה' : 'מחיר סופי'}</small></div>
             <ul>${p.features.map((f) => `<li>${ic('check', 's')}<span>${esc(f)}</span></li>`).join('')}<li>${ic('clock', 's')}<span>גרסה ראשונה תוך ${C.timeLabel(p.days)}</span></li></ul>
@@ -521,7 +521,7 @@ window.LM = window.LM || {};
       <h3 class="st-title wz-sec">איזו חבילה מתאימה?</h3>
       <p class="pk-what">${ic('film', 's')}<span>כל חבילה היא סרט אמיתי עם עלילה ופרקים, לא מצגת תמונות. החבילות שונות באורך הסרט ובמספר הסצנות.</span></p>
       <div class="pk-pick" role="group" aria-label="חבילות" data-clarity-unmask="true">${C.packages.map((p0) => { const p = LM.pkg(p0.id, S.cfg); return `<button type="button" class="card-pick" data-pk="${p.id}" aria-pressed="${o.pkg === p.id}">
-        <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי פופולרי</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${launchPrice(p.price)}</span></div>
+        <div class="top-row"><div><b style="font-size:19px">${esc(p.name)}</b> ${p.featured ? '<span class="badge gold">הכי מומלץ</span>' : ''}<div class="muted small"><span class="tg">${esc(p.tagline)} · </span>${esc(p.minutes)}</div></div><span class="price">${launchPrice(p.price)}</span></div>
         <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}<li>גרסה ראשונה תוך ${C.timeLabel(p.days)}</li></ul></button>`; }).join('')}</div>
       ${W.err.pkg ? '<p class="err-msg" role="alert">בחרו חבילה כדי להמשיך</p>' : ''}
       <p class="small muted" style="margin-top:8px">המחירים סופיים, בלי עלויות נסתרות. תוספות רק אם תבחרו בהן.</p>
