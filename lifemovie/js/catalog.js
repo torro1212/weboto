@@ -20,7 +20,7 @@ window.LM = window.LM || {};
     },
     {
       id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 4, revisions: 2, roundPrice: 150, featured: true,
-      tagline: 'הבחירה של רוב המשפחות',
+      tagline: 'הסיפור המלא, עם קריינות והומור',
       features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות בקול AI', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
     },
     {
@@ -29,6 +29,10 @@ window.LM = window.LM || {};
       features: ['עד 150 תמונות', 'שחזור סצנות קולנועי מלא', 'קריינות בקול AI + ברכות מהמשפחה', 'טריילר 30 שניות לשיתוף', 'שלושה סבבי תיקונים'],
     },
   ];
+
+  // the free taste before any payment: one photo and one sentence over WhatsApp, a short scene back (on: false hides it everywhere).
+  // tel: empty = the business phone (LM.client.biz, the number in the terms)
+  C.sample = { on: true, tel: '', text: 'היי, אשמח לסצנה לדוגמה, בחינם. מצרפים כאן תמונה אחת, ומשפט על מי שרואים בה:' };
 
   C.extras = [
     { id: 'minute', label: 'דקות נוספות', desc: 'עוד זמן לסיפור בסרט, דקה בכל פעם', price: 150, max: 10, unit: 'לדקה', qtyLabel: (n) => (n === 1 ? 'דקה נוספת' : n + ' דקות נוספות') },

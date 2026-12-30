@@ -512,7 +512,7 @@ window.LM = window.LM || {};
   /* ---------------- site statistics (own tracking, admin only) ---------------- */
   const EV_LABEL = {
     visit: 'כניסה לאתר', pv_home: 'דף הבית', pv_legal: 'עמוד מסמכים', pv_my: 'האזור האישי', pv_track: 'מעקב הזמנה',
-    cta_order: 'לחץ "להזמנה"', cta_pkg: 'בחר חבילה בדף הבית', cta_my: 'לחץ "ההזמנות שלי"', video_play: 'ניגן סרטון', scroll_50: 'גלל לחצי הדף', scroll_90: 'גלל לסוף הדף',
+    cta_order: 'לחץ "להזמנה"', cta_pkg: 'בחר חבילה בדף הבית', cta_my: 'לחץ "ההזמנות שלי"', cta_sample: 'לחץ לדוגמה בוואטסאפ', video_play: 'ניגן סרטון', scroll_50: 'גלל לחצי הדף', scroll_90: 'גלל לסוף הדף',
     step_1_package_details: 'שלב 1: חבילה ופרטים', code_sent: 'ביקש קוד אימות', code_ok: 'אימת קוד', code_wrong: 'קוד שגוי',
     step_2_story: 'שלב 2: הסיפור', step_3_photos: 'שלב 3: תמונות', photos_added: 'העלה תמונות', step_4_payment: 'שלב 4: תשלום',
     pay_clicked: 'לחץ לתשלום', pay_not_open: 'התשלום לא נפתח', pay_failed: 'התשלום נכשל', payment_done: 'שילם',
