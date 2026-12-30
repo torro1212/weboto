@@ -85,7 +85,7 @@
   LM.client.route = route;
   function canOrder() {
     if (LM.data.mode === 'cloud' && !LM.data.uid) { // anyone signed in with the link may order; the data rules keep each order private to its customer
-      app().innerHTML = `<main class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h1 class="as-h3">כדי להזמין צריך להתחבר</h1><p class="muted" style="margin:8px 0 16px">התחברו לחשבון Claude ופתחו שוב את הקישור.</p><a class="btn" href="#home">חזרה לדף הבית</a></div></main>`;
+      app().innerHTML = `<main class="loading"><div class="card" style="max-width:520px;text-align:center"><div class="empty" style="padding:0 0 10px"><div class="ic">${ic('lock', 'l')}</div></div><h1 class="as-h3">לא הצלחנו לפתוח הזמנה כרגע</h1><p class="muted" style="margin:8px 0 16px">זו תקלה זמנית אצלנו. נסו שוב בעוד רגע, או כתבו לנו: <span class="ltr" dir="ltr">support@lifemovie.co.il</span></p><a class="btn" href="#home">חזרה לדף הבית</a></div></main>`;
       return false;
     }
     return true;
