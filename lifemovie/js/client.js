@@ -43,8 +43,6 @@ window.LM = window.LM || {};
   };
   // a price at the launch price, with the list price struck out; the plain price outside the window
   const launchPrice = (p) => { const off = LM.launchOff ? LM.launchOff(p) : 0; return off ? `<s class="was"><span class="sr-only">במקום </span>${U.money(p)}</s> ${U.money(p - off)}` : U.money(p); };
-  // the lowest package price, as the studio's settings have it now
-  const fromPrice = () => Math.min(...C.packages.map((p) => +LM.pkg(p.id, S.cfg).price).filter((x) => x > 0));
   // every second: the strip's countdown; when the window opens or closes, the page draws again with the price of the moment
   let launchWas = null;
   if (typeof setInterval === 'function') setInterval(() => {
@@ -67,16 +65,13 @@ window.LM = window.LM || {};
     if (hv) { hv.dataset.hold = '1'; hv.pause(); }
     ui.video(yossiSrc(), 'יוסי, הנהג של החיים', at, 'media/demo/yossi/poster.jpg', () => { if (hv && !hv.dataset.user) { delete hv.dataset.hold; if (wasTrailer) hv.play().catch(() => {}); } });
   };
-  // the first screen's film, "from a photo to a film" (five families, invented characters): a silent loop of three of them, and on tap the whole film with sound
-  const HERO = { dir: 'media/demo/photo-film/', title: 'מתמונה לסרט', len: '0:49' };
-  const heroSrc = () => HERO.dir + 'photo-film-' + (/-720\./.test(yossiSrc()) ? '720' : '1080') + '.mp4';
-  // the hero screen turns into the film player in place (no popup, the loop stops)
+  // the hero screen turns into the film player in place (no popup, trailer stops)
   const playHero = () => {
-    const scr = ui.$('.screen'); const v = scr && scr.querySelector('video'); if (!v) return;
+    const scr = ui.$('.screen'); const v = scr && scr.querySelector('video'); if (!v) return playYossi();
     if (!v.dataset.full) {
       v.dataset.full = '1'; v.pause(); ui.$('[data-trpause]')?.remove(); v.loop = false; v.muted = false; v.controls = true; v.removeAttribute('aria-hidden');
-      v.poster = HERO.dir + 'poster.jpg'; v.src = heroSrc(); scr.classList.add('playing');
-      scr.removeAttribute('role'); scr.removeAttribute('tabindex'); v.setAttribute('aria-label', 'נגן: ' + HERO.title); v.focus({ preventScroll: true });
+      v.poster = 'media/demo/yossi/poster.jpg'; v.src = yossiSrc(); scr.classList.add('playing');
+      scr.removeAttribute('role'); scr.removeAttribute('tabindex'); v.setAttribute('aria-label', 'נגן: יוסי, הנהג של החיים'); v.focus({ preventScroll: true });
     }
     ui.$$('.film video').forEach((o) => o.pause());
     v.play().catch(() => {}); if (scr.getBoundingClientRect().top < 0 || scr.getBoundingClientRect().bottom > innerHeight) scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -112,6 +107,19 @@ window.LM = window.LM || {};
   ];
   // his short vertical clips (Dec 22), with sound on tap: [file in media/promo, caption, length]
   const PROMO = [['slideshow', 'אחרי כל מה שעברו בחיים, עכשיו גם מצגת?', '0:21'], ['old-photos', 'מהתמונות הישנות לסרט אמיתי', '0:21'], ['grandpa', 'מה עוד לא סיפרת לי, סבא?', '0:26'], ['birthday', 'סרט יום הולדת אישי', '0:25']];
+  // the silent trailer on the home page shows which chapter it is in and a line of the narration, so it reads as a film with a story
+  const TRAILER_SUBS = [
+    [0, 'פתיחה', 'תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.'],
+    [3.1, 'חיפה · 1963', 'בגיל שבע הוא כבר שלט בכל רחוב בשכונה.'],
+    [7.2, 'הדייט הראשון · 1978', 'בדייט הראשון עם רונית הוא שפך קפה על כל השולחן.'],
+    [11.3, 'החתונה · 1980', 'הוא רקד כאילו אף אחד לא מסתכל. כולם הסתכלו.'],
+    [14.2, 'נועה נולדת · 1983', 'ויוסי גילה ששינה היא מותרות.'],
+    [17, 'חופש בים · 1999', 'בחוף הים הוא נלחם בשמשייה. השמשייה ניצחה.'],
+    [19.9, 'הנסיעה האחרונה · 2016', 'אחרי ארבעים שנה על הקו, החברים נפרדו ממנו בעוגה.'],
+    [23.1, 'סבא יוסי · 2019', 'עם טריק קלפים שאף פעם לא עובד.'],
+    [26.4, 'רגע של שקט · 2025', 'הנסיעה הכי יפה הייתה ביחד.'],
+    [29.3, 'שבעים · 2026', 'ובתחנה השבעים, כל הנוסעים שלו חיכו לו.'],
+  ];
   // the create-film button stays at the bottom of the screen once the first screen's button has scrolled away, down to the end of the page
   function dock() {
     const d = ui.$('[data-dock]'), cta = ui.$('.fh-cta'); if (!d || !cta || !('IntersectionObserver' in window)) return;
@@ -123,6 +131,15 @@ window.LM = window.LM || {};
     }, { threshold: 0 });
     io.observe(cta);
   }
+  function trailerSubs() {
+    const v = ui.$('video.trailer'), ch = ui.$('[data-fhch]'), ln = ui.$('[data-fhline]'), box = ui.$('[data-fhsub]'); if (!v || !ch || !ln) return;
+    let cur = 0;
+    v.addEventListener('timeupdate', () => {
+      if (v.dataset.full) { box.hidden = true; return; }
+      let i = 0; TRAILER_SUBS.forEach((x, k) => { if (v.currentTime >= x[0]) i = k; });
+      if (i === cur) return; cur = i; ch.textContent = TRAILER_SUBS[i][1]; ln.textContent = TRAILER_SUBS[i][2];
+    });
+  }
 
   /* ---------- landing ---------- */
   // back on the home page with an order already started: one tap returns to it
@@ -130,7 +147,8 @@ window.LM = window.LM || {};
     let d = W.o && W.created && !W.edit && W.o.status === 'draft' ? W.o : null;
     if (!d) d = U.sortBy((S.mine || []).filter((o) => o.status === 'draft' && ownedBy(o)), 'updatedAt', -1)[0] || null;
     if (!d) return W.o && !W.created && !W.edit && W.o.status === 'draft' && (W.o.pkg || (W.o.event && W.o.event.type)) ? `<p class="resume"><a href="#start">להמשיך את ההזמנה שהתחלתם ${ic('left', 's')}</a></p>` : '';
-    return `<p class="resume"><a href="#draft-${esc(d.id)}">להמשיך את ההזמנה שהתחלתם ${ic('left', 's')}</a> <span class="small">(${draftAt(d)})</span></p>`;
+    const st = Math.max(0, Math.min(3, +d.step || 0));
+    return `<p class="resume"><a href="#draft-${esc(d.id)}">להמשיך את ההזמנה שהתחלתם ${ic('left', 's')}</a> <span class="small">(שלב ${st + 1} מתוך 4)</span></p>`;
   }
   LM.client.home = () => {
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
@@ -143,21 +161,21 @@ window.LM = window.LM || {};
           <p class="lead">לא מצגת תמונות. סרט עם עלילה שנכתבת מהזיכרונות שלכם, פרקים לפי תחנות החיים, סצנות משוחזרות ומוזיקה מקורית.</p>
         </div>
         <div class="hero-media">
-          <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון הסרטון: ${HERO.title}, ${HERO.len}. תמונות משפחתיות ישנות מונחות על שולחן, וכל אחת מהן הופכת לסצנה בסרט. עם מוזיקה, בלי דיבור.</span>
-            <video class="trailer" muted loop playsinline autoplay preload="none" poster="${HERO.dir}poster.jpg" aria-hidden="true"><source src="${HERO.dir}loop.mp4" type="video/mp4"></video>
-            <span class="fh-tag" aria-hidden="true">${HERO.title}</span>
+          <div class="scr-wrap"><div class="screen" data-play role="button" tabindex="0"><span class="sr-only">ניגון סרט לדוגמה: יוסי, הנהג של החיים, 4:10</span>
+            <video class="trailer" muted loop playsinline autoplay preload="none" poster="media/demo/yossi/poster.jpg" aria-hidden="true"><source src="media/demo/yossi/yossi-trailer.mp4" type="video/mp4"></video>
+            <span class="fh-tag" aria-hidden="true">סרט לדוגמה · יוסי, יום הולדת 70</span>
+            <div class="fh-sub" aria-hidden="true" data-fhsub><span class="fh-ch" data-fhch>פתיחה</span><span class="fh-line" data-fhline>תכירו את יוסי בן עמי. שבעים שנה הוא נוהג בחיים.</span></div>
           </div>
           <button type="button" class="tr-pause" data-trpause aria-pressed="false" aria-label="עצירת הווידאו המתנגן ברקע">${ic('pause', 's')}</button></div>
         </div>
         <div class="fh-cta">
-          <p class="fh-price"><a href="#home" data-scroll="packages">סרטים החל מ־<b>${launchPrice(fromPrice())}</b></a></p>
           <a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a>
-          <button type="button" class="btn lg ghost" data-play>${ic('play', 's')} לצפייה עם קול · ${HERO.len}</button>
+          <button type="button" class="btn lg ghost" data-play>${ic('play', 's')} לצפייה בסרט עם קול · 4:10</button>
           ${resumeStrip()}
         </div>
       </div></section>
 
-      <section class="band vs-band" data-see="compare"><div class="wrap">
+      <section class="band vs-band"><div class="wrap">
         <div class="sec-head center"><h2>מה ההבדל ממצגת תמונות?</h2></div>
         <div class="vs" role="table" aria-label="מצגת תמונות מול סרט של LifeMovie">
           <div class="vs-row vs-head" role="row"><span role="columnheader">מצגת תמונות</span><span role="columnheader">סרט של LifeMovie</span></div>
@@ -165,7 +183,7 @@ window.LM = window.LM || {};
         </div>
       </div></section>
 
-      <section class="band promo-band" id="clips" data-see="clips"><div class="wrap">
+      <section class="band promo-band" id="clips"><div class="wrap">
         <div class="sec-head center"><h2>צפו בפחות מחצי דקה</h2><p>ארבעה סרטונים קצרים שמראים מה מקבלים. לחצו לצפייה עם קול.</p></div>
         <div class="clips">${PROMO.map(([id, t, len]) => `
           <figure class="clip" data-clip="${id}"><div class="clip-v" role="button" tabindex="0"><span class="sr-only">ניגון: ${t}, </span><img src="media/promo/${id}.jpg" alt="" loading="lazy" width="432" height="768"><span class="pl"><span>${ic('play', 'l')}</span></span><span class="t">${len}</span></div>
@@ -173,7 +191,7 @@ window.LM = window.LM || {};
         </div>
       </div></section>
 
-      <section class="band ch-band" id="inside" data-see="chapters"><div class="wrap">
+      <section class="band ch-band" id="inside"><div class="wrap">
         <div class="sec-head center"><h2>ככה נראה סרט על החיים</h2><p>הסרט של יוסי, פרק אחרי פרק. לחצו על פרק כדי לצפות ממנו, עם קול.</p></div>
         <ol class="chs">${YOSSI_CH.map((c) => `
           <li><button type="button" class="ch" data-at="${c[4]}"><span class="ch-img"><img src="media/demo/yossi/st-${c[0]}.jpg" alt="" loading="lazy" width="480" height="270"><span class="ch-pl">${ic('play', 's')}</span></span>
@@ -181,7 +199,7 @@ window.LM = window.LM || {};
         </ol>
       </div></section>
 
-      <section class="band" id="how" data-see="how"><div class="wrap">
+      <section class="band" id="how"><div class="wrap">
         <div class="sec-head center"><h2>שלושה צעדים.<br>וסרט שכולם יזכרו.</h2><p>כ־20 דקות מהטלפון, מתי שנוח. את השאר אנחנו עושים.</p></div>
         <ol class="steps3">
           <li><span class="n">1</span><h3>מספרים את הסיפור</h3><p>שאלות מנחות עוזרות להיזכר. כותבים לפי תחנות חיים, או מעלים מסמך.</p></li>
@@ -191,7 +209,7 @@ window.LM = window.LM || {};
         <p class="center" style="margin-top:34px"><a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a></p>
       </div></section>
 
-      <section class="band" id="films" data-see="films"><div class="wrap">
+      <section class="band" id="films"><div class="wrap">
         <div class="sec-head center"><h2>יש רגעים<br>שקשה להסביר במילים.</h2><p>צפו בסרטים שהפקנו. לחצו לצפייה כאן, עם קול.</p></div>
         <div class="films">
           ${[['yossi', 'יוסי, הנהג של החיים', 'יום הולדת 70', '4:10', 'media/demo/yossi/poster.jpg'], ['daphna', 'דפנה, הצלצול האחרון', 'פרישה לגמלאות', DAPHNA.len, 'media/demo/daphna/poster.jpg'], ['maya', 'מאיה וגדעון, על אותו התדר', 'חתונת זהב', MAYA.len, 'media/demo/maya/poster.jpg']].map(([id, h, ev, len, poster]) => `
@@ -203,14 +221,14 @@ window.LM = window.LM || {};
         </div>
       </div></section>
 
-      <section class="band" style="background:var(--paper)" data-see="features"><div class="wrap">
+      <section class="band" style="background:var(--paper)"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">מה נכנס לסרט</p><h2>כל מה שהופך סיפור לסרט</h2></div>
         <div class="feat-grid">
           ${[['doc', 'תסריט אישי', 'אנחנו כותבים את הסיפור מהזיכרונות שלכם, ומחלקים אותו לפרקים לפי תחנות החיים.'], ['mic', 'קריינות', 'קול טבעי שנוצר ב-AI ומספר את הסיפור. הקליטו לנו איך מבטאים שם או כינוי, והקריינות תגיד אותם נכון.'], ['wand', 'שחזור סצנות', 'רגעים שאין להם תמונה, כמו הריקוד הראשון, נבנים מחדש מהסיפור, בסגנון התקופה.'], ['heart', 'ברכות מהמשפחה', 'משפטים או סרטונים קצרים מהילדים והנכדים, שנשזרים בסוף הסרט.'], ['music', 'מוזיקה ועריכה', 'פסקול מקורי שנוצר ב-AI לפי האווירה, ועריכה קולנועית עם תנועת מצלמה ומעברים.'], ['photo', 'גם תמונות ישנות', 'גם תמונה דהויה או מקופלת נכנסת לסרט כחלק מהסיפור: משוחזרת, צבועה ובתנועה.']].map(([i, h, p]) => `<div class="fx"><span class="ic">${ic(i)}</span><div><h3>${h}</h3><p class="muted">${p}</p></div></div>`).join('')}
         </div>
       </div></section>
 
-      <section class="band" id="packages" data-see="packages"><div class="wrap">
+      <section class="band" id="packages"><div class="wrap">
         <div class="sec-head"><p class="eyebrow">חבילות</p><h2>בוחרים את אורך הסיפור</h2><p>כל החבילות כוללות תסריט אישי, עריכה מקצועית ומסירה דיגיטלית פרטית.</p></div>
         <div class="pk-grid">${pk.map((p) => `
           <div class="card pk ${p.featured ? 'feat' : ''}">
@@ -223,12 +241,12 @@ window.LM = window.LM || {};
       </div></section>
 
 
-      <section class="band" data-see="faq"><div class="wrap" style="max-width:820px">
+      <section class="band"><div class="wrap" style="max-width:820px">
         <div class="sec-head"><p class="eyebrow">שאלות נפוצות</p><h2>לפני שמתחילים</h2></div>
         ${C.faq.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}
       </div></section>
 
-      <section class="band cta-band" data-see="end"><div class="wrap">
+      <section class="band cta-band"><div class="wrap">
         <h2>הסיפור כבר קיים. רק צריך להקרין אותו.</h2>
         <p>מתחילים עכשיו, הכול נשמר תוך כדי, ואחרי אימות הנייד ממשיכים גם ממכשיר אחר.</p>
         <a class="btn gold" href="#start">מתחילים את הסרט ${ic('left', 's')}</a>
@@ -248,7 +266,7 @@ window.LM = window.LM || {};
       v.play().catch(() => {});
     };
     ui.$$('.film .th').forEach((th) => { th.addEventListener('click', () => { if (!th.classList.contains('playing')) playFilm(th.closest('.film')); }); th.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !th.classList.contains('playing')) { e.preventDefault(); playFilm(th.closest('.film')); } }); });
-    trailer(); dock();
+    trailer(); trailerSubs(); dock();
     // the short clips play in place, with sound; one video at a time
     const playClip = (fig) => {
       const box = fig.querySelector('.clip-v'); let v = box.querySelector('video');
@@ -293,24 +311,20 @@ window.LM = window.LM || {};
   function bindScrollLinks() {} // kept for the views that call it; the document listener above does the work
 
   /* ---------- wizard ---------- */
-  // before payment: the event and its date → package + details (with the login code) → payment. After it: story → photos.
-  // a step is saved in the order by its number, so the event step was added at the end of the list and older drafts open as they did
-  const STEPS = [{ id: 'start', label: 'חבילה ופרטים' }, { id: 'story', label: 'הסיפור' }, { id: 'photos', label: 'תמונות וחומרים' }, { id: 'pay', label: 'תשלום' }, { id: 'event', label: 'האירוע' }];
-  const S_START = 0, S_STORY = 1, S_PHOTOS = 2, S_PAY = 3, S_EVENT = 4;
-  const ALL = [S_EVENT, S_START, S_PAY], PAID = [S_STORY, S_PHOTOS]; // the story and photos come after payment
+  // four steps, payment last: package + details (with the login code) → story → photos → payment
+  const STEPS = [{ id: 'start', label: 'חבילה ופרטים' }, { id: 'story', label: 'הסיפור' }, { id: 'photos', label: 'תמונות וחומרים' }, { id: 'pay', label: 'תשלום' }];
+  const S_START = 0, S_STORY = 1, S_PHOTOS = 2, S_PAY = 3;
+  const ALL = [S_START, S_PAY], PAID = [S_STORY, S_PHOTOS]; // before payment: package and details, then pay; the story and photos come after payment
   LM.client.STEP = { start: S_START, story: S_STORY, photos: S_PHOTOS, pay: S_PAY, event: S_STORY, style: S_STORY };
   LM.client.STEPS = STEPS;
   const DRAFT_DAYS = 30;
-  // where an unpaid order stands, for the home page and "ההזמנות שלי"
-  const draftStep = (d) => (+d.step === S_EVENT ? S_EVENT : +d.step > 0 && d.contact && d.contact.verified ? S_PAY : S_START);
-  const draftAt = (d) => { const s = draftStep(d); return `שלב ${ALL.indexOf(s) + 1} מתוך ${ALL.length}: ${STEPS[s].label}`; };
   const W = { o: null, step: 0, created: false, edit: false, sel: new Set(), filter: 'all', qi: {}, open: null, blk: new Set(), err: {}, saveState: '' };
   LM.wz = W;
   const stepList = () => (W.edit ? PAID : ALL);
   const T = () => C.isTribute(W.o);
 
   const blank = () => ({
-    id: 'ord-' + U.id(), code: U.code(), status: 'draft', step: S_EVENT, createdAt: U.now(), updatedAt: U.now(),
+    id: 'ord-' + U.id(), code: U.code(), status: 'draft', step: 0, createdAt: U.now(), updatedAt: U.now(),
     event: { type: '', custom: '', date: '', venue: '', unknownDate: false, age: '', memorial: '' }, pkg: '', extras: [], extraMinutes: 0, extraQty: {},
     hero: { name: '', nickname: '', gender: 'm', birthYear: '', deathDate: '', relation: '', traits: [], about: '', remember: '' },
     story: { mode: 'stations', stations: {}, free: '', doc: null }, photos: {},
@@ -359,9 +373,9 @@ window.LM = window.LM || {};
       if (edit && !ownedBy(ex)) { location.hash = '#track-' + oid; return; }
       if (edit && (ex.status === 'draft' || !ex.payment || ex.payment.status !== 'paid')) { location.hash = ex.status === 'draft' ? '#draft-' + oid : '#track-' + oid; return; }
       W.o = U.merge(blank(), U.clone(ex)); W.created = true; W.blk = new Set();
-      W.step = edit ? (PAID.includes(step) ? step : S_STORY) : +ex.step === S_EVENT ? S_EVENT : verified(W.o) && +ex.step > 0 ? S_PAY : S_START; // an older draft left on the story or photos goes on to payment
+      W.step = edit ? (PAID.includes(step) ? step : S_STORY) : verified(W.o) && +ex.step > 0 ? S_PAY : S_START; // an older draft left on the story or photos goes on to payment
     } else if (!W.o || W.created || W.o.status !== 'draft' || W.edit) {
-      W.o = blank(); W.created = false; W.step = S_EVENT; W.blk = new Set(); const pk = takePick(); if (pk) W.o.pkg = pk;
+      W.o = blank(); W.created = false; W.step = 0; W.blk = new Set(); const pk = takePick(); if (pk) W.o.pkg = pk;
     } else if (!oid) { const pk = takePick(); if (pk) W.o.pkg = pk; } // back from the home page: keep what was typed, take a newly picked package
     if (!oid && !W.created) fromAccount(W.o); // again once the account's orders have loaded
     W.edit = !!edit; W.sel.clear(); W.err = {};
@@ -405,7 +419,7 @@ window.LM = window.LM || {};
   function priceInner() {
     const o = W.o; const pk = LM.pkg(o.pkg, S.cfg);
     if (W.edit && o.payment) return `<span class="wp-l">שולם</span><b>${U.money(o.payment.amount)}</b>`;
-    if (!pk) return W.step === S_EVENT ? `<span class="wp-l">סרטים החל מ־</span><b>${launchPrice(fromPrice())}</b>` : '<span class="wp-l">בחרו חבילה כדי לראות מחיר</span>';
+    if (!pk) return '<span class="wp-l">בחרו חבילה כדי לראות מחיר</span>';
     const pr = LM.pricing(o, S.cfg);
     return `<span class="wp-l">${esc(pk.name)}${pr.extras.length ? ` + ${pr.extras.length === 1 ? 'תוספת אחת' : pr.extras.length + ' תוספות'}` : ''}</span><b><span class="sr-only">סך הכול: </span>${launchPrice(pr.total)}</b>`;
   }
@@ -424,7 +438,7 @@ window.LM = window.LM || {};
     const pos = steps.indexOf(W.step);
     const pct = ((pos + 1) / steps.length) * 100;
     const last = pos === steps.length - 1;
-    const locked = (i) => !W.edit && i === S_PAY && !(W.created && verified(o));
+    const locked = (i) => !W.edit && i > 0 && !(W.created && verified(o));
     app().innerHTML = `
     <div class="wz">
       <header class="wz-top"><div class="wrap">
@@ -448,7 +462,7 @@ window.LM = window.LM || {};
     window.scrollTo({ top: 0 });
     ui.centerTab(document.querySelector('.wz-steps .on'));
   }
-  const nextLabel = (id) => (id === 'start' ? (verified(W.o) ? 'המשך לתשלום' : W.otp ? 'אימות והמשך' : 'שליחת קוד ושמירה') : { event: 'המשך לחבילות', story: 'המשך לתמונות', photos: 'המשך לתשלום' }[id] || 'המשך');
+  const nextLabel = (id) => (id === 'start' ? (verified(W.o) ? 'המשך לתשלום' : W.otp ? 'אימות והמשך' : 'שליחת קוד ושמירה') : { story: 'המשך לתמונות', photos: 'המשך לתשלום' }[id] || 'המשך');
   const verified = (o) => { const v = o.contact && o.contact.verified; return !!(v && (v.to === U.normPhone(o.contact.phone) || (v.to === String(o.contact.email || '').trim().toLowerCase() && o.contact.email))); };
   const eventOk = (o) => !!o.event.type && (o.event.type !== 'other' || !!(o.event.custom || '').trim());
   const heroOk = (o) => (o.hero.gender === 'p' ? Array.isArray(o.hero.people) && o.hero.people.length >= 2 && o.hero.people.every((x) => (x.name || '').trim()) : !!(o.hero.name || '').trim());
@@ -472,7 +486,6 @@ window.LM = window.LM || {};
   const awareOk = (o) => C.isTribute(o) || ['knows', 'surprise'].includes(o.hero.aware);
   function stepDone(i) {
     const o = W.o; const id = STEPS[i].id;
-    if (id === 'event') return !!o.event.type;
     if (id === 'start') return !!(o.pkg && o.contact.name && o.contact.phone && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(o.contact.email || '').trim()) && consentsOk(o) && verified(o));
     if (id === 'story') return eventOk(o) && heroOk(o) && awareOk(o) && storyOk(o) && !!o.style.mood;
     if (id === 'photos') return U.vals(o.photos).length > 0;
@@ -499,26 +512,7 @@ window.LM = window.LM || {};
     save(); paintPrice();
   };
 
-  /* --- step 1: the event and when it is. One tap and a date; nothing personal yet --- */
-  // an event that is near: the terms (4.4) say to ask us before paying. Counted in business days; the longest package takes 7 to its first version
-  const NEAR_DAYS = 10;
-  const pastDate = (o) => !C.isTribute(o) && !!o.event.date && o.event.date < U.todayStr();
-  const nearNote = (o) => { const d = o.event.date; if (C.isTribute(o) || !d || d < U.todayStr() || d > U.addBizDays(U.todayStr(), NEAR_DAYS)) return '';
-    return `<p class="notice wz-sec">${ic('clock', 's')}<span>האירוע קרוב. לפני שמשלמים כדאי לכתוב לנו ל־<span class="ltr" dir="ltr">support@lifemovie.co.il</span>, ונאשר לכם אם נספיק.</span></p>`; };
-  function eventStep() {
-    const o = W.o, E = o.event, tr = E.type === 'tribute';
-    return `<h2>לאיזה אירוע הסרט?</h2><p class="sub">שתי שאלות קצרות, ואחר כך בוחרים חבילה. בלי פרטים אישיים בשלב הזה.</p>
-      <div class="wz-sec ev-grid" role="group" aria-label="סוג האירוע">${C.events.map((e) => `<button type="button" class="card-pick" data-ev="${e.id}" aria-pressed="${E.type === e.id}"><b>${e.label}</b><span>${e.hint}</span></button>`).join('')}</div>
-      ${W.err.event ? '<p class="err-msg" role="alert">בחרו סוג אירוע כדי להמשיך</p>' : ''}
-      ${E.type === 'other' ? `<div class="wz-sec"><label class="f" for="evCustom">איזה אירוע? <span class="muted">(לא חובה)</span></label><input class="in" id="evCustom" data-bind="event.custom" value="${esc(E.custom)}" placeholder="לדוגמה: חנוכת בית, סיום שירות"></div>` : ''}
-      <div class="wz-sec ev-when"><label class="f" for="evDate">${tr ? 'לאיזה תאריך הסרט צריך להיות מוכן?' : 'מתי האירוע?'} <span class="muted">(לא חובה)</span></label>
-        <input class="in ${W.err.date ? 'err' : ''}" type="date" id="evDate" data-bind="event.date" value="${esc(E.date)}" min="${U.todayStr()}" ${E.unknownDate ? 'disabled' : ''}>
-        ${W.err.date ? '<p class="err-msg" role="alert">התאריך כבר עבר. בחרו תאריך אחר</p>' : ''}
-        <label class="check" style="margin-top:8px"><input type="checkbox" data-bind="event.unknownDate" ${E.unknownDate ? 'checked' : ''}> עוד לא נקבע</label></div>
-      <div id="evNear" aria-live="polite">${nearNote(o)}</div>`;
-  }
-
-  /* --- step 2: package, extras, details, login code --- */
+  /* --- step 1: package, extras, details, login code --- */
   function startStep() {
     const o = W.o;
     if (W.otp) return `<h2>הזינו את הקוד</h2><p class="sub">הקוד שומר את ההזמנה בחשבון שלכם, כדי שתוכלו להמשיך מכל מכשיר.</p>${LM.auth.box({ ...W.otp, alt: W.otp.channel === 'email' && U.isMobile(o.contact.phone) })}`;
@@ -544,7 +538,7 @@ window.LM = window.LM || {};
       ${verified(o) || byLogin(o) ? '' : `<p class="notice wz-sec">${ic('lock', 's')}<span>בלחיצה על "שליחת קוד ושמירה" נשלח קוד לטלפון. בשלב הזה אין חיוב. הקוד פותח לכם חשבון, וההזמנה נשמרת בו.</span></p>`}`;
   }
 
-  /* --- after payment: one form, four collapsible parts --- */
+  /* --- step 2: one form, four collapsible parts --- */
   function storyStep() {
     const o = W.o;
     const bs = [
@@ -702,7 +696,6 @@ window.LM = window.LM || {};
     const row = (t, v, step) => `<div class="sum-sec"><dl style="margin:0"><dt>${t}</dt><dd>${v}</dd></dl><button type="button" class="link" data-go="${step}">עריכה<span class="sr-only">: ${t}</span></button></div>`;
     return `<h2>תשלום</h2><p class="sub">בודקים שהכול נכון, ומשלמים. המחיר כאן הוא המחיר הסופי.</p>
     <div class="wz-sec card pay-card"><div>
-      ${o.event.type ? row('אירוע', esc(evText(o)), S_EVENT) : ''}
       ${row('חבילה', pk ? `${esc(pk.name)} · ${esc(pk.minutes)} · ${U.money(pk.price)}` : '—', S_START)}
       ${pr.extras.map((e) => `<div class="sum-sec"><span>${esc(e.label)}${e.qty > 1 ? ` <span class="muted">(${e.qty} × ${U.money(e.unit)})</span>` : ''}</span><b>${U.money(e.price)}</b></div>`).join('')}
       ${row('פרטי קשר', esc(o.contact.name || '—') + ' · <span class="ltr">' + esc(o.contact.phone || '') + '</span>', S_START)}
@@ -713,7 +706,6 @@ window.LM = window.LM || {};
     </div>
     <p class="small muted pay-note">${ic('card', 's')} תשלום מאובטח. לא מזינים כאן פרטי כרטיס. המחיר לא משתנה אחרי התשלום.</p>
     <p class="notice" style="margin-top:12px">${ic('clock', 's')}<span>מיד אחרי התשלום ממלאים את הסיפור ומעלים תמונות, מהטלפון או מהמחשב, ואפשר גם לעצור ולהמשיך אחר כך. הסטודיו מתחיל לעבוד כשתסמנו שסיימתם.</span></p>
-    ${nearNote(o)}
     ${C.isTribute(o) ? '' : awarePay(o)}
     ${W.err.pay ? `<p class="err-msg" role="alert">${esc(W.err.pay)}</p>` : ''}</div>`;
   }
@@ -731,7 +723,6 @@ window.LM = window.LM || {};
     if (id === 'story') return storyStep();
     if (id === 'photos') return photosStep();
     if (id === 'pay') return summaryStep();
-    if (id === 'event') return eventStep();
     return '';
   }
 
@@ -762,7 +753,6 @@ window.LM = window.LM || {};
       if (t.dataset.consent) { setConsent(o, t.dataset.consent, t.checked); if (W.err.consent && consentsOk(o)) { delete W.err.consent; } if (W.created) save(); if (W.err.consent || !t.checked) redraw(); return; }
       if (t.name === 'heroAware') { if (t.value === 'tribute') { o.event.type = 'tribute'; delete o.hero.aware; } else o.hero.aware = t.value; delete W.err.aware; save(); if (STEPS[W.step].id === 'pay') return redraw(); refreshBlocks(); return; }
       if (t.dataset.extra) { o.extras = t.checked ? [...new Set([...o.extras, t.dataset.extra])] : o.extras.filter((x) => x !== t.dataset.extra); dropProNarr(o); save(); paintPrice(); }
-      if (t.id === 'evDate' && id === 'event') { delete W.err.date; save(); const nn = document.getElementById('evNear'); if (nn) nn.innerHTML = nearNote(o); return; } // in place: a phone's date wheel stays open
       if (t.id === 'evDate' || t.id === 'evAge' || t.id === 'hYear' || t.id === 'hName' || /^p\dName$/.test(t.id)) { save(); refreshBlocks(); }
       if (t.id === 'phIn') { upload(Array.from(t.files || [])); t.value = ''; }
       if (t.id === 'hpIn') { heroPhoto(t.files && t.files[0]); t.value = ''; }
@@ -824,7 +814,6 @@ window.LM = window.LM || {};
   const redraw = () => { const y = window.scrollY; renderWizard(); window.scrollTo({ top: y }); };
   function validate(id) {
     const o = W.o; W.err = {};
-    if (id === 'event') { if (!o.event.type) W.err.event = 1; if (pastDate(o)) W.err.date = 1; }
     if (id === 'start') {
       if (!o.pkg) W.err.pkg = 1;
       if (!o.contact.name.trim()) W.err.cname = 1; if (!/^0(5\d|7\d)[-\s]?\d{3}[-\s]?\d{4}$/.test(o.contact.phone.trim())) W.err.phone = 1; if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(o.contact.email || '').trim())) W.err.email = 1; if (!consentsOk(o)) W.err.consent = 1;
@@ -869,7 +858,7 @@ window.LM = window.LM || {};
   }
   async function go(i) {
     if (i == null || !stepList().includes(i)) return;
-    if (!W.edit && i === S_PAY && !(W.created && verified(W.o))) { W.step = S_START; if (validate('start')) { if (!W.created) await save(null, true); return sendCode('sms'); } redraw(); focusErr(); return; }
+    if (!W.edit && i > 0 && !(W.created && verified(W.o))) { W.step = 0; if (validate('start')) { if (!W.created) await save(null, true); return sendCode('sms'); } redraw(); focusErr(); return; }
     W.step = i; if (!W.edit) W.o.step = i; W.sel.clear(); W.filter = 'all'; W.otp = null; W.err = {};
     await save(null, true);
     renderWizard();
@@ -1048,10 +1037,10 @@ window.LM = window.LM || {};
     app().innerHTML = header() + `<main class="wrap" style="padding-block:34px 80px;max-width:820px">
       <div class="row between" style="margin-bottom:18px"><h1 style="font-size:clamp(30px,5vw,40px)">ההזמנות שלי</h1><a class="btn sm gold" href="#start">${ic('plus', 's')} סרט חדש</a></div>
       ${!S.mineLoaded ? '<div class="loading" style="min-height:30vh"><div class="spin dark"></div></div>' : !list.length ? `<div class="card empty"><div class="ic">${ic('film', 'l')}</div><h3>עוד אין כאן סרטים</h3><p style="margin:6px 0 16px">כשתתחילו הזמנה היא תישמר כאן, ותוכלו להמשיך מכל מכשיר.</p><a class="btn gold" href="#start">מתחילים את הסרט</a></div>` :
-      `<div class="mine">${list.map((o) => { const ph = U.vals(o.photos)[0]; const draft = o.status === 'draft'; const left = draft ? Math.max(0, DRAFT_DAYS - Math.floor((Date.now() - new Date(o.updatedAt || o.createdAt).getTime()) / 86400000)) : 0; const missing = !draft && o.payment && o.payment.status === 'paid' && ['new', 'materials'].includes(o.status) && !o.materialsSubmittedAt; return `<a class="card" href="${draft ? '#draft-' + esc(o.id) : '#track-' + esc(o.id)}">
+      `<div class="mine">${list.map((o) => { const ph = U.vals(o.photos)[0]; const draft = o.status === 'draft'; const st = Math.max(0, Math.min(3, +o.step || 0)); const left = draft ? Math.max(0, DRAFT_DAYS - Math.floor((Date.now() - new Date(o.updatedAt || o.createdAt).getTime()) / 86400000)) : 0; const missing = !draft && o.payment && o.payment.status === 'paid' && ['new', 'materials'].includes(o.status) && !o.materialsSubmittedAt; return `<a class="card" href="${draft ? '#draft-' + esc(o.id) : '#track-' + esc(o.id)}">
         ${ph ? ui.img(ph.url, '', 'thumb') : `<span class="thumb" style="display:grid;place-items:center;color:var(--goldT)">${ic('film', 'l')}</span>`}
         <span class="grow"><b style="display:block;font-size:17px">${esc(o.hero && o.hero.name || 'סרט חדש')}</b><span class="small muted">${esc((C.events.find((e) => e.id === (o.event && o.event.type)) || {}).label || 'אירוע')}${o.event && o.event.date ? ' · ' + U.fmtShort(o.event.date) : ''} · ${U.ltr(o.code)}</span></span>
-        <span style="text-align:left">${draft ? `<span class="badge mute">טיוטה · ${draftStep(o) === S_PAY ? 'נשאר לשלם' : draftAt(o)}</span><br><span class="small" style="color:var(--goldT);font-weight:600">המשך ←</span><br><span class="tiny muted">נמחקת בעוד ${left} ימים אם לא תשולם</span>` : missing ? `<span class="badge warn">שולם · חסרים חומרים</span><br><span class="small" style="color:var(--goldT);font-weight:600">להשלמה ←</span>` : `<span class="badge ${C.status[o.status].tone}">${esc(C.status[o.status].client)}</span>`}${U.vals(o.requests).some((r) => r.status === 'open') ? '<br><span class="badge warn" style="margin-top:4px">יש בקשה מהסטודיו</span>' : ''}</span></a>`; }).join('')}</div>`}
+        <span style="text-align:left">${draft ? `<span class="badge mute">טיוטה · ${st > 0 && o.contact && o.contact.verified ? 'נשאר לשלם' : 'שלב 1 מתוך 2: חבילה ופרטים'}</span><br><span class="small" style="color:var(--goldT);font-weight:600">המשך ←</span><br><span class="tiny muted">נמחקת בעוד ${left} ימים אם לא תשולם</span>` : missing ? `<span class="badge warn">שולם · חסרים חומרים</span><br><span class="small" style="color:var(--goldT);font-weight:600">להשלמה ←</span>` : `<span class="badge ${C.status[o.status].tone}">${esc(C.status[o.status].client)}</span>`}${U.vals(o.requests).some((r) => r.status === 'open') ? '<br><span class="badge warn" style="margin-top:4px">יש בקשה מהסטודיו</span>' : ''}</span></a>`; }).join('')}</div>`}
       ${LM.data.mode === 'cloud' ? `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בחשבון שלך ומסונכרנות בין מכשירים.</p>` : `<p class="small muted" style="margin-top:18px">${ic('lock', 's')} ההזמנות שמורות בדפדפן הזה.</p>`}
       ${LM.auth.session() ? `<p class="small muted" style="margin-top:8px">מחוברים כ־<span class="ltr" dir="ltr">${esc(LM.auth.session().to)}</span> · <button type="button" class="link" data-logout>התנתקות</button></p>` : ''}
     </main>` + footer();
@@ -1478,7 +1467,7 @@ window.LM = window.LM || {};
     });
   }
   // ---- legal pages: the texts live in legal/*.md (version LEGAL_VER). The osek number comes only from studio settings. ----
-  const LEGAL_VER = '3.5', LEGAL_DATE = '31.12.2026';
+  const LEGAL_VER = '3.4', LEGAL_DATE = '23.12.2026';
   LM.client.LEGAL_VER = LEGAL_VER;
   // the site's address as the legal texts name it: the host the page is on, with www. dropped (the site has one address)
   const siteHost = () => location.host.replace(/^www\./, '');

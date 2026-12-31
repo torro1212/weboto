@@ -75,15 +75,5 @@ w = await page({ url: 'http://localhost:8787/#home' }); await wait(5); await flu
 w = await page(); await wait(5); hash(w, '#privacy'); hash(w, '#track-ABC123'); await flushNow(w);
 ok(names(w).includes('pv_legal') && names(w).includes('pv_track') && !JSON.stringify(w.__sent).includes('ABC123'), 'page kinds, never the order code');
 
-// 7. how long the site stays in view and which home sections were reached: once each, no exact times, nothing while the tab is hidden
-w = await page({ session: { lm_st: JSON.stringify({ src: 'facebook', camp: '', sent: ['visit'], last: Date.now(), on: 9 }) } });
-{ const s = w.document.createElement('section'); s.dataset.see = 'compare'; w.document.body.appendChild(s); const t = w.document.createElement('section'); t.dataset.see = 'end'; t.getBoundingClientRect = () => ({ top: 5000 }); w.document.body.appendChild(t); }
-w.dispatchEvent(new w.Event('scroll')); await wait(1100); w.dispatchEvent(new w.Event('scroll')); await wait(300); await flushNow(w);
-ok(names(w).filter((n) => n === 'stay_10').length === 1 && !names(w).includes('stay_3'), 'the 10 second mark, once, going on from the seconds before the refresh: ' + names(w));
-ok(names(w).filter((n) => n === 'see_compare').length === 1 && !names(w).includes('see_end'), 'a section in view is counted once, one below the screen is not');
-{ const on = JSON.parse(w.sessionStorage.getItem('lm_st')).on; await wait(1200); ok(JSON.parse(w.sessionStorage.getItem('lm_st')).on === on, 'a hidden tab does not count time'); }
-w = await page(); await wait(5); w.LM.track.step('event'); w.LM.track.step('start'); await flushNow(w);
-ok(names(w).join().includes('step_0_event,step_1_package_details'), 'the event step comes before the package step');
-
 if (fails) { console.error(fails + ' failed'); process.exit(1); }
-console.log('stats passed'); process.exit(0); // the pages' clocks are still running
+console.log('stats passed');

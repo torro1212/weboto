@@ -125,7 +125,7 @@ window.LM = window.LM || {};
   }
 
   // the order form's steps, as Clarity events (for a funnel). No names, phone, email, story or photos, only which step.
-  const STEP_EVENT = { event: 'step_0_event', start: 'step_1_package_details', story: 'step_2_story', photos: 'step_3_photos', pay: 'step_4_payment' };
+  const STEP_EVENT = { start: 'step_1_package_details', story: 'step_2_story', photos: 'step_3_photos', pay: 'step_4_payment' };
   let lastStep = '';
   function step(id) {
     if (id && STEP_EVENT[id] && LM.stats) LM.stats.add(STEP_EVENT[id]); // the site's own statistics (js/stats.js), for everyone, counted once per tab
@@ -134,10 +134,10 @@ window.LM = window.LM || {};
     const key = lastStep + '|' + location.hash;
     if (step.sent === key) return; // a redraw of the same step is not a new step
     step.sent = key;
-    if (lastStep === 'event' || lastStep === 'start') cl('upgrade', 'order form'); // keep the recording of every visit that opens the order form
+    if (lastStep === 'start') cl('upgrade', 'order form'); // keep the recording of every visit that opens the order form
     cl('event', STEP_EVENT[lastStep]);
   }
-  const EVENTS = new Set(['code_sent', 'code_ok', 'code_wrong', 'form_error_event', 'form_error_start', 'form_error_story', 'form_error_photos', 'saved_for_later', 'photos_added', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
+  const EVENTS = new Set(['code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos', 'saved_for_later', 'photos_added', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
   const event = (name) => { if (!EVENTS.has(name)) return; if (LM.stats) LM.stats.add(name); cl('event', name); };
 
   // ---- the banner ----
