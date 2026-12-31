@@ -1,8 +1,8 @@
 /* LifeMovie — the site's own visit statistics (read in the studio: סטטיסטיקה)
    Sends named events to /api/t: which page, which order step, a few key clicks, where the visit came from.
    Never names, phone, email, the story, photos or order ids, and never anything typed.
-   - Everyone is counted, with no identifier: each tab remembers in sessionStorage only which one-time events it already sent
-     and where the visit came from, so a refresh is not a second visit.
+   - Everyone is counted, with no identifier: each tab remembers in sessionStorage only which one-time events it already sent,
+     where the visit came from and how many seconds the site was in view, so a refresh is not a second visit.
    - Only visitors who tapped "מאשר/ת" in the cookie banner also send a visit id (random, one per tab, gone when the tab closes),
      so the studio can read their path in order. Withdrawing deletes it.
    Not sent from the studio, by a logged-in admin, or off the live site. */
@@ -49,7 +49,7 @@ window.LM = window.LM || {};
     if (queue.length) flush();
   }
   // once: counted once per tab (a visit, each order step, a payment). timed: carries the time since the previous order step.
-  const ONCE = /^(visit|step_\d_.+|code_ok|payment_done|cta_order|scroll_\d+)$/;
+  const ONCE = /^(visit|step_\d_.+|code_ok|payment_done|cta_order|scroll_\d+|stay_\d+|see_.+)$/;
   const TIMED = /^(step_\d_.+|code_ok|payment_done)$/;
   function add(n) {
     if (off()) return;
@@ -72,16 +72,28 @@ window.LM = window.LM || {};
     if (h === '#my' && PAGE(route()) === 'pv_home') add('cta_my');
   }, true);
   document.addEventListener('play', (e) => { if (e.target && e.target.tagName === 'VIDEO' && e.target.controls && PAGE(route()) === 'pv_home') add('video_play'); }, true);
-  // how far down the home page people read
-  const scrolled = new Set();
+  // how far down the home page people read: by percent, and which sections came into view (data-see in js/client.js), once per visit
+  const scrolled = new Set(); let secAt = 0;
+  function sections() {
+    const line = window.innerHeight * 0.65; // the section's top passed the lower third of the screen
+    document.querySelectorAll('[data-see]').forEach((s) => { const n = 'see_' + s.dataset.see; if (!visit.sent.includes(n) && s.getBoundingClientRect().top < line) add(n); });
+  }
   window.addEventListener('scroll', () => {
     if (PAGE(route()) !== 'pv_home') return;
+    if (Date.now() - secAt > 200) { secAt = Date.now(); sections(); setTimeout(sections, 260); }
     const d = document.documentElement; const max = d.scrollHeight - window.innerHeight; if (max < 400) return;
     const pct = (window.scrollY / max) * 100;
-    for (const m of [50, 90]) if (pct >= m && !scrolled.has(m)) { scrolled.add(m); add('scroll_' + m); }
+    for (const m of [10, 25, 50, 90]) if (pct >= m && !scrolled.has(m)) { scrolled.add(m); add('scroll_' + m); }
   }, { passive: true });
   window.addEventListener('hashchange', page);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  // how long the site stays open and in view: marks at 3, 10, 30, 60 and 180 seconds, no exact times and no identifier
+  const STAY = [3, 10, 30, 60, 180]; visit.on = +visit.on || 0;
+  const stay = setInterval(() => {
+    if (document.visibilityState === 'hidden' || off()) return;
+    visit.on += 1; if (STAY.includes(visit.on)) add('stay_' + visit.on);
+    if (visit.on >= STAY[STAY.length - 1]) clearInterval(stay);
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { keep(); flush(); } });
   window.addEventListener('pagehide', flush);
 
   LM.stats = { add, forget: () => ss.del('lm_v') };

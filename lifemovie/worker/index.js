@@ -879,7 +879,7 @@ function launchLines(lines, total) {
 }
 
 /* ---------- the transaction document (legal/07): written once when the payment is approved, shown in the personal area ---------- */
-const LEGAL_VER = '3.4';
+const LEGAL_VER = '3.5';
 function txDocOf(o, payment, cfg) {
   const C = globalThis.LM && globalThis.LM.C; const pk = pkgOf(o.pkg, cfg) || {}; const l = isObj(cfg && cfg.legal) ? cfg.legal : {};
   const c = isObj(o.contact) ? o.contact : {}; const pr = priceOf(o, cfg);
@@ -1663,11 +1663,15 @@ async function capiRoute(env, req) {
  * only from visitors who tapped "מאשר/ת" in the cookie banner, so their path can be read in order; everyone else is counted only.
  * GET /api/stats?days=N: the studio's statistics page (admins only). Rows older than STATS_DAYS are deleted by the nightly job. */
 const STATS_DAYS = 180;
-const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_50', 'scroll_90',
-  'step_1_package_details', 'code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos',
+const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_10', 'scroll_25', 'scroll_50', 'scroll_90',
+  'stay_3', 'stay_10', 'stay_30', 'stay_60', 'stay_180', // seconds the site was open and in view
+  'see_compare', 'see_clips', 'see_chapters', 'see_how', 'see_films', 'see_features', 'see_packages', 'see_faq', 'see_end', // the home page's sections, in their order
+  'step_0_event', 'step_1_package_details', 'code_sent', 'code_ok', 'code_wrong', 'form_error_event', 'form_error_start', 'form_error_story', 'form_error_photos',
   'step_2_story', 'step_3_photos', 'photos_added', 'saved_for_later', 'step_4_payment', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
 const EV_SRC = new Set(['facebook', 'instagram', 'google', 'whatsapp', 'tiktok', 'email', 'sms', 'other', 'direct']);
-const FUNNEL = ['visit', 'step_1_package_details', 'code_sent', 'code_ok', 'step_2_story', 'step_3_photos', 'step_4_payment', 'pay_clicked', 'payment_done'];
+const FUNNEL = ['visit', 'order_start', 'step_1_package_details', 'code_sent', 'code_ok', 'step_2_story', 'step_3_photos', 'step_4_payment', 'pay_clicked', 'payment_done'];
+// "started an order" is the form's first step: the event step, and before that step existed (Dec 2026) the package step
+const EV_N = "CASE WHEN n='step_0_event' OR (n='step_1_package_details' AND at<(SELECT COALESCE(MIN(at),9e15) FROM ev WHERE n='step_0_event')) THEN 'order_start' ELSE n END AS n";
 const ilDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); // YYYY-MM-DD, Israel time
 const devOf = (ua) => (/ipad|tablet|kindle|silk|(android(?!.*mobile))/i.test(ua) ? 'tablet' : /mobi|iphone|android/i.test(ua) ? 'mobile' : 'desktop');
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|python|curl|wget|node-fetch|axios/i;
@@ -1679,11 +1683,11 @@ async function track(env, req) {
   let b; try { b = JSON.parse(raw); } catch (e) { return bad('json'); }
   const list = (Array.isArray(b && b.e) ? b.e : []).slice(0, 20).filter((x) => x && EV_NAMES.has(x.n));
   if (!list.length) return new Response(null, { status: 204 });
-  // at most 300 events an hour from one address (the address is kept only as a one-way hash, for this count, for an hour)
+  // at most 900 events an hour from one address, about 50 visits: many phones share one address on a mobile network (the address is kept only as a one-way hash, for this count, for an hour)
   const t = now(); const ip = req.headers.get('cf-connecting-ip') || 'x';
   const k = 'ev:' + (await sha256('lm-ev:' + ip + ':' + Math.floor(t / 3600000))).slice(0, 22);
   const q = await env.DB.prepare('INSERT INTO evq(k,n,exp) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=n+excluded.n RETURNING n').bind(k, list.length, t + 3600000).first();
-  if (q && q.n > 300) return new Response(null, { status: 204 });
+  if (q && q.n > 900) return new Response(null, { status: 204 });
   const v = /^[A-Za-z0-9]{16}$/.test(b.v || '') ? b.v : '';
   const src = EV_SRC.has(b.src) ? b.src : 'other';
   const camp = String(b.camp || '').replace(/[^\w\u0590-\u05FF .-]/g, '').slice(0, 40);
@@ -1701,12 +1705,12 @@ async function stats(env, me, url) {
   const all = (q, ...a) => env.DB.prepare(q).bind(from, ...a).all().then((r) => r.results);
   const [byName, bySrc, byDev, byCc, byCamp, daily, msRows, pathRows] = await Promise.all([
     all('SELECT n, COUNT(*) c FROM ev WHERE at>=? GROUP BY n'),
-    all("SELECT src, n, COUNT(*) c FROM ev WHERE at>=? AND n IN ('visit','step_1_package_details','step_4_payment','payment_done') GROUP BY src, n"),
-    all("SELECT dev, n, COUNT(*) c FROM ev WHERE at>=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY dev, n"),
+    all(`SELECT src, ${EV_N}, COUNT(*) c FROM ev WHERE at>=? AND ev.n IN ('visit','step_0_event','step_1_package_details','step_4_payment','payment_done') GROUP BY 1, 2`),
+    all(`SELECT dev, ${EV_N}, COUNT(*) c FROM ev WHERE at>=? AND ev.n IN ('visit','step_0_event','step_1_package_details','payment_done') GROUP BY 1, 2`),
     all("SELECT cc, COUNT(*) c FROM ev WHERE at>=? AND n='visit' GROUP BY cc ORDER BY c DESC LIMIT 8"),
-    all("SELECT camp, src, n, COUNT(*) c FROM ev WHERE at>=? AND camp<>'' AND n IN ('visit','step_1_package_details','payment_done') GROUP BY camp, src, n"),
-    all("SELECT day, n, COUNT(*) c FROM ev WHERE at>=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY day, n ORDER BY day"),
-    all("SELECT n, ms FROM ev WHERE at>=? AND ms>0 AND n IN ('step_1_package_details','code_ok','step_2_story','step_3_photos','step_4_payment','payment_done') ORDER BY at DESC LIMIT 20000"),
+    all(`SELECT camp, src, ${EV_N}, COUNT(*) c FROM ev WHERE at>=? AND camp<>'' AND ev.n IN ('visit','step_0_event','step_1_package_details','payment_done') GROUP BY 1, 2, 3`),
+    all(`SELECT day, ${EV_N}, COUNT(*) c FROM ev WHERE at>=? AND ev.n IN ('visit','step_0_event','step_1_package_details','payment_done') GROUP BY 1, 2 ORDER BY 1`),
+    all("SELECT n, ms FROM ev WHERE at>=? AND ms>0 AND n IN ('step_0_event','step_1_package_details','code_ok','step_2_story','step_3_photos','step_4_payment','payment_done') ORDER BY at DESC LIMIT 20000"),
     all("SELECT rowid r, v, at, n, src, camp, dev, cc FROM ev WHERE at>=? AND v<>'' ORDER BY at DESC, rowid DESC LIMIT 3000"),
   ]);
   const ms = {}; for (const r of msRows) (ms[r.n] = ms[r.n] || []).push(r.ms);
@@ -1716,22 +1720,28 @@ async function stats(env, me, url) {
   // today and yesterday by the Israel calendar day, whatever period is picked: visits (all, from Israel), orders started, payments,
   // yesterday up to this time of day too, and when the last visit came
   const t = now(); const dToday = ilDay(t); const dYest = ilDay(t - DAY);
-  const tdRows = (await env.DB.prepare("SELECT day, n, cc='IL' il, at<=? early, COUNT(*) c, MAX(at) last FROM ev WHERE at>=? AND day IN (?,?) AND n IN ('visit','step_1_package_details','payment_done') GROUP BY day, n, il, early")
+  const tdRows = (await env.DB.prepare(`SELECT day, ${EV_N}, cc='IL' il, at<=? early, COUNT(*) c, MAX(at) last FROM ev WHERE at>=? AND day IN (?,?) AND ev.n IN ('visit','step_0_event','step_1_package_details','payment_done') GROUP BY 1, 2, 3, 4`)
     .bind(t - DAY, t - 3 * DAY, dToday, dYest).all()).results;
   const today = { day: dToday, visit: 0, il: 0, start: 0, paid: 0, last: 0 }; const yesterday = { day: dYest, visit: 0, il: 0, start: 0, paid: 0, sameTime: 0 };
-  const KEY = { visit: 'visit', step_1_package_details: 'start', payment_done: 'paid' };
+  const KEY = { visit: 'visit', order_start: 'start', payment_done: 'paid' };
   for (const r of tdRows) {
-    const o = r.day === dToday ? today : yesterday; const k = KEY[r.n];
+    const o = r.day === dToday ? today : yesterday; const k = KEY[r.n]; if (!k) continue;
     o[k] += r.c; if (k === 'visit' && r.il) o.il += r.c;
     if (o === yesterday && k === 'visit' && r.early) o.sameTime += r.c;
     if (o === today && k === 'visit') today.last = Math.max(today.last, r.last || 0);
   }
   // today by source (visits, orders started, payments)
   today.src = {};
-  for (const r of (await env.DB.prepare("SELECT src, n, COUNT(*) c FROM ev WHERE at>=? AND day=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY src, n").bind(t - 2 * DAY, dToday).all()).results) {
+  for (const r of (await env.DB.prepare(`SELECT src, ${EV_N}, COUNT(*) c FROM ev WHERE at>=? AND day=? AND ev.n IN ('visit','step_0_event','step_1_package_details','payment_done') GROUP BY 1, 2`).bind(t - 2 * DAY, dToday).all()).results) {
+    if (!KEY[r.n]) continue;
     const o = today.src[r.src] = today.src[r.src] || { visit: 0, start: 0, paid: 0 }; o[KEY[r.n]] += r.c;
   }
-  return J({ ok: true, days, today, yesterday, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
+  const counts = Object.fromEntries(byName.map((r) => [r.n, r.c]));
+  counts.order_start = daily.reduce((a, r) => a + (r.n === 'order_start' ? r.c : 0), 0);
+  // the visits since the time and the sections are counted (Dec 2026): what their percentages are out of
+  const seen0 = (await env.DB.prepare("SELECT MIN(at) t FROM ev WHERE n='stay_3'").first() || {}).t;
+  const measured = seen0 ? (await env.DB.prepare("SELECT COUNT(*) c FROM ev WHERE n='visit' AND at>=?").bind(Math.max(from, seen0 - 60000)).first()).c : 0;
+  return J({ ok: true, days, today, yesterday, measured, funnel: FUNNEL, counts, bySrc, byDev, byCc, byCamp, daily,
     stepMs: Object.fromEntries(Object.entries(ms).map(([n, a]) => [n, median(a)])), visits });
 }
 

@@ -16,7 +16,7 @@ const hdr = (s) => '=?UTF-8?B?' + b64(s) + '?='; // RFC 2047 encoded word (Hebre
 const wrap = (s) => s.replace(/.{1,76}/g, '$&\r\n');
 const clean = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const oneLine = (s, max) => clean(s, max).replace(/\s+/g, ' ');
-const STEPS = { start: 'חבילה ופרטים', code: 'קוד הכניסה', story: 'הסיפור', photos: 'תמונות וחומרים', pay: 'תשלום', edit: 'השלמת חומרים אחרי תשלום', other: 'אחר' };
+const STEPS = { event: 'האירוע והתאריך', start: 'חבילה ופרטים', code: 'קוד הכניסה', story: 'הסיפור', photos: 'תמונות וחומרים', pay: 'תשלום', edit: 'השלמת חומרים אחרי תשלום', other: 'אחר' };
 const STATUS = { draft: 'טיוטה', new: 'חדשה', materials: 'ממתינה לחומרים', script: 'תסריט', production: 'בהפקה', review: 'גרסה לצפייה', revision: 'בתיקונים', delivered: 'נמסרה', archived: 'בארכיון' };
 export const SUPPORT_LIMITS = { perHour: 5, perDay: 12, siteDay: 80 };
 

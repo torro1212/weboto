@@ -55,13 +55,33 @@ assert(appEl.innerHTML.includes('href="#start-classic"') && appEl.innerHTML.incl
 // 11. the login page asks for a phone only (codes go by SMS; email codes are off)
 try { LM.client.login('my'); } catch (e) {}
 assert(appEl.innerHTML.includes('for="lgTo">טלפון נייד</label>') && appEl.innerHTML.includes('inputmode="tel"'), 'login asks for a phone');
-// 12. before payment the order has two steps, package and details then payment; a saved draft left on the story opens on payment
+// 12. before payment the order has three steps, the event, package and details, then payment; a saved draft left on the story opens on payment
 draft('classic', []); W.o.contact = { name: 'דנה', phone: '050-1234567', email: 'dana@example.com', verified: { to: '0501234567', via: 'sms', at: 'x' } }; W.o.step = 1; W.o.hero.aware = 'knows'; W.o.createdAt = W.o.updatedAt = new Date().toISOString();
 const saved = JSON.parse(JSON.stringify(W.o)); LM.state.mine = [saved]; W.o = null; loc.hash = '#draft-ord-1';
 try { LM.client.wizard('ord-1'); } catch (e) { console.log('ERR', e.message); }
 assert(W.step === 3 && appEl.innerHTML.includes('data-paybar'), 'draft opens on the pay step, got ' + W.step);
-assert(appEl.innerHTML.includes('שלב 2 מתוך 2') && !appEl.innerHTML.includes('>2. הסיפור') && !appEl.innerHTML.includes('על מי הסרט'), 'two steps, no story rows on the pay step');
+assert(appEl.innerHTML.includes('שלב 3 מתוך 3') && !appEl.innerHTML.includes('>2. הסיפור') && !appEl.innerHTML.includes('על מי הסרט'), 'three steps, no story rows on the pay step');
 assert(appEl.innerHTML.includes('מיד אחרי התשלום ממלאים את הסיפור'), 'pay step says the story comes after payment');
 W.step = 0; try { LM.client.wizard('ord-1', 0); } catch (e) {}
 assert(appEl.innerHTML.includes('המשך לתשלום'), 'after the code the button goes to payment');
+// 13. a new order opens on the event step: the kind of event and the date, no contact details and no consent boxes
+LM.state.mine = []; W.o = null; W.created = false; W.edit = false; ss['lm-pkg'] = 'premiere'; loc.hash = '#start'; LM.client.wizard(null);
+let h = appEl.innerHTML;
+assert(W.step === 4 && W.o.pkg === 'premiere' && h.includes('שלב 1 מתוך 3') && h.includes('data-ev="birthday"') && h.includes('id="evDate"'), 'opens on the event step, the picked package waits');
+assert(!h.includes('id="cPhone"') && !h.includes('data-consent') && !h.includes('data-pk='), 'nothing personal on the first step');
+assert(/data-go="0"\s*class=""\s*>/.test(h) && /data-go="3"[^>]*disabled/.test(h), 'the package step is open, payment is locked');
+// 14. a near event says to ask us before paying (terms 4.4); a far one, or a film in memory of someone, does not
+const U = LM.U; W.o.event = { type: 'birthday', date: U.addBizDays(U.todayStr(), 3) }; W.created = true; LM.client.wizard(W.o.id); assert(appEl.innerHTML.includes('האירוע קרוב'), 'near event');
+W.o.event.date = U.addBizDays(U.todayStr(), 30); LM.client.wizard(W.o.id); assert(!appEl.innerHTML.includes('האירוע קרוב'), 'far event');
+W.o.event = { type: 'tribute', date: U.addBizDays(U.todayStr(), 3) }; LM.client.wizard(W.o.id); assert(!appEl.innerHTML.includes('האירוע קרוב'), 'not for a film in memory');
+// 15. saved drafts: one left on the event step opens there; one from before the event step (step 0) opens on package and details
+const at = new Date().toISOString(); const d0 = (step, ev) => ({ id: 'ord-9', code: 'LM-1', status: 'draft', step, pkg: 'classic', extras: [], event: { type: ev }, hero: { name: '', gender: 'm', traits: [] }, contact: { name: '', phone: '', email: '' }, photos: {}, createdAt: at, updatedAt: at });
+LM.state.mine = [d0(4, 'birthday')]; W.o = null; LM.client.wizard('ord-9'); assert(W.step === 4, 'event draft, got ' + W.step);
+LM.state.mine = [d0(0, '')]; W.o = null; LM.client.wizard('ord-9'); assert(W.step === 0 && appEl.innerHTML.includes('data-pk='), 'older draft opens on the package, got ' + W.step);
+// 16. the first screen: the lowest price from the catalogue or the studio's settings, and the new film
+W.o = null; LM.state.mine = []; LM.state.cfg = {}; try { LM.client.home(); } catch (e) {}
+h = appEl.innerHTML; const low = Math.min(...LM.C.packages.map((p) => LM.pkg(p.id, {}).price));
+assert(h.includes('סרטים החל מ־<b>' + U.money(low)) && h.indexOf('fh-price') < h.indexOf('vs-band'), 'the lowest price in the first screen');
+assert(h.includes('media/demo/photo-film/loop.mp4') && !h.includes('yossi-trailer') && h.includes('data-film="yossi"'), 'the new film first, Yossi further down');
+for (const f of ['loop.mp4', 'poster.jpg', 'photo-film-720.mp4', 'photo-film-1080.mp4']) assert(fs.existsSync(`${dir}/media/demo/photo-film/${f}`), f);
 console.log('pick + pay-step test passed');
