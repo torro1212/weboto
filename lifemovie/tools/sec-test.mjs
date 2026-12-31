@@ -215,7 +215,7 @@ evs = sql.prepare('SELECT * FROM ev ORDER BY rowid DESC LIMIT 1').get(); assert.
 const nEv = () => sql.prepare('SELECT COUNT(*) c FROM ev').get().c; let n0 = nEv();
 assert.equal(await tk({ e: [{ n: 'visit' }] }, { ua: 'Googlebot/2.1' }), 204); assert.equal(nEv(), n0);
 assert.equal(await tk('x'.repeat(5000)), 413); assert.equal(await tk('not json'), 400);
-for (let i = 0; i < 16; i++) await tk({ e: Array.from({ length: 20 }, () => ({ n: 'scroll_50' })) }, { ip: '8.8.8.8' });
+for (let i = 0; i < 46; i++) await tk({ e: Array.from({ length: 20 }, () => ({ n: 'scroll_50' })) }, { ip: '8.8.8.8' });
 n0 = nEv(); await tk({ e: [{ n: 'visit' }] }, { ip: '8.8.8.8' }); assert.equal(nEv(), n0, 'rate limit');
 x = await go('GET', '/api/stats?days=7', { tok: tA }); assert.equal(x.status, 403);
 x = await go('GET', '/api/stats?days=7'); assert.equal(x.status, 403);
@@ -232,6 +232,10 @@ x = await go('GET', '/api/stats?days=1', { tok: ADM.token });
 assert.equal(x.j.today.visit, 3); assert.equal(x.j.today.il, 1); assert.equal(x.j.today.src.direct.visit, 1); assert.equal(Object.values(x.j.today.src).reduce((a, o) => a + o.visit, 0), 3); assert.equal(x.j.yesterday.day, ilD(Date.now() - 86400000));
 const yIsY = ilD(yAt) === x.j.yesterday.day; const y2IsY = ilD(yAt + 120000) === x.j.yesterday.day;
 assert.equal(x.j.yesterday.visit, (yIsY ? 1 : 0) + (y2IsY ? 1 : 0)); assert.equal(x.j.yesterday.sameTime, yIsY ? 1 : 0); assert.equal(x.j.yesterday.il, yIsY ? 1 : 0);
+// how long and how far: the new marks are stored, unknown ones are not, and "measured" counts the visits since
+{ const T0 = Date.now() + 5; const add = (n) => sql.prepare('INSERT INTO ev(at,day,n,v,src,camp,dev,cc,ms) VALUES(?,?,?,?,?,?,?,?,?)').run(T0, ilD(T0), n, '', 'direct', 'c1', 'mobile', 'IL', 0);
+  add('visit'); add('stay_3'); assert.equal(await tk({ e: [{ n: 'stay_10' }, { n: 'see_packages' }, { n: 'see_nothing' }] }, { ip: '7.7.7.7' }), 204);
+  x = await go('GET', '/api/stats?days=1', { tok: ADM.token }); assert.equal(x.j.measured >= 1, true); assert.equal(x.j.counts.see_packages, 1); assert.equal(x.j.counts.stay_10, 1); assert.equal(x.j.counts.see_nothing, undefined); }
 // short links for posts and bios: /ig, /fb, /tt open the home page with the network's tag
 for (const [path, src] of [['/ig', 'instagram'], ['/fb', 'facebook'], ['/tt', 'tiktok'], ['/IG', 'instagram'], ['/tt/', 'tiktok']]) {
   const r = await W.fetch(new Request('https://lm.test' + path), env);

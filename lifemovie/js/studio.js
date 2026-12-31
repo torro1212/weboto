@@ -512,7 +512,9 @@ window.LM = window.LM || {};
   /* ---------------- site statistics (own tracking, admin only) ---------------- */
   const EV_LABEL = {
     visit: 'כניסה לאתר', pv_home: 'דף הבית', pv_legal: 'עמוד מסמכים', pv_my: 'האזור האישי', pv_track: 'מעקב הזמנה',
-    cta_order: 'לחץ "להזמנה"', cta_pkg: 'בחר חבילה בדף הבית', cta_my: 'לחץ "ההזמנות שלי"', video_play: 'ניגן סרטון', scroll_50: 'גלל לחצי הדף', scroll_90: 'גלל לסוף הדף',
+    cta_order: 'לחץ "להזמנה"', cta_pkg: 'בחר חבילה בדף הבית', cta_my: 'לחץ "ההזמנות שלי"', video_play: 'ניגן סרטון', scroll_10: 'גלל עשירית מהדף', scroll_25: 'גלל לרבע הדף', scroll_50: 'גלל לחצי הדף', scroll_90: 'גלל לסוף הדף',
+    stay_3: '3 שניות', stay_10: '10 שניות', stay_30: 'חצי דקה', stay_60: 'דקה', stay_180: '3 דקות',
+    see_compare: 'ההבדל ממצגת', see_clips: 'הסרטונים הקצרים', see_chapters: 'הפרקים של יוסי', see_how: 'שלושת הצעדים', see_films: 'הסרטים המלאים', see_features: 'מה נכנס לסרט', see_packages: 'החבילות והמחירים', see_faq: 'השאלות הנפוצות', see_end: 'סוף הדף',
     step_1_package_details: 'שלב 1: חבילה ופרטים', code_sent: 'ביקש קוד אימות', code_ok: 'אימת קוד', code_wrong: 'קוד שגוי',
     step_2_story: 'שלב 2: הסיפור', step_3_photos: 'שלב 3: תמונות', photos_added: 'העלה תמונות', step_4_payment: 'שלב 4: תשלום',
     pay_clicked: 'לחץ לתשלום', pay_not_open: 'התשלום לא נפתח', pay_failed: 'התשלום נכשל', payment_done: 'שילם',
@@ -584,7 +586,11 @@ window.LM = window.LM || {};
 
     const probs = ['form_error_start', 'form_error_story', 'form_error_photos', 'code_wrong', 'pay_not_open', 'pay_failed', 'saved_for_later', 'help_open', 'help_sent'].filter((n) => c[n]);
     const probHtml = sec('איפה נתקעים', rowsHtml(probs.map((n) => [lbl(n), c[n], '', ['saved_for_later', 'help_open'].includes(n) ? '' : 'bad']), null, 'לא נרשמו שגיאות או תקיעות בתקופה הזו.'));
-    const homeEv = ['cta_order', 'cta_pkg', 'video_play', 'scroll_50', 'scroll_90', 'cta_my'].filter((n) => c[n]);
+    // how long they stay and which part of the home page they reach, out of the visits since this is counted
+    const ms0 = d.measured || 0; const reach = (names) => rowsHtml(names.map((n) => [lbl(n), c[n] || 0, `${pct(c[n] || 0, ms0)} מהכניסות`]), ms0);
+    const stayHtml = sec('כמה זמן נשארים', ms0 ? reach(['stay_3', 'stay_10', 'stay_30', 'stay_60', 'stay_180']) : '<p class="small muted">המדידה התחילה עכשיו. הנתונים יופיעו עם הכניסות הבאות.</p>', 'כמה נשארו באתר לפחות הזמן הזה, כשהחלון פתוח מולם.');
+    const seeHtml = sec('עד איפה מגיעים בדף הבית', ms0 ? reach(['see_compare', 'see_clips', 'see_chapters', 'see_how', 'see_films', 'see_features', 'see_packages', 'see_faq', 'see_end']) : '<p class="small muted">המדידה התחילה עכשיו. הנתונים יופיעו עם הכניסות הבאות.</p>', 'לפי סדר הדף. הירידה הגדולה בין שורה לשורה היא המקום שבו עוזבים.');
+    const homeEv = ['cta_order', 'cta_pkg', 'video_play', 'scroll_10', 'scroll_25', 'scroll_50', 'scroll_90', 'cta_my'].filter((n) => c[n]);
     const homeHtml = sec('מה עושים בדף הבית', rowsHtml(homeEv.map((n) => [lbl(n), c[n], `${pct(c[n], visits)} מהכניסות`]), visits));
 
     const bs = pivot(d.bySrc, 'src');
@@ -610,7 +616,7 @@ window.LM = window.LM || {};
     const y = window.scrollY;
     shell('studio-stats', head + todayHtml + chartHtml
       + `<div class="st-period"><h2 class="as-h3">לפי תקופה</h2>${period}</div>`
-      + kpiHtml + srcHtml + funHtml + `<div class="two st-sec">${probHtml}${homeHtml}</div>`
+      + kpiHtml + srcHtml + funHtml + `<div class="two st-sec">${stayHtml}${seeHtml}</div>` + `<div class="two st-sec">${probHtml}${homeHtml}</div>`
       + `<div class="two st-sec">${devHtml}${ccHtml}</div>` + campHtml + pathsHtml
       + `<p class="tiny muted">כניסה = פתיחה של האתר בחלון דפדפן (רענון לא נספר שוב, אבל מי שחוזר מאוחר יותר או ממכשיר אחר נספר שוב). נספרים גם מי שלא אישרו עוגיות. לא נספרים בוטים, הסטודיו ומנהל מחובר. היום והאתמול לפי שעון ישראל. הנתונים נשמרים אצלך ב-Cloudflare ונמחקים אחרי 180 יום, בלי כתובות IP.</p>`);
     if (y) window.scrollTo(0, y);

@@ -64,4 +64,10 @@ assert(appEl.innerHTML.includes('שלב 2 מתוך 2') && !appEl.innerHTML.inclu
 assert(appEl.innerHTML.includes('מיד אחרי התשלום ממלאים את הסיפור'), 'pay step says the story comes after payment');
 W.step = 0; try { LM.client.wizard('ord-1', 0); } catch (e) {}
 assert(appEl.innerHTML.includes('המשך לתשלום'), 'after the code the button goes to payment');
+// 13. the first screen: the lowest price from the catalogue or the studio's settings, and the new film
+const U = LM.U; W.o = null; LM.state.mine = []; LM.state.cfg = {}; try { LM.client.home(); } catch (e) {}
+let h = appEl.innerHTML; const low = Math.min(...LM.C.packages.map((p) => LM.pkg(p.id, {}).price));
+assert(h.includes('סרטים החל מ־<b>' + U.money(low)) && h.indexOf('fh-price') < h.indexOf('vs-band'), 'the lowest price in the first screen');
+assert(h.includes('media/demo/photo-film/loop.mp4') && !h.includes('yossi-trailer') && h.includes('data-film="yossi"'), 'the new film first, Yossi further down');
+for (const f of ['loop.mp4', 'poster.jpg', 'photo-film-720.mp4', 'photo-film-1080.mp4']) assert(fs.existsSync(`${dir}/media/demo/photo-film/${f}`), f);
 console.log('pick + pay-step test passed');

@@ -1663,7 +1663,9 @@ async function capiRoute(env, req) {
  * only from visitors who tapped "מאשר/ת" in the cookie banner, so their path can be read in order; everyone else is counted only.
  * GET /api/stats?days=N: the studio's statistics page (admins only). Rows older than STATS_DAYS are deleted by the nightly job. */
 const STATS_DAYS = 180;
-const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_50', 'scroll_90',
+const EV_NAMES = new Set(['visit', 'pv_home', 'pv_legal', 'pv_my', 'pv_track', 'cta_order', 'cta_pkg', 'cta_my', 'video_play', 'scroll_10', 'scroll_25', 'scroll_50', 'scroll_90',
+  'stay_3', 'stay_10', 'stay_30', 'stay_60', 'stay_180', // seconds the site was open and in view
+  'see_compare', 'see_clips', 'see_chapters', 'see_how', 'see_films', 'see_features', 'see_packages', 'see_faq', 'see_end', // the home page's sections, in their order
   'step_1_package_details', 'code_sent', 'code_ok', 'code_wrong', 'form_error_start', 'form_error_story', 'form_error_photos',
   'step_2_story', 'step_3_photos', 'photos_added', 'saved_for_later', 'step_4_payment', 'pay_clicked', 'pay_not_open', 'pay_failed', 'payment_done', 'help_open', 'help_sent']);
 const EV_SRC = new Set(['facebook', 'instagram', 'google', 'whatsapp', 'tiktok', 'email', 'sms', 'other', 'direct']);
@@ -1679,11 +1681,11 @@ async function track(env, req) {
   let b; try { b = JSON.parse(raw); } catch (e) { return bad('json'); }
   const list = (Array.isArray(b && b.e) ? b.e : []).slice(0, 20).filter((x) => x && EV_NAMES.has(x.n));
   if (!list.length) return new Response(null, { status: 204 });
-  // at most 300 events an hour from one address (the address is kept only as a one-way hash, for this count, for an hour)
+  // at most 900 events an hour from one address, about 50 visits: many phones share one address on a mobile network (the address is kept only as a one-way hash, for this count, for an hour)
   const t = now(); const ip = req.headers.get('cf-connecting-ip') || 'x';
   const k = 'ev:' + (await sha256('lm-ev:' + ip + ':' + Math.floor(t / 3600000))).slice(0, 22);
   const q = await env.DB.prepare('INSERT INTO evq(k,n,exp) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=n+excluded.n RETURNING n').bind(k, list.length, t + 3600000).first();
-  if (q && q.n > 300) return new Response(null, { status: 204 });
+  if (q && q.n > 900) return new Response(null, { status: 204 });
   const v = /^[A-Za-z0-9]{16}$/.test(b.v || '') ? b.v : '';
   const src = EV_SRC.has(b.src) ? b.src : 'other';
   const camp = String(b.camp || '').replace(/[^\w\u0590-\u05FF .-]/g, '').slice(0, 40);
@@ -1731,7 +1733,10 @@ async function stats(env, me, url) {
   for (const r of (await env.DB.prepare("SELECT src, n, COUNT(*) c FROM ev WHERE at>=? AND day=? AND n IN ('visit','step_1_package_details','payment_done') GROUP BY src, n").bind(t - 2 * DAY, dToday).all()).results) {
     const o = today.src[r.src] = today.src[r.src] || { visit: 0, start: 0, paid: 0 }; o[KEY[r.n]] += r.c;
   }
-  return J({ ok: true, days, today, yesterday, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
+  // the visits since the time and the sections are counted (Dec 2026): what their percentages are out of
+  const seen0 = (await env.DB.prepare("SELECT MIN(at) t FROM ev WHERE n='stay_3'").first() || {}).t;
+  const measured = seen0 ? (await env.DB.prepare("SELECT COUNT(*) c FROM ev WHERE n='visit' AND at>=?").bind(Math.max(from, seen0 - 60000)).first()).c : 0;
+  return J({ ok: true, days, today, yesterday, measured, funnel: FUNNEL, counts: Object.fromEntries(byName.map((r) => [r.n, r.c])), bySrc, byDev, byCc, byCamp, daily,
     stepMs: Object.fromEntries(Object.entries(ms).map(([n, a]) => [n, median(a)])), visits });
 }
 
