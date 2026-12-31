@@ -20,7 +20,7 @@ window.LM = window.LM || {};
     },
     {
       id: 'classic', name: 'קלאסי', price: 1390, minutes: '6–8 דקות', photos: 80, days: 4, revisions: 2, roundPrice: 150, featured: true,
-      tagline: 'הסיפור המלא, עם קריינות והומור',
+      tagline: 'הבחירה של רוב המשפחות',
       features: ['עד 80 תמונות', '15 סצנות משוחזרות ומונפשות', 'קריינות בקול AI', 'הומור ותסריט אישי', 'שני סבבי תיקונים'],
     },
     {
