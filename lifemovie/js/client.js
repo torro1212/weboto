@@ -43,6 +43,8 @@ window.LM = window.LM || {};
   };
   // a price at the launch price, with the list price struck out; the plain price outside the window
   const launchPrice = (p) => { const off = LM.launchOff ? LM.launchOff(p) : 0; return off ? `<s class="was"><span class="sr-only">במקום </span>${U.money(p)}</s> ${U.money(p - off)}` : U.money(p); };
+  // the lowest package price, as the studio's settings have it now
+  const fromPrice = () => Math.min(...C.packages.map((p) => +LM.pkg(p.id, S.cfg).price).filter((x) => x > 0));
   // every second: the strip's countdown; when the window opens or closes, the page draws again with the price of the moment
   let launchWas = null;
   if (typeof setInterval === 'function') setInterval(() => {
@@ -132,7 +134,6 @@ window.LM = window.LM || {};
   }
   LM.client.home = () => {
     const pk = C.packages.map((p) => LM.pkg(p.id, S.cfg));
-    const from = Math.min(...pk.map((p) => +p.price).filter((x) => x > 0)); // the lowest package price, as the studio's settings have it now
     app().innerHTML = launchBar() + header() + `
     <main>
       <section class="hero home-hero film-hero"><div class="wrap">
@@ -149,7 +150,7 @@ window.LM = window.LM || {};
           <button type="button" class="tr-pause" data-trpause aria-pressed="false" aria-label="עצירת הווידאו המתנגן ברקע">${ic('pause', 's')}</button></div>
         </div>
         <div class="fh-cta">
-          <p class="fh-price"><a href="#home" data-scroll="packages">סרטים החל מ־<b>${launchPrice(from)}</b></a></p>
+          <p class="fh-price"><a href="#home" data-scroll="packages">סרטים החל מ־<b>${launchPrice(fromPrice())}</b></a></p>
           <a class="btn lg" href="#start">ליצירת הסרט שלכם ${ic('left', 's')}</a>
           <button type="button" class="btn lg ghost" data-play>${ic('play', 's')} לצפייה עם קול · ${HERO.len}</button>
           ${resumeStrip()}
@@ -404,7 +405,7 @@ window.LM = window.LM || {};
   function priceInner() {
     const o = W.o; const pk = LM.pkg(o.pkg, S.cfg);
     if (W.edit && o.payment) return `<span class="wp-l">שולם</span><b>${U.money(o.payment.amount)}</b>`;
-    if (!pk) return '<span class="wp-l">בחרו חבילה כדי לראות מחיר</span>';
+    if (!pk) return W.step === S_EVENT ? `<span class="wp-l">סרטים החל מ־</span><b>${launchPrice(fromPrice())}</b>` : '<span class="wp-l">בחרו חבילה כדי לראות מחיר</span>';
     const pr = LM.pricing(o, S.cfg);
     return `<span class="wp-l">${esc(pk.name)}${pr.extras.length ? ` + ${pr.extras.length === 1 ? 'תוספת אחת' : pr.extras.length + ' תוספות'}` : ''}</span><b><span class="sr-only">סך הכול: </span>${launchPrice(pr.total)}</b>`;
   }

@@ -801,7 +801,7 @@ s.was{font-size:.6em;opacity:.65;font-weight:400;margin-inline-end:4px}
 .fh-cta .btn{flex:1 1 220px}
 .fh-cta .btn.ghost svg{width:14px;height:14px}
 .fh-cta .resume{flex-basis:100%;margin-top:4px}
-.fh-price{flex-basis:100%;margin:0;font-size:16.5px;color:var(--ink2)}.fh-price a{color:inherit;text-decoration:none;display:inline-block;padding:4px 0}.fh-price a:hover{text-decoration:underline}.fh-price b{color:var(--navy);font-size:21px;font-weight:700}
+.fh-price{flex-basis:100%;margin:-8px 0 -4px;line-height:1.3;font-size:16.5px;color:var(--ink2)}.fh-price a{color:inherit;text-decoration:none;display:inline-block;padding:4px 0}.fh-price a:hover{text-decoration:underline}.fh-price b{color:var(--navy);font-size:21px;font-weight:700}
 .ev-when .in{max-width:320px}
 .fh-tag{position:absolute;top:10px;inset-inline-end:10px;z-index:2;background:rgba(255,255,255,.94);color:var(--navy);font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;pointer-events:none}
 .film-hero .screen{isolation:isolate}
